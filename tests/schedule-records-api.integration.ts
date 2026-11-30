@@ -42,6 +42,25 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
     201,
   );
   const path = "/api/projects/" + project.id;
+  assert.equal((await request(path + "/dashboard-metrics")).status, 401);
+  assert.equal(
+    (await request(path + "/dashboard-metrics", worker)).status,
+    403,
+  );
+  assert.equal(
+    (await request(path + "/dashboard-metrics", outsider)).status,
+    404,
+  );
+  const metrics = async () => {
+    const [combined, summary, progress] = await Promise.all(
+      ["/dashboard-metrics", "/schedule-records?mode=summary", "/progress"].map(
+        async (route) => read(await request(path + route, admin)),
+      ),
+    );
+    assert.deepEqual(combined, { summary, progress });
+    return combined;
+  };
+  assert.equal((await metrics()).summary.total, 0);
   assert.equal((await request(path + "/schedule-records")).status, 401);
   assert.equal((await request(path + "/schedule-records", worker)).status, 403);
   assert.equal(
@@ -132,7 +151,7 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
       expected + 1,
     );
   }
-  const summary = await read(await get("/schedule-records?mode=summary"));
+  const { summary } = await metrics();
   assert.equal(summary.total, 2);
   assert.deepEqual(summary.l3, { yes: 0, no: 1, unknown: 1 });
   assert(!("rows" in summary));

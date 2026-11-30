@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Commissioning } from "./commissioning";
+import type { Asset, Commissioning } from "./commissioning";
 import type {
   SourceProgrammeIndex,
   SourceRelationshipView,
@@ -30,9 +30,21 @@ export const scheduleReadFilters = z.object({
   critical: z.enum(["yes", "no", "all", "unknown"]).optional(),
 });
 
+export type ScheduleAreaAsset = Pick<
+  Asset,
+  | "id"
+  | "area"
+  | "programmeActivityId"
+  | "deliveryActivityId"
+  | "levelActivities"
+>;
+type RegisterState = Pick<Commissioning, "workingSchedule" | "schedule"> & {
+  assets: ScheduleAreaAsset[];
+};
+
 /** Reading a mixed programme must retain managed activities that predate the P6 import. */
 export function scheduleRegister(
-  state: Commissioning,
+  state: RegisterState,
   original?: SourceProgrammeIndex,
   projection: "working" | "source" = "working",
 ) {
@@ -125,7 +137,7 @@ export function scheduleRegister(
 
 /** Read-only union; edits still address their original register. */
 export function workingScheduleRegister(
-  state: Commissioning,
+  state: Pick<Commissioning, "schedule" | "workingSchedule">,
   original?: SourceProgrammeIndex,
 ): SourceProgrammeIndex {
   if (!original)

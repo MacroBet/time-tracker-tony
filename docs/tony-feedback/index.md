@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**Prestazioni del 30 novembre.** [Dashboard, query e copia dei tag](intake-20261130-dashboard-performance.md). Misure in Chrome e PostgreSQL locale sui percorsi di apertura e di copia.
+
 **Consegna del 30 novembre.** [Demo, setup guidato con AI, ruoli L2 e conteggio L4](intake-20261130-guided-workflows.md). Prove dei percorsi completi, confronto degli ID ed evidenze visive.
 
 **Intuitività, feedback del 29 novembre ed email condivisa il 30.** [Analisi di prodotto e proposta aggiornata](intake-20261130-product-direction.md). Primo accesso, demo, setup con AI, dashboard e configurazione dei ruoli per passo. Il PNG L2 documenta 17 prerequisiti. L’Excel L4 permette di verificare 38 attività e il filtro L3 da 30 o 8 righe. PDF inglese di sette pagine.

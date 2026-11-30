@@ -7,6 +7,8 @@ import { useApp } from "../contexts/AppContext";
 import { hasModule, commissioning } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import { l3Labels, type L3Filter } from "@/lib/schedule-register";
+import type { ProjectProgress } from "@/lib/project-progress";
+import { ProjectProgressView } from "./ProjectProgressCurve";
 import { Button } from "./ui/button";
 
 type Counts = {
@@ -42,14 +44,28 @@ type ReportRow = {
 };
 type Result = Counts & { page: number; pageSize: number; rows: ReportRow[] };
 
-function useScheduleRead<T>(url: string, version: number) {
-  const key = url + "#" + version;
+function useScheduleRead<T>(url: string | null, version: number, retry = 0) {
+  const { currentUser, memberships } = useApp();
+  const key = JSON.stringify([
+    url,
+    version,
+    retry,
+    currentUser.id,
+    currentUser.role,
+    currentUser.modules,
+    memberships
+      .filter((m) => m.userId === currentUser.id)
+      .map((m) => m.projectId)
+      .sort(),
+  ]);
+
   const [response, setResponse] = useState<{
     key: string;
     data?: T;
     error?: string;
   }>();
   useEffect(() => {
+    if (!url) return;
     const controller = new AbortController();
     fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async (result) => {
@@ -73,7 +89,45 @@ function useScheduleRead<T>(url: string, version: number) {
   return response?.key === key ? response : undefined;
 }
 
-export function ScheduleActivitySummary({ project }: { project: Project }) {
+export function DashboardScheduleOverview({ project }: { project: Project }) {
+  const [retry, setRetry] = useState(0);
+  const snapshot = useScheduleRead<{
+    summary: Counts;
+    progress: ProjectProgress;
+  }>(
+    `/api/projects/${encodeURIComponent(project.id)}/dashboard-metrics`,
+    commissioning(project).version,
+    retry,
+  );
+  return (
+    <>
+      <div className="order-[-1]">
+        <ScheduleActivitySummary
+          project={project}
+          summary={snapshot?.data?.summary}
+          summaryError={snapshot?.error}
+        />
+      </div>
+      <ProjectProgressView
+        projectId={project.id}
+        result={snapshot?.data?.progress}
+        error={snapshot?.error}
+        onRetry={() => setRetry((v) => v + 1)}
+        hideComparisonPicker
+      />
+    </>
+  );
+}
+
+function ScheduleActivitySummary({
+  project,
+  summary,
+  summaryError,
+}: {
+  project: Project;
+  summary?: Counts;
+  summaryError?: string;
+}) {
   const { currentUser } = useApp();
   const params = useSearchParams();
   const area = params.get("scheduleArea") ?? "";
@@ -83,10 +137,13 @@ export function ScheduleActivitySummary({ project }: { project: Project }) {
     ...(area ? { area } : {}),
   });
   const result = useScheduleRead<Counts>(
-    `/api/projects/${encodeURIComponent(project.id)}/schedule-records?${query}`,
+    area
+      ? `/api/projects/${encodeURIComponent(project.id)}/schedule-records?${query}`
+      : null,
     commissioning(project).version,
   );
-  const data = result?.data;
+  const data = area ? result?.data : summary;
+  const error = area ? result?.error : summaryError;
   function setArea(value: string) {
     const url = new URL(window.location.href);
     if (value) url.searchParams.set("scheduleArea", value);
@@ -162,7 +219,9 @@ export function ScheduleActivitySummary({ project }: { project: Project }) {
           >
             <option value="">All areas</option>
             {(
-              data?.areas ?? (area && area !== "__missing__" ? [area] : [])
+              data?.areas ??
+              summary?.areas ??
+              (area && area !== "__missing__" ? [area] : [])
             ).map((name) => (
               <option key={name}>{name}</option>
             ))}
@@ -191,7 +250,7 @@ export function ScheduleActivitySummary({ project }: { project: Project }) {
         </>
       ) : (
         <p role="status" className="py-3 text-sm text-slate-600">
-          {result?.error ?? "Loading Schedule activities…"}
+          {error ?? "Loading Schedule activities…"}
         </p>
       )}
     </section>

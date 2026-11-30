@@ -1,7 +1,11 @@
+import { workspaceBootstrapQuery } from "./db/workspace-bootstrap";
 import {
   programmeSourceMetadataQuery,
   programmeSourceProjectionQuery,
 } from "./db/programme-source-read";
+import { dashboardScheduleQuery } from "./db/dashboard-schedule";
+import type { Commissioning } from "@/lib/commissioning";
+import type { ScheduleAreaAsset } from "@/lib/schedule-register";
 import { programmeSourceCache } from "./programme-source-cache";
 import { workingScheduleCommitQuery } from "./db/schedule-working";
 import {
@@ -24,7 +28,7 @@ import {
 } from "./db/project-audit";
 import type { ProjectAuditEvent } from "@/lib/project-audit";
 import "server-only";
-import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db/client";
 import * as tables from "./db/schema";
 import { dataMode } from "./config";
@@ -300,24 +304,6 @@ const publicUser = {
   companyId: tables.users.companyId,
   modules: tables.users.modules,
 };
-const fileMeta = {
-  id: tables.attachments.id,
-  taskId: tables.attachments.taskId,
-  uploadedBy: tables.attachments.uploadedBy,
-  name: tables.attachments.name,
-  contentType: tables.attachments.contentType,
-  size: tables.attachments.size,
-  createdAt: tables.attachments.createdAt,
-};
-const feedbackMeta = {
-  id: tables.feedback.id,
-  userId: tables.feedback.userId,
-  projectId: tables.feedback.projectId,
-  description: tables.feedback.description,
-  page: tables.feedback.page,
-  createdAt: tables.feedback.createdAt,
-  hasScreenshot: tables.feedback.hasScreenshot,
-};
 export async function findUser(id: string): Promise<User | undefined> {
   if (usingDemo()) return demo().data.users.find((u) => u.id === id);
   return clean<User | undefined>(
@@ -367,102 +353,10 @@ export async function loadData(user: User): Promise<AppData> {
         })),
       }),
     );
-  const mine = await db()
-    .select()
-    .from(tables.memberships)
-    .where(eq(tables.memberships.userId, user.id));
-  const projectIds = mine.map((m) => m.projectId);
-  if (!projectIds.length) {
-    const companies =
-      user.role === "admin"
-        ? await db()
-            .select()
-            .from(tables.companies)
-            .where(eq(tables.companies.id, user.companyId))
-        : [];
-    return { ...structuredClone(emptyData), users: [user], companies };
-  }
-  const memberRows = await db()
-    .select()
-    .from(tables.memberships)
-    .where(inArray(tables.memberships.projectId, projectIds));
-  const taskScope = and(
-    inArray(tables.tasks.projectId, projectIds),
-    user.role === "worker" ? eq(tables.tasks.assignedTo, user.id) : undefined,
-  );
-  const [projects, users, companies, tasks, shiftRows, feedback] =
-    await Promise.all([
-      db()
-        .select({
-          ...getTableColumns(tables.projects),
-          commissioning: sql<
-            import("@/lib/commissioning").Commissioning | null
-          >`commissioning - 'sourceProgramme'`,
-        })
-        .from(tables.projects)
-        .where(inArray(tables.projects.id, projectIds)),
-      db()
-        .select(publicUser)
-        .from(tables.users)
-        .where(
-          inArray(
-            tables.users.id,
-            memberRows.map((m) => m.userId),
-          ),
-        ),
-      db().select().from(tables.companies),
-      db().select().from(tables.tasks).where(taskScope),
-      db()
-        .select(getTableColumns(tables.shifts))
-        .from(tables.shifts)
-        .innerJoin(tables.users, eq(tables.shifts.userId, tables.users.id))
-        .where(
-          and(
-            inArray(tables.shifts.projectId, projectIds),
-            user.role === "worker"
-              ? eq(tables.shifts.userId, user.id)
-              : undefined,
-          ),
-        ),
-      db()
-        .select(feedbackMeta)
-        .from(tables.feedback)
-        .where(
-          and(
-            inArray(tables.feedback.projectId, projectIds),
-            user.role === "manager" || user.role === "admin"
-              ? undefined
-              : eq(tables.feedback.userId, user.id),
-          ),
-        ),
-    ]);
-  const taskIds = tasks.map((t) => t.id);
-  const [activities, attachments] = taskIds.length
-    ? await Promise.all([
-        db()
-          .select()
-          .from(tables.activities)
-          .where(inArray(tables.activities.taskId, taskIds)),
-        db()
-          .select(fileMeta)
-          .from(tables.attachments)
-          .where(inArray(tables.attachments.taskId, taskIds)),
-      ])
-    : [[], []];
-  return scopeData(
-    user,
-    clean<AppData>({
-      projects: projects.map(withoutProjectAudit),
-      users,
-      companies,
-      tasks,
-      shifts: shiftRows,
-      activities,
-      attachments,
-      feedback,
-      memberships: memberRows,
-    }),
-  );
+  const snapshot = await db().execute(workspaceBootstrapQuery(user));
+  const data = clean<AppData>(snapshot.rows[0]);
+  if (!data.memberships.length) return { ...data, users: [user] };
+  return scopeData(user, data);
 }
 /** Fresh, project-scoped assistant/report read; never reuse the full workspace bootstrap for each tool. */
 export async function loadCopilotData(
@@ -734,22 +628,27 @@ export async function putSession(session: Session) {
   }
   await db().insert(tables.sessions).values(session);
 }
-export async function getSession(hash: string) {
-  if (usingDemo())
-    return demo().sessions.find(
-      (s) => s.tokenHash === hash && new Date(s.expiresAt) > new Date(),
+export async function findSessionUser(hash: string): Promise<User | undefined> {
+  if (usingDemo()) {
+    const store = demo();
+    const session = store.sessions.find(
+      (row) => row.tokenHash === hash && new Date(row.expiresAt) > new Date(),
     );
-  return (
-    await db()
-      .select()
-      .from(tables.sessions)
-      .where(
-        and(
-          eq(tables.sessions.tokenHash, hash),
-          sql`${tables.sessions.expiresAt} > now()`,
-        ),
-      )
-  )[0];
+    return (
+      session && store.data.users.find((user) => user.id === session.userId)
+    );
+  }
+  const [user] = await db()
+    .select(publicUser)
+    .from(tables.sessions)
+    .innerJoin(tables.users, eq(tables.users.id, tables.sessions.userId))
+    .where(
+      and(
+        eq(tables.sessions.tokenHash, hash),
+        sql`${tables.sessions.expiresAt} > now()`,
+      ),
+    );
+  return clean<User | undefined>(user);
 }
 export async function deleteSession(hash: string) {
   if (usingDemo()) {
@@ -1049,16 +948,99 @@ export async function loadProjectCommissioning(
   );
 }
 
+type ScheduleSnapshot = Pick<
+  Commissioning,
+  | "version"
+  | "schedule"
+  | "workingSchedule"
+  | "sourceProgrammeContentHash"
+  | "sourceProgrammeSummary"
+  | "programmeId"
+> & {
+  assets: ScheduleAreaAsset[];
+  taskCounts?: Record<string, number>;
+};
+
+/** Management view state, private to the server. An index-cache hit still requires
+ * this fresh project access check. Only the optional source load needs a second statement. */
+export async function loadDashboardSchedule(
+  projectId: string,
+  userId: string,
+  includeAssetAreas: boolean,
+  includeTaskReferences: boolean,
+) {
+  let state: ScheduleSnapshot;
+  let demoSource: SourceProgramme | undefined;
+  if (usingDemo()) {
+    const data = demo().data;
+    requireCondition(
+      data.memberships.some(
+        (m) => m.projectId === projectId && m.userId === userId,
+      ),
+      404,
+      "Project not found.",
+    );
+    const project = data.projects.find((p) => p.id === projectId);
+    requireCondition(project, 404, "Project not found.");
+    const saved = commissioning(project);
+    let taskCounts: Record<string, number> | undefined;
+    if (includeTaskReferences) {
+      taskCounts = Object.create(null) as Record<string, number>;
+      for (const task of data.tasks) {
+        const ref = task.cx?.activityId;
+        if (task.projectId === projectId && ref)
+          taskCounts[ref] = (taskCounts[ref] ?? 0) + 1;
+      }
+    }
+    state = {
+      version: saved.version,
+      programmeId: saved.programmeId,
+      workingSchedule: saved.workingSchedule,
+      schedule: saved.schedule,
+      assets: includeAssetAreas ? saved.assets : [],
+      sourceProgrammeSummary: saved.sourceProgrammeSummary,
+      sourceProgrammeContentHash: saved.sourceProgrammeContentHash,
+      taskCounts,
+    };
+    demoSource = saved.sourceProgramme;
+  } else {
+    const result = await db().execute(
+      dashboardScheduleQuery(
+        projectId,
+        userId,
+        includeAssetAreas,
+        includeTaskReferences,
+      ),
+    );
+    requireCondition(result.rows.length, 404, "Project not found.");
+    // Columns map to the persisted register. SQL NULL is an absent optional field.
+    state = result.rows[0] as ScheduleSnapshot;
+  }
+  const source = await sourceIndexAtRevision(
+    projectId,
+    userId,
+    {
+      version: state.version,
+      summary: state.sourceProgrammeSummary,
+      contentHash: state.sourceProgrammeContentHash,
+    },
+    demoSource,
+  );
+  return { state, source };
+}
+
+type SourceMetadata = {
+  version: number;
+  contentHash?: string;
+  summary?: SourceProgrammeSummary;
+};
+
 /** Small fresh membership/version lookup precedes every index-cache read. */
 export async function loadProgrammeSourceIndex(
   projectId: string,
   userId: string,
 ) {
-  let metadata: {
-    version: number;
-    contentHash?: string;
-    summary?: SourceProgrammeSummary;
-  };
+  let metadata: SourceMetadata;
   let projection: SourceProgramme | undefined;
   if (usingDemo()) {
     requireCondition(
@@ -1084,6 +1066,15 @@ export async function loadProgrammeSourceIndex(
     requireCondition(rows.rows.length, 404, "Project not found.");
     metadata = clean<typeof metadata>(rows.rows[0]);
   }
+  return sourceIndexAtRevision(projectId, userId, metadata, projection);
+}
+
+async function sourceIndexAtRevision(
+  projectId: string,
+  userId: string,
+  metadata: SourceMetadata,
+  projection?: SourceProgramme,
+) {
   if (!metadata.summary) {
     programmeSourceCache.invalidate(projectId);
     return undefined;

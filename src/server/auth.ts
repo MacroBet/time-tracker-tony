@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
 import { dataMode } from "./config";
@@ -11,10 +12,11 @@ export async function currentUser() {
   if (dataMode() === "unconfigured") return null;
   const token = (await cookies()).get(cookieName)?.value;
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const session = await repo.getSession(digest(token));
-  if (!session) return null;
-  return (await repo.findUser(session.userId)) ?? null;
+  return (await repo.findSessionUser(digest(token))) ?? null;
 }
+// Layout and page share one read per server render. API authorization reads stay fresh.
+export const currentPageUser = cache(currentUser);
+
 export async function requireUser() {
   const user = await currentUser();
   if (!user) throw new HttpError(401, "Please sign in to continue.");

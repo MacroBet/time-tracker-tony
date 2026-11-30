@@ -60,6 +60,8 @@ export type ProjectProgress = ProjectProgressSeries & {
   } | null;
 };
 
+const isoDay = z.iso.date();
+
 /** Accept saved ISO days and P6 timestamps; reject calendar rollover and loose date parsing. */
 export function projectProgressDate(value?: string) {
   const match = value
@@ -67,14 +69,15 @@ export function projectProgressDate(value?: string) {
     .match(
       /^((?!0000)\d{4}-\d{2}-\d{2})(?:$|[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})?$)/,
     );
-  return match && z.iso.date().safeParse(match[1]).success
-    ? match[1]
-    : undefined;
+  return match && isoDay.safeParse(match[1]).success ? match[1] : undefined;
 }
 
 /** Complete activity population, before any percentages or display sampling. Never mutates the saved source. */
 export function projectProgressPopulation(
-  state: Commissioning,
+  state: Pick<
+    Commissioning,
+    "version" | "sourceProgrammeSummary" | "workingSchedule" | "schedule"
+  >,
   sourceIndex?: SourceProgrammeIndex,
 ): ProjectProgressPopulation {
   const rows: ProjectProgressActivity[] = [];

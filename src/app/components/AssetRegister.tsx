@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -15,11 +15,13 @@ import { toast } from "sonner";
 import {
   commissioning,
   hasModule,
+  LEVELS,
   type Asset,
   type Level,
 } from "@/lib/commissioning";
 import { assetFieldOptions, filterAssetRegister } from "@/lib/asset-register";
 import { matchesCopilotAssetFilters } from "@/lib/copilot";
+import { apiRequest } from "@/lib/api-client";
 import type { Project } from "@/lib/domain";
 import type { AssetTagsCommand } from "@/lib/asset-register-mutations";
 import { useApp } from "../contexts/AppContext";
@@ -53,6 +55,9 @@ const registerColumnDefaults = {
   phase: 144,
 };
 type RegisterColumn = keyof typeof registerColumnDefaults;
+function sameRequiredTags(a: Level[], b: Level[]) {
+  return LEVELS.every((level) => a.includes(level) === b.includes(level));
+}
 
 function ColumnResizeHandle({
   label,
@@ -143,10 +148,12 @@ export function AssetRegister({
   const [selected, setSelected] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, Level[]>>({});
   const [copied, setCopied] = useState<{
+    assetId: string;
     name: string;
     levels: Level[];
     projectId: string;
   } | null>(null);
+  const [pasteNotice, setPasteNotice] = useState("");
   const [command, setCommand] = useState<Command | null>(null),
     [preview, setPreview] = useState<Preview | null>(null),
     [reason, setReason] = useState(""),
@@ -177,18 +184,16 @@ export function AssetRegister({
       ...state.assets.flatMap((asset) => asset.levels),
     ]),
   ];
-  const changes = Object.entries(drafts).filter(([id, value]) => {
-    const asset = state.assets.find((row) => row.id === id);
-    return (
-      asset &&
-      levels.some(
-        (level) => asset.levels.includes(level) !== value.includes(level),
-      )
-    );
-  });
-  const selection = selected.filter((id) =>
-    state.assets.some((asset) => asset.id === id),
+  const assetById = useMemo(
+    () =>
+      new Map(commissioning(project).assets.map((asset) => [asset.id, asset])),
+    [project],
   );
+  const changes = Object.entries(drafts).filter(([id, value]) => {
+    const asset = assetById.get(id);
+    return asset && !sameRequiredTags(asset.levels, value);
+  });
+  const selection = selected.filter((id) => assetById.has(id));
   const filtersActive = linked || query || area !== "all" || phase !== "all";
   function clearFilters() {
     setQuery("");
@@ -201,6 +206,7 @@ export function AssetRegister({
       );
   }
   function toggleSelected(id: string, checked: boolean) {
+    setPasteNotice("");
     setSelected((previous) =>
       checked
         ? [...new Set([...previous, id])]
@@ -208,21 +214,57 @@ export function AssetRegister({
     );
   }
   function copyTags(asset: Asset) {
+    setPasteNotice("");
     setCopied({
+      assetId: asset.id,
       name: asset.name,
       levels: [...(drafts[asset.id] ?? asset.levels)],
       projectId: project.id,
     });
     toast.success(`Tag selection copied from ${asset.name}`);
   }
+  function pasteTags(
+    sourceId: string | undefined,
+    nextLevels: Level[],
+    targets: string[],
+  ) {
+    if (!isOnline || busy) return;
+    const changed = targets.filter((id) => {
+      const target = assetById.get(id);
+      return (
+        target &&
+        id !== sourceId &&
+        !sameRequiredTags(target.levels, nextLevels)
+      );
+    });
+    if (!changed.length) {
+      const target =
+        targets.length === 1 ? assetById.get(targets[0]) : undefined;
+      setPasteNotice(
+        target && target.id === sourceId
+          ? `Choose another asset to copy the tags from ${target.name}.`
+          : target
+            ? `${target.name} already has the same required tags.`
+            : "All selected assets already match the copied tag selection.",
+      );
+      return;
+    }
+    void review({
+      action: "asset-tags",
+      data: {
+        updates: changed.map((assetId) => ({ assetId, levels: nextLevels })),
+      },
+    });
+  }
   async function review(next: Command) {
+    setPasteNotice("");
     setCommand(next);
     setPreview(null);
     setReason("");
     setDialogOpen(true);
     setBusy(true);
     try {
-      const result = await mutate<Preview>(
+      const result = await apiRequest<Preview>(
         `/api/projects/${project.id}/commissioning`,
         {
           method: "PATCH",
@@ -426,6 +468,7 @@ export function AssetRegister({
               "application/x-fieldtrack-tags",
               JSON.stringify({
                 projectId: project.id,
+                assetId: asset.id,
                 levels: drafts[asset.id] ?? asset.levels,
               }),
             );
@@ -580,16 +623,7 @@ export function AssetRegister({
               className="min-h-11"
               disabled={copied.projectId !== project.id || busy || !isOnline}
               onClick={() =>
-                copied &&
-                void review({
-                  action: "asset-tags",
-                  data: {
-                    updates: selection.map((assetId) => ({
-                      assetId,
-                      levels: copied.levels,
-                    })),
-                  },
-                })
+                pasteTags(copied.assetId, copied.levels, selection)
               }
             >
               Paste tags to selected
@@ -611,6 +645,11 @@ export function AssetRegister({
             </span>
           )}
         </div>
+      )}
+      {pasteNotice && (
+        <p role="status" className="text-sm text-slate-700">
+          {pasteNotice}
+        </p>
       )}
       <div className="md:hidden space-y-3">
         <Input
@@ -765,12 +804,7 @@ export function AssetRegister({
                       !Array.isArray(value.levels)
                     )
                       return;
-                    void review({
-                      action: "asset-tags",
-                      data: {
-                        updates: [{ assetId: asset.id, levels: value.levels }],
-                      },
-                    });
+                    pasteTags(value.assetId, value.levels, [asset.id]);
                   } catch {
                     toast.error(
                       "Copy tags using the row action and try again.",
@@ -957,7 +991,7 @@ export function AssetRegister({
             <DialogDescription>
               {project.name} ·{" "}
               {command?.action === "asset-tags"
-                ? `${command.data.updates.length} explicitly selected assets. Only required tag configuration changes.`
+                ? `Required tags on ${command.data.updates.length} ${command.data.updates.length === 1 ? "asset" : "assets"}.`
                 : "Only an asset with no linked records can be deleted."}
             </DialogDescription>
           </DialogHeader>
@@ -965,8 +999,10 @@ export function AssetRegister({
           {preview && (
             <>
               <p className="text-sm">
-                {preview.changes.length} changes · {preview.assets} assets after
-                saving
+                {preview.changes.length}{" "}
+                {preview.changes.length === 1 ? "change" : "changes"}
+                {command?.action === "asset-delete" &&
+                  ` · ${preview.assets} assets after saving`}
               </p>
               {preview.errors.map((error, index) => (
                 <p role="alert" className="text-sm text-red-700" key={index}>
@@ -1034,7 +1070,7 @@ export function AssetRegister({
               }
               onClick={() => void confirm()}
             >
-              {busy
+              {busy && preview
                 ? "Saving…"
                 : command?.action === "asset-delete"
                   ? "Delete asset"

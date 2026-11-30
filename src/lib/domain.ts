@@ -141,13 +141,14 @@ export const statusLabels: Record<TaskStatus, string> = {
 };
 export const isClosed = (task: Task) =>
   task.status === "completed" || task.status === "not-applicable";
+const projectDayFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Amsterdam",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
 export function projectDate(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Amsterdam",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
+  return projectDayFormatter.format(now);
 }
 export const isOverdue = (task: Task, now = new Date()) =>
   !isClosed(task) &&

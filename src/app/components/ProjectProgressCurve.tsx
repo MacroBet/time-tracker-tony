@@ -20,28 +20,27 @@ import {
 
 const percent = (value: number | null) =>
   value === null ? "Unavailable" : `${Number(value.toFixed(1))}%`;
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "2-digit",
+  timeZone: "UTC",
+});
 const dateLabel = (date: string) =>
-  new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "2-digit",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
+  dateFormatter.format(new Date(`${date}T00:00:00Z`));
 
-/** The aggregate is authorized and computed from the complete Schedule on the server. */
-export function ProjectProgressCurve({
-  projectId,
-  version,
-  initialComparison = "overall",
-  onComparisonChange,
-  hideComparisonPicker = false,
-}: {
+type CurveProps = {
   projectId: string;
-  version: number;
   initialComparison?: "overall" | "current" | "critical";
   onComparisonChange?: (comparison: "overall" | "current" | "critical") => void;
   hideComparisonPicker?: boolean;
-}) {
+};
+
+export function ProjectProgressCurve({
+  version,
+  ...props
+}: CurveProps & { version: number }) {
+  const { projectId } = props;
   const { currentUser, memberships } = useApp();
   const [retry, setRetry] = useState(0);
   const [response, setResponse] = useState<{
@@ -81,7 +80,30 @@ export function ProjectProgressCurve({
       });
     return () => controller.abort();
   }, [projectId, key]);
-  const result = loaded?.result;
+  return (
+    <ProjectProgressView
+      {...props}
+      result={loaded?.result}
+      error={loaded?.error}
+      onRetry={() => setRetry((value) => value + 1)}
+    />
+  );
+}
+
+export function ProjectProgressView({
+  projectId,
+  initialComparison = "overall",
+  hideComparisonPicker = false,
+  onComparisonChange,
+  result,
+  error,
+  onRetry,
+}: CurveProps & {
+  result?: ProjectProgress;
+  error?: string;
+  onRetry: () => void;
+}) {
+  const { currentUser } = useApp();
   return (
     <section
       aria-label="Overall project progress"
@@ -109,22 +131,17 @@ export function ProjectProgressCurve({
         )}
       </div>
       <div className="p-4 sm:p-5">
-        {!loaded ? (
+        {!result && !error ? (
           <div
             role="status"
             className="flex h-64 items-center justify-center rounded-lg bg-slate-50 text-sm text-slate-600"
           >
             Loading overall project progress…
           </div>
-        ) : loaded.error ? (
+        ) : error ? (
           <div role="alert" className="space-y-3 py-8 text-sm">
-            <p className="text-red-700">
-              {loaded.error} The curve is unavailable.
-            </p>
-            <Button
-              variant="outline"
-              onClick={() => setRetry((value) => value + 1)}
-            >
+            <p className="text-red-700">{error} The curve is unavailable.</p>
+            <Button variant="outline" onClick={onRetry}>
               Retry project progress
             </Button>
           </div>
@@ -147,7 +164,7 @@ export function ProjectProgressCurve({
               initialComparison={initialComparison}
               onComparisonChange={onComparisonChange}
               hideComparisonPicker={hideComparisonPicker}
-              key={`${key}:${result.asOf}:${initialComparison}`}
+              key={`${projectId}:${result.revision.register}:${result.asOf}:${initialComparison}`}
             />
           )
         ) : (

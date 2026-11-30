@@ -40,14 +40,37 @@ export function scopeData(user: User, data: AppData): AppData {
       .filter((m) => m.userId === user.id)
       .map((m) => m.projectId),
   );
-  const tasks = data.tasks
-    .filter((t) => canReadTask(user, t, data))
-    .map((t) => ({
-      ...t,
-      scheduleDueDate: commissioning(
-        data.projects.find((p) => p.id === t.projectId),
-      ).schedule.find((s) => s.activityId === t.cx?.activityId)?.finish,
-    }));
+  const projects = data.projects.filter((project) =>
+    projectIds.has(project.id),
+  );
+  const canTasks = hasModule(user, "tasks");
+  const visibleTasks = canTasks
+    ? data.tasks.filter(
+        (task) =>
+          projectIds.has(task.projectId) &&
+          (user.role !== "worker" || task.assignedTo === user.id),
+      )
+    : [];
+  const linkedProjects = new Set(
+    visibleTasks
+      .filter((task) => task.cx?.activityId)
+      .map((task) => task.projectId),
+  );
+  const dueDates = new Map<string, Map<string, string | undefined>>();
+  for (const project of projects) {
+    if (!linkedProjects.has(project.id)) continue;
+    const byActivity = new Map<string, string | undefined>();
+    for (const row of commissioning(project).schedule)
+      if (!byActivity.has(row.activityId))
+        byActivity.set(row.activityId, row.finish);
+    dueDates.set(project.id, byActivity);
+  }
+  const tasks = visibleTasks.map((task) => ({
+    ...task,
+    scheduleDueDate: task.cx?.activityId
+      ? dueDates.get(task.projectId)?.get(task.cx.activityId)
+      : undefined,
+  }));
   const taskIds = new Set(tasks.map((t) => t.id));
   const userIds = new Set(
     data.memberships
@@ -59,95 +82,91 @@ export function scopeData(user: User, data: AppData): AppData {
       userIds.has(u.id) && (user.role === "worker" ? u.id === user.id : true),
   );
   const visibleUserIds = new Set(visibleUsers.map((u) => u.id));
+  const companyIds = new Set(visibleUsers.map((person) => person.companyId));
+  for (const task of tasks) companyIds.add(task.companyId);
+  if (user.role === "admin") companyIds.add(user.companyId);
   return {
-    projects: data.projects
-      .filter((p) => projectIds.has(p.id))
-      .map((p) => {
-        if (user.role !== "worker") {
-          if (!p.commissioning) return p;
-          const state = commissioning(p);
-          const scheduleAccess = canReadScheduleRecords(user);
-          return {
-            ...p,
-            commissioning: {
-              ...state,
-              ...(state.checksheets
-                ? {
-                    checksheets: scopeChecksheetState(state.checksheets, {
-                      actor: user,
-                      assets: state.assets,
-                      tasks,
-                    }),
-                  }
-                : {}),
-              lessons: hasModule(user, "commissioning")
-                ? state.lessons?.filter(
-                    (lesson) =>
-                      !lesson.source.taskId || hasModule(user, "tasks"),
-                  )
-                : undefined,
-              schedule: scheduleAccess ? state.schedule : [],
-              revisions: scheduleAccess
-                ? state.revisions.filter(
-                    (revision) =>
-                      (revision.scope !== "tag-admin" ||
-                        user.role === "admin") &&
-                      (revision.scope !== "checksheets" ||
-                        hasModule(user, "commissioning")),
-                  )
-                : [],
-              workingSchedule: scheduleAccess
-                ? state.workingSchedule
-                : undefined,
-            },
-          };
-        }
+    projects: projects.map((p) => {
+      if (user.role !== "worker") {
+        if (!p.commissioning) return p;
         const state = commissioning(p);
-        const mine = tasks.filter((t) => t.projectId === p.id);
-        const assets = state.assets.filter((a) =>
-          mine.some((t) => t.cx?.assetId === a.id),
-        );
+        const scheduleAccess = canReadScheduleRecords(user);
         return {
           ...p,
           commissioning: {
             ...state,
-            inventoryBatches: undefined,
-            lessons: undefined,
-            workingSchedule: undefined,
-            sourceProgramme: undefined,
-            sourceProgrammeSummary: undefined,
-            checksheets: scopeChecksheetState(state.checksheets, {
-              actor: user,
-              assets,
-              tasks: mine,
-            }),
-            assets,
-            revisions: [],
-            schedule: state.schedule.filter(
-              (s) =>
-                mine.some((t) => t.cx?.activityId === s.activityId) ||
-                assets.some(
-                  (a) =>
-                    a.deliveryActivityId === s.activityId ||
-                    a.programmeActivityId === s.activityId,
-                ),
-            ),
+            ...(state.checksheets
+              ? {
+                  checksheets: scopeChecksheetState(state.checksheets, {
+                    actor: user,
+                    assets: state.assets,
+                    tasks,
+                  }),
+                }
+              : {}),
+            lessons: hasModule(user, "commissioning")
+              ? state.lessons?.filter(
+                  (lesson) => !lesson.source.taskId || hasModule(user, "tasks"),
+                )
+              : undefined,
+            schedule: scheduleAccess ? state.schedule : [],
+            revisions: scheduleAccess
+              ? state.revisions.filter(
+                  (revision) =>
+                    (revision.scope !== "tag-admin" || user.role === "admin") &&
+                    (revision.scope !== "checksheets" ||
+                      hasModule(user, "commissioning")),
+                )
+              : [],
+            workingSchedule: scheduleAccess ? state.workingSchedule : undefined,
           },
         };
-      }),
-    companies: data.companies.filter(
-      (c) =>
-        (user.role === "admin" && c.id === user.companyId) ||
-        visibleUsers.some((u) => u.companyId === c.id) ||
-        tasks.some((t) => t.companyId === c.id),
-    ),
+      }
+      const state = commissioning(p);
+      const mine = tasks.filter((t) => t.projectId === p.id);
+      const assignedAssets = new Set(mine.map((task) => task.cx?.assetId));
+      const assets = state.assets.filter((asset) =>
+        assignedAssets.has(asset.id),
+      );
+      const linkedActivities = new Set(mine.map((task) => task.cx?.activityId));
+      for (const asset of assets) {
+        linkedActivities.add(asset.deliveryActivityId);
+        linkedActivities.add(asset.programmeActivityId);
+      }
+      return {
+        ...p,
+        commissioning: {
+          ...state,
+          inventoryBatches: undefined,
+          lessons: undefined,
+          workingSchedule: undefined,
+          sourceProgramme: undefined,
+          sourceProgrammeSummary: undefined,
+          checksheets: scopeChecksheetState(state.checksheets, {
+            actor: user,
+            assets,
+            tasks: mine,
+          }),
+          assets,
+          revisions: [],
+          schedule: state.schedule.filter((row) =>
+            linkedActivities.has(row.activityId),
+          ),
+        },
+      };
+    }),
+    companies: data.companies.filter((company) => companyIds.has(company.id)),
     users: visibleUsers,
     memberships: data.memberships.filter(
       (m) => projectIds.has(m.projectId) && visibleUserIds.has(m.userId),
     ),
     tasks,
     shifts: hasModule(user, "time")
-      ? data.shifts.filter((s) => canReadShift(user, s, data))
+      ? data.shifts.filter(
+          (shift) =>
+            projectIds.has(shift.projectId) &&
+            (user.role !== "worker" || shift.userId === user.id),
+        )
       : [],
     activities: data.activities.filter((a) => taskIds.has(a.taskId)),
     attachments: data.attachments.filter((a) => taskIds.has(a.taskId)),

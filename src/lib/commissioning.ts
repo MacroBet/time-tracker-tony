@@ -448,8 +448,15 @@ export function filterTasks(
   f: TaskFilters,
   now = new Date(),
 ) {
+  const byAssetId = new Map<string, Asset>();
+  if (f.query || f.equipmentType) {
+    for (const asset of commissioning(project).assets) {
+      if (!byAssetId.has(asset.id)) byAssetId.set(asset.id, asset);
+    }
+  }
+  const today = f.attention === "overdue" ? projectDate(now) : "";
   return tasks.filter((t) => {
-    const asset = taskAsset(t, project),
+    const asset = t.cx?.assetId ? byAssetId.get(t.cx.assetId) : undefined,
       due = dueDateFor(t);
     return (
       t.projectId === project.id &&
@@ -475,7 +482,7 @@ export function filterTasks(
       (!f.dueTo || (!!due && due <= f.dueTo)) &&
       (!f.attention ||
         (f.attention === "overdue"
-          ? !isClosed(t) && !!due && due < projectDate(now)
+          ? !isClosed(t) && !!due && due < today
           : f.attention === "blocked"
             ? t.status === "blocked"
             : f.attention === "failed"

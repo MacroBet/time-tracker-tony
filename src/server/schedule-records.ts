@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { loadScheduleData } from "./project-progress";
+import { loadScheduleData, snapshotProgress } from "./project-progress";
 import { json } from "./http";
 import { requireCondition } from "./errors";
 import { projectDate } from "@/lib/domain";
@@ -15,7 +15,6 @@ import {
 } from "@/lib/schedule-register";
 import { csvCell } from "@/lib/csv";
 import { hasModule } from "@/lib/commissioning";
-import { loadCopilotData } from "./repository";
 
 export async function getScheduleRecords(request: Request, projectId: string) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
@@ -49,28 +48,14 @@ export async function getScheduleRecords(request: Request, projectId: string) {
   );
   const index = scheduleRegister(state, source ?? undefined, query.projection);
   const matching = matchingScheduleActivities(index, query);
-  const asOf = projectDate();
-  const counted = query.mode === "summary" ? matching : index.activities;
-  const completed = counted.filter(
-    (row) => scheduleAttention(row, asOf) === "completed",
-  ).length;
-  const late = counted.filter(
-    (row) => scheduleAttention(row, asOf) === "late",
-  ).length;
-  const areas = [
-    ...new Set(index.activities.flatMap((row) => row.areas ?? [])),
-  ].sort();
-  const totals = {
-    completed,
-    late,
-    areas,
-    asOf,
-    total: index.activities.length,
-    matching: matching.length,
-    l3: scheduleL3Counts(counted),
-    version: state.version,
-    hasOriginal: Boolean(source),
-  };
+  const totals = scheduleTotals(
+    index,
+    matching,
+    query.mode === "summary",
+    state.version,
+    Boolean(source),
+    projectDate(),
+  );
   if (query.mode === "summary") return json(totals);
   const pageSize = 50;
   const page = Math.min(
@@ -84,14 +69,11 @@ export async function getScheduleRecords(request: Request, projectId: string) {
   const managedByCode = new Map(
     state.schedule.map((row) => [row.activityId, row]),
   );
-  const tasks = hasModule(user, "tasks")
-    ? (await loadCopilotData(user, projectId)).tasks
-    : null;
+  const canSeeTasks = hasModule(user, "tasks");
   const counts = new Map<string, number>();
-  for (const task of tasks ?? []) {
-    if (task.projectId !== projectId || !task.cx?.activityId) continue;
-    const id = index.resolveReference(task.cx.activityId);
-    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  for (const [ref, count] of Object.entries(state.taskCounts ?? {})) {
+    const id = index.resolveReference(ref);
+    if (id) counts.set(id, (counts.get(id) ?? 0) + count);
   }
   const rows = selected.map((row) => {
     const detail = index.byId.get(row.internalId)!;
@@ -132,7 +114,7 @@ export async function getScheduleRecords(request: Request, projectId: string) {
       mop: managed?.worksheet?.mop,
       script: managed?.worksheet?.script,
       soo: managed?.worksheet?.soo,
-      tasks: tasks ? (counts.get(row.internalId) ?? 0) : null,
+      tasks: canSeeTasks ? (counts.get(row.internalId) ?? 0) : null,
       href: hasModule(user, "commissioning")
         ? "/schedule?" +
           new URLSearchParams({
@@ -202,4 +184,54 @@ export async function getScheduleRecords(request: Request, projectId: string) {
     );
   }
   return json({ ...totals, rows, page, pageSize });
+}
+
+function scheduleTotals(
+  index: ReturnType<typeof scheduleRegister>,
+  matching: typeof index.activities,
+  filteredSummary: boolean,
+  version: number,
+  hasOriginal: boolean,
+  asOf: string,
+) {
+  const counted = filteredSummary ? matching : index.activities;
+  let completed = 0,
+    late = 0;
+  for (const row of counted) {
+    const status = scheduleAttention(row, asOf);
+    if (status === "completed") completed++;
+    if (status === "late") late++;
+  }
+  const areas = [
+    ...new Set(index.activities.flatMap((row) => row.areas ?? [])),
+  ].sort();
+  return {
+    completed,
+    late,
+    areas,
+    asOf,
+    total: index.activities.length,
+    matching: matching.length,
+    l3: scheduleL3Counts(counted),
+    version,
+    hasOriginal,
+  };
+}
+
+/** Overview needs both panels at the same revision and as-of day. */
+export async function getDashboardMetrics(projectId: string) {
+  const snapshot = await loadScheduleData(projectId, "dashboard");
+  const asOf = projectDate();
+  const index = scheduleRegister(snapshot.state, snapshot.source);
+  return json({
+    summary: scheduleTotals(
+      index,
+      index.activities,
+      true,
+      snapshot.state.version,
+      Boolean(snapshot.source),
+      asOf,
+    ),
+    progress: snapshotProgress(snapshot, asOf),
+  });
 }

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { currentUser } from "@/server/auth";
+import { currentPageUser } from "@/server/auth";
 import { loadData } from "@/server/repository";
 import { dataMode } from "@/server/config";
 import { AppProvider } from "../contexts/AppContext";
@@ -10,7 +10,7 @@ export default async function WorkspaceLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await currentUser();
+  const user = await currentPageUser();
   if (!user) redirect("/");
   const data = await loadData(user);
   return (

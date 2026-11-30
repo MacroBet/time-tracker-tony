@@ -5,6 +5,7 @@ import {
   useContext,
   useState,
   useCallback,
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -78,15 +79,30 @@ export function AppProvider({
     () => true,
   );
   const router = useRouter();
+  const syncOrder = useRef({ started: 0, applied: 0 });
   const refreshData = useCallback(async () => {
+    const order = ++syncOrder.current.started;
     const next = await apiRequest<Bootstrap>("/api/bootstrap");
+    if (order < syncOrder.current.applied) return;
+    syncOrder.current.applied = order;
     setData(next);
     setLastSyncTime(new Date());
   }, []);
   useEffect(() => {
+    let refreshing = false;
     const refresh = () => {
-      if (navigator.onLine && document.visibilityState === "visible")
-        void refreshData().catch(() => {});
+      if (
+        refreshing ||
+        !navigator.onLine ||
+        document.visibilityState !== "visible"
+      )
+        return;
+      refreshing = true;
+      void refreshData()
+        .catch(() => {})
+        .finally(() => {
+          refreshing = false;
+        });
     };
     const timer = window.setInterval(refresh, 20000);
     window.addEventListener("focus", refresh);
