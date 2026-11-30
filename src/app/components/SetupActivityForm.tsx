@@ -6,7 +6,8 @@ import type { Project } from "@/lib/domain";
 import { commissioning, type ScheduleActivity } from "@/lib/commissioning";
 import { nextWorkingActivityCode } from "@/lib/schedule-working";
 import type { SetupActivityDraft } from "@/lib/setup-activity-draft";
-import { apiRequest } from "@/lib/api-client";
+import { dateNeedingYear } from "@/lib/setup-date-hint";
+import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -31,7 +32,13 @@ export function SetupActivityForm({
   const [start, setStart] = useState("");
   const [finish, setFinish] = useState("");
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"suggest" | "preview" | "save" | null>(
+    null,
+  );
+  const busy = pending !== null;
+  const [suggestionFailure, setSuggestionFailure] = useState("");
+  const [accessBlocked, setAccessBlocked] = useState(false);
+  const edited = useRef({ name: false, start: false, finish: false });
   const inFlight = useRef(false);
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<{
@@ -43,10 +50,14 @@ export function SetupActivityForm({
     state.schedule.map((row) => row.activityId),
   );
   const reason = "First schedule activity reviewed in guided project setup.";
-  async function perform(work: () => Promise<void>) {
+  const missingYear = dateNeedingYear(brief);
+  async function perform(
+    action: NonNullable<typeof pending>,
+    work: () => Promise<void>,
+  ) {
     if (inFlight.current || !isOnline) return;
     inFlight.current = true;
-    setBusy(true);
+    setPending(action);
     setError("");
     try {
       await work();
@@ -58,28 +69,59 @@ export function SetupActivityForm({
       );
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      setPending(null);
     }
   }
+  function enterManually() {
+    if (!name && !edited.current.name)
+      setName(brief.trim().replace(/\s+/g, " ").slice(0, 150).trimEnd());
+    setNotice("");
+    setError("");
+    setAI(false);
+  }
   function suggest() {
-    void perform(async () => {
-      const suggestion = await apiRequest<{
+    void perform("suggest", async () => {
+      setNotice("");
+      let suggestion: {
         draft: SetupActivityDraft | null;
         clarification: string | null;
-      }>(`${endpoint}/setup-draft`, {
-        method: "POST",
-        body: JSON.stringify({ brief }),
-      });
+      };
+      try {
+        suggestion = await apiRequest<typeof suggestion>(
+          `${endpoint}/setup-draft`,
+          {
+            method: "POST",
+            body: JSON.stringify({ brief }),
+          },
+        );
+      } catch (cause) {
+        if (cause instanceof ApiRequestError) {
+          if ([401, 403, 404].includes(cause.status)) {
+            setAccessBlocked(true);
+            setAI(true);
+          }
+          if (cause.status < 500 && cause.status !== 429) throw cause;
+        } else if (!(cause instanceof TypeError)) throw cause;
+        enterManually();
+        setSuggestionFailure(
+          cause instanceof ApiRequestError
+            ? cause.message
+            : "The project assistant could not be reached.",
+        );
+        return;
+      }
+      setSuggestionFailure("");
       if (!suggestion.draft) {
+        setAI(true);
         setNotice(
           suggestion.clarification ??
             "Describe the activity you would like to schedule.",
         );
         return;
       }
-      setName(suggestion.draft.name);
-      setStart(suggestion.draft.start ?? "");
-      setFinish(suggestion.draft.finish ?? "");
+      if (!edited.current.name) setName(suggestion.draft.name);
+      if (!edited.current.start) setStart(suggestion.draft.start ?? "");
+      if (!edited.current.finish) setFinish(suggestion.draft.finish ?? "");
       setPreview(null);
       setAI(false);
       setNotice(
@@ -90,7 +132,7 @@ export function SetupActivityForm({
   function review(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
-    void perform(async () => {
+    void perform("preview", async () => {
       const activity: ScheduleActivity = {
         activityId: code,
         name: name.trim(),
@@ -117,7 +159,7 @@ export function SetupActivityForm({
   }
   function save() {
     if (!preview || preview.version !== state.version) return;
-    void perform(async () => {
+    void perform("save", async () => {
       try {
         await mutate(`${endpoint}/commissioning`, {
           method: "PATCH",
@@ -145,6 +187,16 @@ export function SetupActivityForm({
             ? "Review your activity"
             : "Add your first activity"}
       </h3>
+      {notice && (
+        <p role="status" className="text-sm text-slate-700">
+          {notice}
+        </p>
+      )}
+      {!ai && !preview && suggestionFailure && (
+        <p role="status" className="text-sm leading-6 text-amber-900">
+          {suggestionFailure} You can edit the activity below.
+        </p>
+      )}
       {ai ? (
         <div className="space-y-3">
           <label className="block space-y-2 text-sm">
@@ -166,19 +218,17 @@ export function SetupActivityForm({
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
-              disabled={busy || !isOnline || brief.trim().length < 3}
+              disabled={
+                accessBlocked || busy || !isOnline || brief.trim().length < 3
+              }
               onClick={suggest}
             >
               <Sparkles /> {busy ? "Preparing suggestion…" : "Suggest activity"}
             </Button>
             <Button
               variant="outline"
-              disabled={busy}
-              onClick={() => {
-                setAI(false);
-                setError("");
-                setNotice("");
-              }}
+              disabled={busy || accessBlocked}
+              onClick={enterManually}
             >
               Enter manually
             </Button>
@@ -231,6 +281,17 @@ export function SetupActivityForm({
         </div>
       ) : (
         <form onSubmit={review} className="space-y-4">
+          {brief.trim() && brief.trim() !== name && (
+            <details
+              open={brief.length <= 250}
+              className="text-sm text-slate-700"
+            >
+              <summary className="cursor-pointer font-medium">
+                Your description
+              </summary>
+              <p className="mt-2 whitespace-pre-wrap break-words">{brief}</p>
+            </details>
+          )}
           <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
             <label className="space-y-1 text-sm sm:col-span-2">
               Activity name{" "}
@@ -238,7 +299,10 @@ export function SetupActivityForm({
                 required
                 maxLength={150}
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  edited.current.name = true;
+                  setName(e.target.value);
+                }}
                 placeholder="Inspect the air handling unit"
               />
             </label>
@@ -247,7 +311,10 @@ export function SetupActivityForm({
               <Input
                 type="date"
                 value={start}
-                onChange={(e) => setStart(e.target.value)}
+                onChange={(e) => {
+                  edited.current.start = true;
+                  setStart(e.target.value);
+                }}
               />
             </label>
             <label className="space-y-1 text-sm">
@@ -256,39 +323,52 @@ export function SetupActivityForm({
                 type="date"
                 min={start || undefined}
                 value={finish}
-                onChange={(e) => setFinish(e.target.value)}
+                onChange={(e) => {
+                  edited.current.finish = true;
+                  setFinish(e.target.value);
+                }}
               />
             </label>
           </fieldset>
+          {missingYear && (
+            <p className="text-sm text-slate-700">
+              Your description says “{missingYear}” without a year. Check the
+              full date before saving, or leave the activity unscheduled.
+            </p>
+          )}
           <p className="text-sm text-slate-600">
             FieldTrack will assign activity ID <strong>{code}</strong>. You can
             add dates later in Schedule.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || !name.trim() || !isOnline}>
-              {busy ? "Checking…" : "Preview activity"}
+              {pending === "preview" ? "Checking…" : "Preview activity"}
             </Button>
             {aiReady && (
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy}
+                disabled={busy || !isOnline}
                 onClick={() => {
-                  setAI(true);
-                  setNotice("");
-                  setError("");
+                  if (suggestionFailure) suggest();
+                  else {
+                    if (!brief.trim()) setBrief(name);
+                    setAI(true);
+                    setNotice("");
+                    setError("");
+                  }
                 }}
               >
-                <Sparkles /> Draft with AI
+                <Sparkles />{" "}
+                {pending === "suggest"
+                  ? "Preparing suggestion…"
+                  : suggestionFailure
+                    ? "Retry AI suggestion"
+                    : "Draft with AI"}
               </Button>
             )}
           </div>
         </form>
-      )}
-      {notice && (
-        <p role="status" className="text-sm text-slate-700">
-          {notice}
-        </p>
       )}
       {!isOnline && (
         <p role="status" className="text-sm text-amber-900">

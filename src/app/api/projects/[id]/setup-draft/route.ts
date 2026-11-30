@@ -17,6 +17,21 @@ import { suggestTagSteps } from "@/lib/tag-step-draft";
 
 type Context = { params: Promise<{ id: string }> };
 const draftRequest = z.union([setupBriefSchema, tagNotesSchema]);
+function draftFailure(error: CopilotProviderError) {
+  if (error.code === "cancelled")
+    return new HttpError(499, "The suggestion request was cancelled.");
+  if (error.code === "timeout")
+    return new HttpError(504, "The suggestion timed out.");
+  if (error.origin === "meter")
+    return new HttpError(503, "API usage recording is unavailable.");
+  if (error.origin === "configuration")
+    return new HttpError(503, "The AI provider could not accept the request.");
+  if (
+    ["disabled", "not_configured", "provider_unavailable"].includes(error.code)
+  )
+    return new HttpError(503, "AI suggestions are currently unavailable.");
+  return new HttpError(502, "The assistant returned an unusable suggestion.");
+}
 async function authorized(id: string) {
   const user = await requireUser();
   requireCondition(
@@ -62,11 +77,7 @@ export async function POST(request: Request, context: Context) {
       );
       return json(result);
     } catch (error) {
-      if (error instanceof CopilotProviderError)
-        throw new HttpError(
-          503,
-          "AI could not prepare a suggestion. Continue manually or try again.",
-        );
+      if (error instanceof CopilotProviderError) throw draftFailure(error);
       throw error;
     }
   })(request);

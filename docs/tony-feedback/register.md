@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**30 novembre · Ripresa del setup.** [Diagnosi e collaudo della bozza di attività](intake-20261130-first-activity-repair.md). Il titolo resta utilizzabile quando la data manca dell’anno. L’editor recupera le note anche se il servizio è indisponibile. Verificati anteprima, conferma e una sola attività nel report su demo locale con risposte AI simulate. 440 test unitari/database, 25 API, guida inglese di due pagine.
+
 **30 novembre · Ottimizzazione dashboard.** [Risultati e collaudo](intake-20261130-dashboard-performance.md). Su 1.354 asset e 1.300 attività, prima visita 465,8 → 412,5 ms e riapertura 146,7 → 98,1 ms in Chrome locale. Caricamento dati da 10 query a una, una richiesta per conteggi e curva, zero per la copia di tag già uguali. 436 test unitari/database e 25 API superati. Guida inglese di due pagine in `output/pdf/`. Le misure del progetto autenticato in produzione restano da osservare durante l’uso reale.
 
 **30 novembre · Attuazione della proposta.** [Consegna, prove e guida inglese](intake-20261130-guided-workflows.md). Il setup porta al primo record anche senza file. Il progetto demo è consultabile prima di accedere. Nel collaudo locale sono passati la revisione dei 17 passi L2 e il confronto per ID di report, Gantt e due CSV sul campione sintetico con 38, 30 e 8 attività. Il file originale è stato verificato offline. Il prossimo riscontro riguarda l’uso diretto di Tony e la sua scelta dei responsabili reali.

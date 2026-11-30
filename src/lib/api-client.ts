@@ -1,3 +1,13 @@
+export class ApiRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiRequestError";
+  }
+}
+
 export async function apiRequest<T>(
   url: string,
   options: RequestInit = {},
@@ -14,6 +24,9 @@ export async function apiRequest<T>(
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
-    throw new Error(data.error || `Request failed (${response.status}).`);
+    throw new ApiRequestError(
+      response.status,
+      data?.error || `Request failed (${response.status}).`,
+    );
   return data as T;
 }

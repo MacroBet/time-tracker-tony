@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**Prima attività del setup, 30 novembre.** [Correzione di Suggest activity](intake-20261130-first-activity-repair.md). Gestione dell’anno mancante, conservazione del testo e verifica fino al report.
+
 **Prestazioni del 30 novembre.** [Dashboard, query e copia dei tag](intake-20261130-dashboard-performance.md). Misure in Chrome e PostgreSQL locale sui percorsi di apertura e di copia.
 
 **Consegna del 30 novembre.** [Demo, setup guidato con AI, ruoli L2 e conteggio L4](intake-20261130-guided-workflows.md). Prove dei percorsi completi, confronto degli ID ed evidenze visive.

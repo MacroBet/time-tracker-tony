@@ -44,7 +44,6 @@ test("AI setup returns editable fields using only a draft tool; missing dates st
         arguments: JSON.stringify({ ...draft, start: "2026-12-01" }),
       },
     ],
-    [answer("Draft ready.")],
   ];
   const transport: CopilotTransport = async (_url, init) => {
     const body = JSON.parse(String(init.body));
@@ -53,6 +52,10 @@ test("AI setup returns editable fields using only a draft tool; missing dates st
       ["draft_schedule_fields"],
     );
     assert.equal(body.store, false);
+    assert.doesNotMatch(body.instructions, /project_report/);
+    assert.equal(body.tools[0].strict, true);
+    assert.equal(body.parallel_tool_calls, false);
+    assert.ok(outputs.length, "A validated form needs no narration request");
     return Response.json({ status: "completed", output: outputs.shift() });
   };
   assert.deepEqual(
@@ -95,5 +98,63 @@ test("a clarification or disabled AI leaves the activity uncreated", async () =>
       },
     ),
     /disabled/,
+  );
+});
+
+const reportedBrief =
+  "Inspect conditioning system of data center until 30 december";
+const suggestedName = "Inspect the data center conditioning system";
+const proposedFields = (finish: string | null) => ({
+  type: "function_call",
+  call_id: "fields",
+  name: "draft_schedule_fields",
+  arguments: JSON.stringify({ name: suggestedName, start: null, finish }),
+});
+
+test("the reported brief produces an editable title in one metered attempt and never guesses the year", async () => {
+  for (const finish of ["30 december", "2026-12-30", null]) {
+    const meter: string[] = [];
+    let calls = 0;
+    const result = await suggestSetupActivity(
+      reportedBrief,
+      project,
+      {
+        ...config,
+        recordAttempt: async (event) => {
+          meter.push(event.outcome);
+        },
+      },
+      undefined,
+      async () => {
+        calls++;
+        return calls === 1
+          ? Response.json({
+              status: "completed",
+              output: [proposedFields(finish)],
+            })
+          : new Response(null, { status: 503 });
+      },
+    );
+    assert.deepEqual(result, {
+      draft: { name: suggestedName, start: null, finish: null },
+      clarification: null,
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(meter, ["started", "completed"]);
+  }
+});
+
+test("a second conflicting tool call cannot overwrite the one requested activity", async () => {
+  await assert.rejects(
+    suggestSetupActivity(reportedBrief, project, config, undefined, async () =>
+      Response.json({
+        status: "completed",
+        output: [
+          proposedFields(null),
+          { ...proposedFields("2030-12-30"), call_id: "other" },
+        ],
+      }),
+    ),
+    /more than one draft/,
   );
 });
