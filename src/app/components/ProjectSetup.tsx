@@ -62,6 +62,18 @@ export function ProjectSetup() {
           destination project when reviewing the import.
         </p>
       </div>
+      <Button variant="outline" asChild>
+        <Link
+          href={
+            project
+              ? `/setup?projectId=${encodeURIComponent(project.id)}`
+              : "/setup"
+          }
+        >
+          {project ? "Continue project setup" : "Open guided setup"}
+          <ArrowRight className="size-4" />
+        </Link>
+      </Button>
       <CreateProjectForm />
       {project && (
         <ProjectNameEditor
@@ -73,7 +85,9 @@ export function ProjectSetup() {
   );
 }
 
-function CreateProjectForm() {
+export function CreateProjectForm({
+  guided = false,
+}: { guided?: boolean } = {}) {
   const {
     currentUser,
     companies,
@@ -88,6 +102,11 @@ function CreateProjectForm() {
     subscribePending,
     () => readPending(key),
     () => "",
+  );
+  const hydrated = useSyncExternalStore(
+    subscribePending,
+    () => true,
+    () => false,
   );
   const [fallback, setFallback] = useState<CreationRequest | null>(null);
   const pending = fallback ?? parsePending(stored);
@@ -119,7 +138,9 @@ function CreateProjectForm() {
       setCreated(saved);
       selectProject(saved.id);
       remember(null);
-      toast.success("Project created. Its schedule is ready to import.");
+      toast.success("Project created.");
+      if (guided)
+        router.replace(`/setup?projectId=${encodeURIComponent(saved.id)}`);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -172,7 +193,7 @@ function CreateProjectForm() {
   return (
     <details id="create-project" open className="border-t pt-4">
       <summary className="min-h-11 cursor-pointer content-center rounded font-semibold focus-visible:outline-2 focus-visible:outline-blue-700">
-        Create a new project
+        {guided ? "Project details" : "Create a new project"}
       </summary>
       {pending ? (
         <div className="mt-3 space-y-3" role="status">
@@ -192,7 +213,7 @@ function CreateProjectForm() {
           </Button>
         </div>
       ) : (
-        <form onSubmit={submit} className="mt-3 space-y-3">
+        <form method="post" onSubmit={submit} className="mt-3 space-y-3">
           <fieldset
             disabled={busy || !isOnline}
             className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
@@ -241,12 +262,14 @@ function CreateProjectForm() {
             You administer the new, empty project. Existing projects keep their
             data and team access.
           </p>
-          <Button disabled={busy || !isOnline || !companies.length}>
+          <Button
+            disabled={!hydrated || busy || !isOnline || !companies.length}
+          >
             Create project
           </Button>
         </form>
       )}
-      {created && (
+      {created && !guided && (
         <div className="mt-4 space-y-2 border-t pt-4" role="status">
           <p className="text-sm font-medium">{created.name} is ready.</p>
           <p className="text-sm text-slate-600">

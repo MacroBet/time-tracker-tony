@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createDemoData } from "../src/lib/demo-data";
 import { scopeData, canReadTask } from "../src/lib/permissions";
+import { commissioning, type Module } from "../src/lib/commissioning";
 import { isOverdue, isStale } from "../src/lib/domain";
 import { taskUpdateError } from "../src/lib/workflow";
 import {
@@ -16,6 +17,43 @@ const data = createDemoData(now);
 const worker = data.users.find((u) => u.id === "u1")!;
 const supervisor = data.users.find((u) => u.id === "u3")!;
 const manager = data.users.find((u) => u.id === "u4")!;
+test("the bootstrap sends schedule records and revision notes only with Schedule or Reports access", () => {
+  const project = data.projects.find((p) => p.commissioning?.schedule.length)!;
+  const state = structuredClone(commissioning(project));
+  state.schedule[0].worksheet = {
+    row: 2,
+    sheet: "QA",
+    comments: "restricted worksheet note",
+  };
+  state.revisions.push({
+    at: now.toISOString(),
+    actor: "Admin",
+    action: "edit",
+    reason: "restricted revision note",
+    changes: ["Reviewed"],
+  });
+  const fixture = { ...data, projects: [{ ...project, commissioning: state }] };
+  const scoped = (modules: Module[]) =>
+    commissioning(scopeData({ ...manager, modules }, fixture).projects[0]);
+  for (const modules of [["dashboard"], ["tasks", "dashboard"]] as Module[][]) {
+    const result = scoped(modules);
+    assert.deepEqual(result.schedule, []);
+    assert.deepEqual(result.revisions, []);
+    assert.equal(result.workingSchedule, undefined);
+    assert.doesNotMatch(
+      JSON.stringify(result),
+      /restricted (worksheet|revision) note/,
+    );
+  }
+  for (const allowedModule of ["commissioning", "reports"] as Module[]) {
+    const result = scoped(["tasks", allowedModule]);
+    assert.equal(
+      result.schedule[0].worksheet?.comments,
+      "restricted worksheet note",
+    );
+    assert.equal(result.revisions.at(-1)?.reason, "restricted revision note");
+  }
+});
 test("employee can only see assigned tasks, own shifts and own directory entry", () => {
   const scoped = scopeData(worker, data);
   assert(scoped.tasks.every((t) => t.assignedTo === worker.id));

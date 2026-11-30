@@ -1,0 +1,518 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { ArrowUpRight, Download } from "lucide-react";
+import { useApp } from "../contexts/AppContext";
+import { hasModule, commissioning } from "@/lib/commissioning";
+import type { Project } from "@/lib/domain";
+import { l3Labels, type L3Filter } from "@/lib/schedule-register";
+import { Button } from "./ui/button";
+
+type Counts = {
+  completed: number;
+  late: number;
+  areas: string[];
+  asOf: string;
+  total: number;
+  matching: number;
+  l3: Record<L3Filter, number>;
+  version: number;
+  hasOriginal: boolean;
+};
+type ReportRow = {
+  id: string;
+  activityId: string;
+  name: string;
+  basis: string;
+  areas: string[];
+  start?: string;
+  finish?: string;
+  baselineStart?: string;
+  baselineFinish?: string;
+  actualFinish?: string;
+  percent?: number;
+  l3: L3Filter;
+  phase?: string;
+  mop?: string;
+  script?: string;
+  soo?: string;
+  tasks: number | null;
+  href: string | null;
+};
+type Result = Counts & { page: number; pageSize: number; rows: ReportRow[] };
+
+function useScheduleRead<T>(url: string, version: number) {
+  const key = url + "#" + version;
+  const [response, setResponse] = useState<{
+    key: string;
+    data?: T;
+    error?: string;
+  }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal, cache: "no-store" })
+      .then(async (result) => {
+        const value = await result.json();
+        if (!result.ok)
+          throw Error(value.error || "Could not load Schedule activities.");
+        if (!controller.signal.aborted) setResponse({ key, data: value });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted)
+          setResponse({
+            key,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not load Schedule activities.",
+          });
+      });
+    return () => controller.abort();
+  }, [url, key]);
+  return response?.key === key ? response : undefined;
+}
+
+export function ScheduleActivitySummary({ project }: { project: Project }) {
+  const { currentUser } = useApp();
+  const params = useSearchParams();
+  const area = params.get("scheduleArea") ?? "";
+  const canOpen = hasModule(currentUser, "reports");
+  const query = new URLSearchParams({
+    mode: "summary",
+    ...(area ? { area } : {}),
+  });
+  const result = useScheduleRead<Counts>(
+    `/api/projects/${encodeURIComponent(project.id)}/schedule-records?${query}`,
+    commissioning(project).version,
+  );
+  const data = result?.data;
+  function setArea(value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set("scheduleArea", value);
+    else url.searchParams.delete("scheduleArea");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+  function metric(
+    label: string,
+    value: number,
+    filter: Record<string, string>,
+    secondary = false,
+  ) {
+    const contents = secondary ? (
+      <>
+        <strong className="text-slate-950 tabular-nums">
+          {value.toLocaleString("en-GB")}
+        </strong>{" "}
+        {label}
+      </>
+    ) : (
+      <>
+        <span className="block text-3xl font-semibold tracking-tight tabular-nums text-slate-950 sm:text-4xl">
+          {value.toLocaleString("en-GB")}
+        </span>
+        <span className="mt-1 inline-flex items-center gap-1 text-sm font-medium">
+          {label}
+          {canOpen && <ArrowUpRight className="size-3.5" aria-hidden="true" />}
+        </span>
+      </>
+    );
+    const cls = secondary
+      ? "inline-flex min-h-11 items-center gap-1.5 text-sm"
+      : "block min-w-0 py-2";
+    return canOpen ? (
+      <Link
+        className={
+          cls +
+          " rounded-sm text-blue-800 hover:underline focus-visible:outline-2"
+        }
+        href={
+          "/overview?" +
+          new URLSearchParams({
+            projectId: project.id,
+            panel: "report",
+            view: "schedule",
+            ...(area ? { area } : {}),
+            ...filter,
+          })
+        }
+      >
+        {contents}
+      </Link>
+    ) : (
+      <div className={cls + " text-slate-700"}>{contents}</div>
+    );
+  }
+  return (
+    <section
+      aria-label="Schedule activities"
+      className="rounded-xl border border-slate-200 bg-white px-4 pt-3 sm:px-5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <h2 className="text-lg font-semibold text-slate-950">
+          Schedule activities
+        </h2>
+        <label className="flex items-center gap-2 text-sm text-slate-600">
+          Area
+          <select
+            aria-label="Schedule activity area"
+            value={area}
+            onChange={(e) => setArea(e.target.value)}
+            className="min-h-11 max-w-44 rounded-md bg-transparent px-1 font-medium text-slate-900 focus-visible:outline-2"
+          >
+            <option value="">All areas</option>
+            {(
+              data?.areas ?? (area && area !== "__missing__" ? [area] : [])
+            ).map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+            <option value="__missing__">Not recorded</option>
+          </select>
+        </label>
+      </div>
+      {data ? (
+        <>
+          <div className="grid grid-cols-3 gap-2 border-b pb-2 sm:gap-6">
+            {metric("All activities", data.matching, {})}
+            {metric("Completed", data.completed, { attention: "completed" })}
+            {metric("Open overdue", data.late, { attention: "late" })}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 leading-tight">
+            {metric("L3 signed off", data.l3.yes, { l3: "yes" }, true)}
+            {metric("L3 not signed off", data.l3.no, { l3: "no" }, true)}
+            {data.l3.unknown > 0 &&
+              metric(
+                "L3 not recorded",
+                data.l3.unknown,
+                { l3: "unknown" },
+                true,
+              )}
+          </div>
+        </>
+      ) : (
+        <p role="status" className="py-3 text-sm text-slate-600">
+          {result?.error ?? "Loading Schedule activities…"}
+        </p>
+      )}
+    </section>
+  );
+}
+export function L3Select({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="block text-sm text-slate-700">
+      Assets L3 signed off
+      <select
+        className="field-select mt-1 min-h-11"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">All activities</option>
+        <option value="yes">Yes</option>
+        <option value="no">No</option>
+        <option value="unknown">Not recorded</option>
+      </select>
+    </label>
+  );
+}
+
+export function ScheduleActivityReport({ project }: { project: Project }) {
+  const params = useSearchParams();
+  const { currentUser } = useApp();
+  const l3 = params.get("l3") ?? "",
+    q = params.get("q") ?? "",
+    dueFrom = params.get("dueFrom") ?? "",
+    dueTo = params.get("dueTo") ?? "",
+    projection = params.get("projection") ?? "working";
+  const attention = params.get("attention") ?? "",
+    area = params.get("area") ?? "";
+  const page = Number(params.get("page") ?? "0");
+  const search = new URLSearchParams({ projection, page: String(page) });
+  for (const [k, v] of Object.entries({
+    l3,
+    q,
+    dueFrom,
+    dueTo,
+    attention,
+    area,
+  }))
+    if (v) search.set(k, v);
+  const base = `/api/projects/${encodeURIComponent(project.id)}/schedule-records`;
+  const result = useScheduleRead<Result>(
+    base + "?" + search,
+    commissioning(project).version,
+  );
+  const data = result?.data;
+  function update(fields: Record<string, string>) {
+    const url = new URL(window.location.href);
+    if (!("page" in fields)) url.searchParams.delete("page");
+    for (const [k, v] of Object.entries(fields))
+      if (v) url.searchParams.set(k, v);
+      else url.searchParams.delete(k);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+  const hrefCsv = new URLSearchParams(search);
+  hrefCsv.set("mode", "csv");
+  if (data) hrefCsv.set("version", String(data.version));
+  const scheduleQuery = new URLSearchParams(search);
+  scheduleQuery.set("projectId", project.id);
+  scheduleQuery.delete("page");
+  return (
+    <section
+      className="min-w-0 space-y-4"
+      aria-label="Schedule activity records"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold">Schedule activity records</h2>
+          <p role="status" className="mt-1 text-slate-700">
+            {data ? (
+              <>
+                <strong className="tabular-nums">
+                  {data.matching.toLocaleString("en-GB")} of{" "}
+                  {data.total.toLocaleString("en-GB")}
+                </strong>{" "}
+                activities ·{" "}
+                {projection === "source" ? "Original P6" : "Working schedule"}
+              </>
+            ) : (
+              (result?.error ?? "Loading activities…")
+            )}
+          </p>
+        </div>
+        {data && (
+          <a
+            href={base + "?" + hrefCsv}
+            download
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-800"
+          >
+            <Download aria-hidden="true" className="size-4" />
+            Export filtered CSV
+          </a>
+        )}
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm text-slate-700">
+          Activity ID or name
+          <input
+            className="field-select mt-1 min-h-11"
+            type="search"
+            value={q}
+            onChange={(e) => update({ q: e.target.value })}
+          />
+        </label>
+        <L3Select value={l3} onChange={(value) => update({ l3: value })} />
+        <label className="text-sm text-slate-700">
+          Activity status
+          <select
+            className="field-select mt-1 min-h-11"
+            value={attention}
+            onChange={(e) => update({ attention: e.target.value })}
+          >
+            <option value="">All statuses</option>
+            <option value="completed">Completed</option>
+            <option value="late">Open overdue</option>
+          </select>
+        </label>
+        <label className="text-sm text-slate-700">
+          Area
+          <select
+            className="field-select mt-1 min-h-11"
+            value={area}
+            onChange={(e) => update({ area: e.target.value })}
+          >
+            <option value="">All areas</option>
+            {(
+              data?.areas ?? (area && area !== "__missing__" ? [area] : [])
+            ).map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+            <option value="__missing__">Not recorded</option>
+          </select>
+        </label>
+        <label className="text-sm text-slate-700">
+          Finish from
+          <input
+            className="field-select mt-1 min-h-11"
+            type="date"
+            value={dueFrom}
+            onChange={(e) => update({ dueFrom: e.target.value })}
+          />
+        </label>
+        <label className="text-sm text-slate-700">
+          Finish through
+          <input
+            className="field-select mt-1 min-h-11"
+            type="date"
+            value={dueTo}
+            onChange={(e) => update({ dueTo: e.target.value })}
+          />
+        </label>
+        {commissioning(project).sourceProgrammeSummary && (
+          <label className="text-sm text-slate-700">
+            Programme
+            <select
+              className="field-select mt-1 min-h-11"
+              value={projection}
+              onChange={(e) => update({ projection: e.target.value })}
+            >
+              <option value="working">Working schedule</option>
+              <option value="source">Original P6</option>
+            </select>
+          </label>
+        )}
+        {(l3 || q || dueFrom || dueTo || attention || area) && (
+          <Button
+            variant="ghost"
+            onClick={() =>
+              update({
+                l3: "",
+                q: "",
+                dueFrom: "",
+                dueTo: "",
+                attention: "",
+                area: "",
+              })
+            }
+          >
+            Clear filters
+          </Button>
+        )}
+      </div>
+      {data && hasModule(currentUser, "commissioning") && (
+        <Link
+          className="inline-flex min-h-11 items-center text-sm text-blue-800 underline"
+          href={"/schedule?" + scheduleQuery}
+        >
+          Open these activities in Schedule
+        </Link>
+      )}
+      {data && !data.rows.length && (
+        <p className="text-sm text-slate-600">
+          {data.total
+            ? "No activities match these filters."
+            : "This programme has no saved activities."}
+        </p>
+      )}
+      {!!data?.rows.length && (
+        <div
+          className="overflow-x-auto"
+          role="region"
+          aria-label="Schedule activity details"
+          tabIndex={0}
+        >
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b">
+                {[
+                  "Activity",
+                  "Source",
+                  "Start",
+                  "Finish",
+                  "L3 signed off",
+                  "Progress",
+                  "More",
+                ].map((label) => (
+                  <th
+                    key={label}
+                    className="px-2 py-3 font-medium whitespace-nowrap"
+                  >
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((row) => (
+                <tr key={row.id} className="border-b align-top">
+                  <td className="min-w-48 px-2 py-3">
+                    <span className="block text-xs text-slate-600">
+                      {row.activityId}
+                    </span>
+                    {row.href ? (
+                      <Link
+                        className="font-medium text-blue-800 underline"
+                        href={row.href}
+                      >
+                        {row.name}
+                      </Link>
+                    ) : (
+                      row.name
+                    )}
+                  </td>
+                  <td className="px-2 py-3">{row.basis}</td>
+                  <td className="whitespace-nowrap px-2 py-3">
+                    {row.start ?? "Not recorded"}
+                  </td>
+                  <td className="whitespace-nowrap px-2 py-3">
+                    {row.finish ?? "Not recorded"}
+                  </td>
+                  <td className="px-2 py-3">{l3Labels[row.l3]}</td>
+                  <td className="px-2 py-3">
+                    {row.percent === undefined
+                      ? "Not recorded"
+                      : row.percent + "%"}
+                  </td>
+                  <td className="px-2 py-3">
+                    <details>
+                      <summary className="cursor-pointer">Details</summary>
+                      <dl className="mt-2 min-w-48 space-y-1">
+                        {Object.entries({
+                          "Baseline start": row.baselineStart,
+                          "Baseline finish": row.baselineFinish,
+                          "Actual finish": row.actualFinish,
+                          Area: row.areas.join(", ") || undefined,
+                          Phase: row.phase,
+                          MOP: row.mop,
+                          "L4 script": row.script,
+                          SOO: row.soo,
+                          ...(row.tasks === null
+                            ? {}
+                            : { "Linked tasks": row.tasks }),
+                        }).map(([key, value]) => (
+                          <div key={key}>
+                            <dt className="font-medium">{key}</dt>
+                            <dd>{value ?? "Not recorded"}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data && data.matching > data.pageSize && (
+        <nav
+          aria-label="Schedule report pages"
+          className="flex items-center gap-3"
+        >
+          <Button
+            variant="outline"
+            disabled={!data.page}
+            onClick={() => update({ page: String(data.page - 1) })}
+          >
+            Previous
+          </Button>
+          <span>
+            Page {data.page + 1} of {Math.ceil(data.matching / data.pageSize)}
+          </span>
+          <Button
+            variant="outline"
+            disabled={(data.page + 1) * data.pageSize >= data.matching}
+            onClick={() => update({ page: String(data.page + 1) })}
+          >
+            Next
+          </Button>
+        </nav>
+      )}
+    </section>
+  );
+}

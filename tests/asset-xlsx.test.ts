@@ -438,3 +438,46 @@ test("formatted empty numeric cells remain explicit blanks and external URI targ
   );
   assert.throws(() => parseAssetXlsx(zipSync(parts)), /External links/);
 });
+
+test("programme workbook preview preserves variable-length IDs, distinguishes headings and declines duplicate or missing IDs", async () => {
+  const { parseScheduleXlsx } = await import("../src/lib/schedule-xlsx");
+  const headings = [
+    "Activity ID",
+    "Activity Name",
+    "Assets L3 Signed off",
+    "Current Start",
+    "Current Finish",
+    "% Complete",
+  ];
+  const rows = [
+    ["Phase summary", "", "", "2026-09-01", "2026-09-03", "8%"],
+    ["A2", "One", "No", "2026-09-01", "2026-09-01", "40%"],
+    ["A00912", "Two", "Yes", "2026-09-03", "2026-09-03", "0%"],
+  ];
+  const preview = parseScheduleXlsx(workbook(rows, {}, headings));
+  assert.deepEqual(preview.headings, [{ row: 2, title: "Phase summary" }]);
+  assert.deepEqual(
+    preview.activities.map((r) => [
+      r.activityId,
+      r.worksheet?.l3SignedOff,
+      r.progress,
+      r.baselineStart,
+      r.actualFinish,
+    ]),
+    [
+      ["A2", "no", 40, undefined, undefined],
+      ["A00912", "yes", 0, undefined, undefined],
+    ],
+  );
+  assert.throws(
+    () => parseScheduleXlsx(workbook([...rows, rows[1]], {}, headings)),
+    /Duplicate Activity ID/,
+  );
+  assert.throws(
+    () =>
+      parseScheduleXlsx(
+        workbook([["A2", "", "", "2026-09-01", "2026-09-02"]], {}, headings),
+      ),
+    /needs both/,
+  );
+});

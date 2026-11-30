@@ -135,3 +135,9 @@ per una modifica rischiosa. Fonte/esito: [Dashboard dinamica](intake-20261123-dy
 codice424a1de già pushato prima della correzione e VercelREADY verificato in sola
 lettura. Nessun altro build o push documentale avviato dopo la richiesta. Prossima
 ripresa: i quattro messaggi annunciati; documenti locali da accorpare al lotto.
+
+## 30 novembre · Ripresa del progetto e riconciliazione
+
+**T.** Una verifica di primo utilizzo deve ricaricare il link a un progetto appena creato dopo aver aperto un altro progetto. In Chrome questo passaggio ha riprodotto un cambio di destinazione durante l’inizializzazione. La scelta esplicita nell’URL ha ora precedenza sulla preferenza del dispositivo. La prova percorre creazione, ripresa e primo report sullo stesso ID.
+
+**T.** Per riconciliare due viste del programma confrontare tutti gli ID dopo il download dei rispettivi CSV, includendo le pagine successive. La prova L4 confronta 38, 30 e 8 ID. La fixture mista aggiunge codici omonimi e attività storiche indipendenti. [Consegna e prove](intake-20261130-guided-workflows.md).

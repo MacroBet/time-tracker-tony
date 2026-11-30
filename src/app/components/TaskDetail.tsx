@@ -83,6 +83,15 @@ function TaskContent({ task }: { task: Task }) {
     (asset) => asset.id === task.cx?.assetId,
   );
   const canOpenAssets = hasModule(currentUser, "commissioning");
+  const tagSheets =
+    canOpenAssets && linkedAsset
+      ? (commissioning(project).checksheets?.sheets ?? []).filter(
+          (sheet) =>
+            sheet.assetId === linkedAsset.id &&
+            sheet.templateId.startsWith("fieldtrack-tag-requirements:") &&
+            (!task.cx?.level || sheet.level === task.cx.level),
+        )
+      : [];
   async function update(status?: TaskStatus) {
     setBusy(true);
     try {
@@ -186,6 +195,15 @@ function TaskContent({ task }: { task: Task }) {
           <h2 className="break-words text-2xl font-semibold tracking-tight">
             {task.title}
           </h2>
+          {tagSheets.map((sheet) => (
+            <Link
+              key={sheet.id}
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline"
+              href={`/checksheets?projectId=${encodeURIComponent(task.projectId)}&sheet=${encodeURIComponent(sheet.id)}`}
+            >
+              Open {sheet.level} equipment checksheet
+            </Link>
+          ))}
           <p className="max-w-prose whitespace-pre-wrap break-words leading-relaxed text-slate-600">
             {task.description}
           </p>

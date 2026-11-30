@@ -37,7 +37,9 @@ import { Button } from "./ui/button";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
@@ -347,11 +349,57 @@ export function DashboardWorkspace({
               <SelectValue placeholder="Choose a view" />
             </SelectTrigger>
             <SelectContent>
-              {choices.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
-                </SelectItem>
-              ))}
+              {[
+                {
+                  label: "Programme",
+                  values: [
+                    "overview",
+                    "progress:overall",
+                    "progress:current",
+                    "progress:critical",
+                    "report:schedule",
+                    "lookahead",
+                  ],
+                },
+                {
+                  label: "Equipment and sign-off",
+                  values: [
+                    "report:tags",
+                    "report:tagging",
+                    "report:equipment",
+                    "report:trend",
+                    "report:handover",
+                    "report:vendors",
+                    "vendor-progress",
+                  ],
+                },
+                {
+                  label: "Work and issues",
+                  values: [
+                    "report:tasks",
+                    "issues",
+                    "report:conformance",
+                    "report:works-to-go",
+                  ],
+                },
+                { label: "Project data", values: ["readiness"] },
+              ].map((group) => {
+                const options = choices.filter((choice) =>
+                  group.values.includes(choice.value),
+                );
+                return (
+                  options.length > 0 && (
+                    <SelectGroup key={group.label}>
+                      <SelectLabel>{group.label}</SelectLabel>
+                      {options.map((choice) => (
+                        <SelectItem key={choice.value} value={choice.value}>
+                          {choice.label}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  )
+                );
+              })}
             </SelectContent>
           </Select>
           {view.kind !== "readiness" && (

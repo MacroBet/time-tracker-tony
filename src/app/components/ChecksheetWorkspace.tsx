@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { FileCheck2, Upload, Plus, Trash2 } from "lucide-react";
-import { LEVELS, type Asset } from "@/lib/commissioning";
-import type { Task, User } from "@/lib/domain";
+import { LEVELS, type Asset, type Level } from "@/lib/commissioning";
+import type { Attachment, Task, User } from "@/lib/domain";
 import {
   canSignChecksheet,
   canWorkOnAsset,
   checksheetProgress,
   checksheetTemplateSchema,
   emptyChecksheetState,
+  evidenceForStep,
   signatoryApplies,
   type ChecksheetCommand,
   type ChecksheetInstance,
@@ -20,23 +22,37 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { InfoPopover } from "./InfoPopover";
+import { applicableChecks } from "@/lib/tag-requirements";
+import { TagDates } from "./TagDates";
 
 const selectClass = "field-select mt-1 min-h-11 min-w-0 w-full";
 export type ChecksheetWorkspaceProps = {
   state?: ProjectChecksheetState;
   assets: Asset[];
+  enabledLevels: Level[];
   users: User[];
   currentUser: User;
   tasks: Task[];
+  attachments?: Attachment[];
+  initialTemplateId?: string;
+  initialSheetId?: string;
+  initialRole?: string;
+  initialLevel?: string;
   busy?: boolean;
   onCommand: (command: ChecksheetCommand) => Promise<void>;
 };
 export function ChecksheetWorkspace({
   state,
   assets,
+  enabledLevels,
   users,
   currentUser,
   tasks,
+  attachments = [],
+  initialTemplateId,
+  initialSheetId,
+  initialRole,
+  initialLevel,
   busy,
   onCommand,
 }: ChecksheetWorkspaceProps) {
@@ -45,10 +61,17 @@ export function ChecksheetWorkspace({
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [assetId, setAssetId] = useState("");
-  const [templateId, setTemplateId] = useState("");
-  const [tagLevel, setTagLevel] = useState("");
+  const initialTemplate = data.templates.find(
+    (t) => t.id === initialTemplateId,
+  );
+  const [templateId, setTemplateId] = useState(initialTemplate?.id ?? "");
+  const [tagLevel, setTagLevel] = useState<string>(
+    initialTemplate?.tagLevel ?? "",
+  );
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialSheetId ?? "");
+  const [roleFilter, setRoleFilter] = useState(initialRole ?? "");
+  const [levelFilter, setLevelFilter] = useState(initialLevel ?? "");
   const [slots, setSlots] = useState<SignatorySlot[] | null>(null);
   const disabled = busy || pending;
   const editableSlots = slots ?? data.signatorySlots;
@@ -56,12 +79,45 @@ export function ChecksheetWorkspace({
     canWorkOnAsset(currentUser, a.id, tasks),
   );
   const sheetRows = data.sheets.filter((s) => {
+    if (levelFilter && s.level !== levelFilter) return false;
+    if (
+      roleFilter &&
+      !s.requirements.some(
+        (r) =>
+          r.responsibleRole === roleFilter || r.verificationRole === roleFilter,
+      )
+    )
+      return false;
     const asset = assets.find((a) => a.id === s.assetId);
     return `${asset?.name ?? ""} ${s.templateName} ${s.assetId}`
       .toLowerCase()
       .includes(search.toLowerCase());
   });
-  const active = data.sheets.find((s) => s.id === selected);
+  const nativeLevel = data.templates.find(
+    (template) => template.id === templateId,
+  )?.tagLevel;
+  const assignableAssets = availableAssets.filter(
+    (a) =>
+      !nativeLevel ||
+      (enabledLevels.includes(nativeLevel) &&
+        a.levels.includes(nativeLevel) &&
+        !data.sheets.some(
+          (sheet) =>
+            sheet.assetId === a.id &&
+            sheet.level === nativeLevel &&
+            sheet.templateId === templateId,
+        )),
+  );
+  const active = sheetRows.find((s) => s.id === selected);
+  const availableRoles = [
+    ...new Set(
+      data.sheets.flatMap((sheet) =>
+        sheet.requirements
+          .flatMap((r) => [r.responsibleRole, r.verificationRole])
+          .filter((r): r is string => !!r),
+      ),
+    ),
+  ].sort();
   async function run(command: ChecksheetCommand) {
     setError("");
     setPending(true);
@@ -346,7 +402,10 @@ export function ChecksheetWorkspace({
         </details>
       )}
       {manage && (
-        <details className="border-y border-slate-200 py-2">
+        <details
+          className="border-y border-slate-200 py-2"
+          open={initialTemplate ? true : undefined}
+        >
           <summary className="min-h-11 cursor-pointer py-2 font-medium focus-visible:outline-2 focus-visible:outline-blue-700">
             Associate a checksheet
           </summary>
@@ -385,7 +444,7 @@ export function ChecksheetWorkspace({
                 onChange={(e) => setAssetId(e.target.value)}
               >
                 <option value="">Choose equipment</option>
-                {availableAssets.map((a) => (
+                {assignableAssets.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} · {a.equipmentType} · {a.phase || "No phase"} ·{" "}
                     {a.id}
@@ -401,7 +460,16 @@ export function ChecksheetWorkspace({
                 className={selectClass}
                 value={templateId}
                 disabled={disabled}
-                onChange={(e) => setTemplateId(e.target.value)}
+                onChange={(e) => {
+                  const template = data.templates.find(
+                    (t) => t.id === e.target.value,
+                  );
+                  setTemplateId(e.target.value);
+                  if (template?.tagLevel) {
+                    setTagLevel(template.tagLevel);
+                    setAssetId("");
+                  }
+                }}
               >
                 <option value="">Choose a template</option>
                 {data.templates.map((t) => (
@@ -417,7 +485,7 @@ export function ChecksheetWorkspace({
                 aria-label="Tag level"
                 className={selectClass}
                 value={tagLevel}
-                disabled={disabled}
+                disabled={disabled || !!nativeLevel}
                 onChange={(e) => setTagLevel(e.target.value)}
               >
                 <option value="">No tag</option>
@@ -428,12 +496,21 @@ export function ChecksheetWorkspace({
             </label>
             <Button
               className="min-h-11"
-              disabled={disabled || !assets.length || !data.templates.length}
+              disabled={
+                disabled || !assignableAssets.length || !data.templates.length
+              }
             >
               <FileCheck2 className="size-4" />
               Associate checksheet
             </Button>
           </form>
+          {nativeLevel && !assignableAssets.length && (
+            <p className="pb-2 text-sm text-slate-600">
+              Enable {nativeLevel} in the project and select equipment with that
+              level. Equipment with a requirements sheet keeps its existing
+              revision.
+            </p>
+          )}
         </details>
       )}
       <div className="space-y-3">
@@ -450,6 +527,36 @@ export function ChecksheetWorkspace({
           {sheetRows.length} associated checksheet
           {sheetRows.length === 1 ? "" : "s"}
         </p>
+        {data.sheets.length > 0 && (
+          <div className="flex flex-wrap gap-3">
+            <label className="text-sm">
+              Filter by tag level
+              <select
+                className={selectClass}
+                value={levelFilter}
+                onChange={(e) => setLevelFilter(e.target.value)}
+              >
+                <option value="">All levels</option>
+                {LEVELS.map((l) => (
+                  <option key={l}>{l}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-sm">
+              Filter by process role
+              <select
+                className={selectClass}
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+              >
+                <option value="">All roles</option>
+                {availableRoles.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <ul className="divide-y divide-slate-200">
           {sheetRows.map((s) => {
             const p = checksheetProgress(s);
@@ -481,8 +588,8 @@ export function ChecksheetWorkspace({
         </ul>
         {!sheetRows.length && (
           <p className="py-4 text-sm text-slate-600">
-            {search.trim() && data.sheets.length
-              ? "No checksheets match this search."
+            {(search.trim() || roleFilter || levelFilter) && data.sheets.length
+              ? "No checksheets match these filters."
               : manage
                 ? "Associate a template with an equipment item to begin."
                 : "No checksheets linked to your assigned equipment yet."}
@@ -496,6 +603,15 @@ export function ChecksheetWorkspace({
           slots={data.signatorySlots}
           asset={assets.find((a) => a.id === active.assetId)}
           user={currentUser}
+          roleFilter={roleFilter}
+          users={users}
+          tasks={tasks}
+          attachments={attachments}
+          milestones={
+            data.tagMilestones?.find(
+              (m) => m.assetId === active.assetId && m.level === active.level,
+            )?.values
+          }
           disabled={!!disabled}
           run={run}
         />
@@ -508,6 +624,11 @@ function SheetDetail({
   slots,
   asset,
   user,
+  users,
+  roleFilter,
+  tasks,
+  attachments,
+  milestones,
   disabled,
   run,
 }: {
@@ -515,10 +636,31 @@ function SheetDetail({
   slots: SignatorySlot[];
   asset?: Asset;
   user: User;
+  users: User[];
+  roleFilter: string;
+  tasks: Task[];
+  attachments: Attachment[];
+  milestones?: NonNullable<
+    ProjectChecksheetState["tagMilestones"]
+  >[number]["values"];
   disabled: boolean;
   run: (c: ChecksheetCommand) => Promise<boolean>;
 }) {
   const progress = checksheetProgress(sheet);
+  const checks = applicableChecks(sheet);
+  const evidence = evidenceForStep(
+    sheet.assetId,
+    sheet.level,
+    tasks,
+    attachments,
+  );
+  const native = sheet.templateId.startsWith("fieldtrack-tag-requirements:");
+  const StepContent = native ? "details" : "div";
+  const equipmentTasks = tasks.filter(
+    (t) =>
+      t.cx?.assetId === sheet.assetId &&
+      (!sheet.level || !t.cx.level || t.cx.level === sheet.level),
+  );
   const detailHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     detailHeading.current?.scrollIntoView({ block: "start" });
@@ -542,86 +684,252 @@ function SheetDetail({
           {progress.total} answered. Results and signatures are recorded
           separately.
         </p>
+        {native && (
+          <p className="mt-2 font-medium">
+            {checks.passed} of {checks.applicable} applicable checks passed ·{" "}
+            {checks.excluded} N/A
+          </p>
+        )}
       </div>
+      {sheet.level && native && (
+        <TagDates
+          key={JSON.stringify(milestones)}
+          values={milestones}
+          admin={user.role === "admin"}
+          sheetId={sheet.id}
+          disabled={disabled}
+          run={run}
+        />
+      )}
       <ol className="divide-y divide-slate-200">
         {sheet.requirements.map((step, index) => {
+          if (
+            roleFilter &&
+            step.responsibleRole !== roleFilter &&
+            step.verificationRole !== roleFilter
+          )
+            return null;
           const saved = sheet.responses.find((r) => r.stepId === step.id);
+          const canAnswer =
+            !disabled &&
+            (user.role !== "worker" ||
+              !step.assigneeId ||
+              step.assigneeId === user.id);
+          const file = saved?.evidenceId
+            ? evidence.find((item) => item.id === saved.evidenceId)
+            : undefined;
           return (
-            <li key={step.id} className="py-5">
-              <form
-                key={`${step.id}:${saved?.updatedAt ?? "new"}`}
-                className="space-y-3"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const f = new FormData(e.currentTarget);
-                  await run({
-                    kind: "save-response",
-                    sheetId: sheet.id,
-                    stepId: step.id,
-                    answer: String(f.get("answer") ?? ""),
-                    result: (String(f.get("result") ?? "") || undefined) as
-                      "passed" | "failed" | "not-applicable" | undefined,
-                  });
-                }}
-              >
-                <h4 className="max-w-prose break-words font-medium">
-                  {step.item ?? index + 1}. {step.requirement}
-                </h4>
-                <p className="text-xs text-slate-600">
-                  {step.required ? "Required answer" : "Optional answer"}
-                  {step.equipment ? ` · ${step.equipment}` : ""}
-                  {step.discipline ? ` · ${step.discipline}` : ""}
-                </p>
-                {step.notes && (
-                  <details>
-                    <summary className="min-h-11 cursor-pointer py-2 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700">
-                      Requirement notes
-                    </summary>
-                    <p className="mt-2 max-w-prose whitespace-pre-wrap break-words text-sm text-slate-600">
-                      {step.notes}
-                    </p>
-                  </details>
+            <li key={step.id} className={native ? "py-2" : "py-5"}>
+              <StepContent>
+                {native && (
+                  <summary className="min-h-11 cursor-pointer content-center text-sm">
+                    <strong>
+                      {index + 1}. {step.requirement}
+                    </strong>{" "}
+                    · {step.responsibleRole ?? "Unassigned"} ·{" "}
+                    {saved?.result === "not-applicable"
+                      ? "N/A"
+                      : (saved?.result ??
+                        (saved?.answer ? "Answered" : "To do"))}
+                  </summary>
                 )}
-                {step.sourceRef && (
-                  <p className="break-words text-xs text-slate-600">
-                    Source: {step.sourceRef}
+                <form
+                  key={`${step.id}:${saved?.updatedAt ?? "new"}`}
+                  className="space-y-3"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    await run({
+                      kind: "save-response",
+                      sheetId: sheet.id,
+                      stepId: step.id,
+                      answer: String(f.get("answer") ?? ""),
+                      evidenceId:
+                        String(f.get("evidenceId") ?? "") || undefined,
+                      result: (String(f.get("result") ?? "") || undefined) as
+                        "passed" | "failed" | "not-applicable" | undefined,
+                    });
+                  }}
+                >
+                  {!native && (
+                    <h4 className="max-w-prose break-words font-medium">
+                      {step.item ?? index + 1}. {step.requirement}
+                    </h4>
+                  )}
+                  <p className="text-xs text-slate-600">
+                    {step.required ? "Required answer" : "Optional answer"}
+                    {step.equipment ? ` · ${step.equipment}` : ""}
+                    {step.discipline ? ` · ${step.discipline}` : ""}
                   </p>
-                )}
-                <label className="block text-sm">
-                  Answer / observation
-                  <Textarea
-                    name="answer"
-                    maxLength={10000}
-                    defaultValue={saved?.answer ?? ""}
-                    disabled={disabled}
-                    className="mt-1 min-h-24"
-                  />
-                </label>
-                <div className="flex flex-wrap items-end gap-3">
-                  <label className="min-w-48 text-sm">
-                    Recorded result
-                    <select
-                      name="result"
-                      defaultValue={saved?.result ?? ""}
-                      disabled={disabled}
-                      className={selectClass}
-                    >
-                      <option value="">No result recorded</option>
-                      <option value="passed">Passed</option>
-                      <option value="failed">Failed</option>
-                      <option value="not-applicable">Not applicable</option>
-                    </select>
+                  {native && (
+                    <p className="text-sm text-slate-700">
+                      Responsible · {step.responsibleRole ?? "Unassigned"}
+                      {step.verificationRole
+                        ? ` · Verify: ${step.verificationRole}`
+                        : ""}
+                      {step.assigneeId
+                        ? ` · Assigned to ${users.find((u) => u.id === step.assigneeId)?.name ?? "project member"}`
+                        : ""}
+                      {step.linkedActivityId
+                        ? ` · Schedule ${step.linkedActivityId}`
+                        : ""}
+                    </p>
+                  )}
+                  {step.notes && (
+                    <details>
+                      <summary className="min-h-11 cursor-pointer py-2 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700">
+                        Requirement notes
+                      </summary>
+                      <p className="mt-2 max-w-prose whitespace-pre-wrap break-words text-sm text-slate-600">
+                        {step.notes}
+                      </p>
+                    </details>
+                  )}
+                  {step.sourceRef && (
+                    <p className="break-words text-xs text-slate-600">
+                      Source: {step.sourceRef}
+                    </p>
+                  )}
+                  <label className="block text-sm">
+                    {native
+                      ? "Answer or reason for N/A"
+                      : "Answer / observation"}
+                    <Textarea
+                      name="answer"
+                      maxLength={10000}
+                      defaultValue={saved?.answer ?? ""}
+                      disabled={!canAnswer}
+                      className="mt-1 min-h-24"
+                    />
                   </label>
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    disabled={disabled}
-                    className="min-h-11"
-                  >
-                    Save answer
-                  </Button>
-                </div>
-              </form>
+                  <div className="flex flex-wrap items-end gap-3">
+                    <label className="min-w-48 text-sm">
+                      Recorded result
+                      <select
+                        name="result"
+                        defaultValue={saved?.result ?? ""}
+                        disabled={!canAnswer}
+                        className={selectClass}
+                      >
+                        <option value="">No result recorded</option>
+                        <option value="passed">Passed</option>
+                        <option value="failed">Failed</option>
+                        <option value="not-applicable">Not applicable</option>
+                      </select>
+                    </label>
+                    {(native || step.evidenceRequired || saved?.evidenceId) && (
+                      <label className="min-w-0 text-sm">
+                        Step evidence
+                        {step.evidenceRequired
+                          ? " (required for applicable answers)"
+                          : ""}
+                        <select
+                          name="evidenceId"
+                          className={selectClass}
+                          defaultValue={file?.id ?? ""}
+                          disabled={!canAnswer}
+                        >
+                          <option value="">Choose evidence</option>
+                          {evidence.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      disabled={!canAnswer}
+                      className="min-h-11"
+                    >
+                      Save answer
+                    </Button>
+                  </div>
+                  {(native || step.evidenceRequired) && (
+                    <div className="flex flex-wrap gap-3 text-sm">
+                      {file && (
+                        <a
+                          className="inline-flex min-h-11 items-center text-blue-700 underline"
+                          href={`/api/attachments/${encodeURIComponent(file.id)}`}
+                        >
+                          Open {file.name}
+                        </a>
+                      )}
+                      {equipmentTasks[0] && (
+                        <Link
+                          className="inline-flex min-h-11 items-center text-blue-700 underline"
+                          href={`/tasks/${encodeURIComponent(equipmentTasks[0].id)}#test-evidence`}
+                        >
+                          Upload equipment evidence
+                        </Link>
+                      )}
+                      {step.evidenceRequired && !equipmentTasks.length && (
+                        <p className="text-slate-600">
+                          Ask project management to associate a task with this
+                          equipment to upload evidence.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </form>
+                {native && step.verifierId && (
+                  <div className="mt-3 border-t py-3 text-sm">
+                    <p>
+                      Step review ·{" "}
+                      {saved?.review
+                        ? `${saved.review.decision} · ${new Date(saved.review.at).toLocaleString()} · ${users.find((u) => u.id === saved.review?.by)?.name ?? "Project member"}`
+                        : "Awaiting review"}
+                      {saved?.review?.note ? ` · ${saved.review.note}` : ""}
+                    </p>
+                    {user.id === step.verifierId && saved?.answer.trim() && (
+                      <form
+                        className="mt-2 flex flex-wrap items-end gap-2"
+                        onSubmit={async (e) => {
+                          e.preventDefault();
+                          const f = new FormData(e.currentTarget);
+                          await run({
+                            kind: "review-response",
+                            sheetId: sheet.id,
+                            stepId: step.id,
+                            decision:
+                              f.get("decision") === "accepted"
+                                ? "accepted"
+                                : "returned",
+                            note: String(f.get("note") ?? ""),
+                          });
+                        }}
+                      >
+                        <label>
+                          Review decision
+                          <select
+                            name="decision"
+                            className={selectClass}
+                            required
+                            defaultValue=""
+                          >
+                            <option value="">Choose decision</option>
+                            <option value="accepted">
+                              Accept step evidence / answer
+                            </option>
+                            <option value="returned">
+                              Return for correction
+                            </option>
+                          </select>
+                        </label>
+                        <label>
+                          Review note
+                          <Input name="note" maxLength={1000} />
+                        </label>
+                        <Button variant="outline" disabled={disabled}>
+                          Save review
+                        </Button>
+                      </form>
+                    )}
+                  </div>
+                )}
+              </StepContent>
             </li>
           );
         })}

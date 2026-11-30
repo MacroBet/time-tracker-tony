@@ -1,19 +1,25 @@
 import { projectDate } from "./domain";
-import type { SourceProgrammeIndex } from "./programme-source";
+import {
+  matchingScheduleActivities,
+  type SourceProgrammeQuery,
+  type SourceProgrammeIndex,
+} from "./programme-source";
 import type { ProjectReportResult } from "./project-reports";
 import type { ReportReadiness } from "./report-readiness";
 import { recoverableCopilotNarration } from "./copilot-provider";
-import {
-  matchesSavedScheduleQuery,
-  normalizeSavedScheduleQuery,
-} from "./schedule-search";
+import { normalizeSavedScheduleQuery } from "./schedule-search";
 export { matchesSavedScheduleQuery } from "./schedule-search";
 
 /** A deliberately small read-command grammar. Anything else goes to the real provider. */
 export type CopilotReadCommand =
   | { kind: "lookahead"; from: string }
   | { kind: "report-readiness" }
-  | { kind: "schedule-search"; query: string };
+  | {
+      kind: "schedule-search";
+      query: string;
+      l3?: SourceProgrammeQuery["l3"];
+      attention?: SourceProgrammeQuery["attention"];
+    };
 
 export function parseCopilotReadCommand(
   message: string,
@@ -38,6 +44,29 @@ export function parseCopilotReadCommand(
     )
   )
     return { kind: "lookahead", from: projectDate(now) };
+  const count = text.match(
+    /^(?:how many|count)(?: (?:are there|the))? (?:schedule|programme) (?:tasks|activities)(?: (?:are |with )?(l3 not signed off|l3 signed off|l3 not recorded|completed|overdue))?(?: are there)?$/i,
+  );
+  if (count) {
+    const filter = count[1]?.toLowerCase();
+    if (!filter) return { kind: "schedule-search", query: "" };
+    if (filter === "completed" || filter === "overdue")
+      return {
+        kind: "schedule-search",
+        query: "",
+        attention: filter === "completed" ? "completed" : "late",
+      };
+    return {
+      kind: "schedule-search",
+      query: "",
+      l3:
+        filter === "l3 signed off"
+          ? "yes"
+          : filter === "l3 not signed off"
+            ? "no"
+            : "unknown",
+    };
+  }
   const search = text.match(
     /^(?:please )?(?:show(?: me)?|list|find|search(?: for)?) (?:all |the )?([\p{L}\p{N}][\p{L}\p{N} _-]{0,79}) (?:on|in|from) (?:the )?(?:schedule|programme)$/iu,
   );
@@ -87,23 +116,42 @@ export function searchSavedSchedule(
   projectVersion: number,
   {
     query,
+    l3,
+    attention,
+    area,
     offset = 0,
     limit = 20,
-  }: { query: string; offset?: number; limit?: number },
+  }: {
+    query: string;
+    offset?: number;
+    limit?: number;
+    l3?: SourceProgrammeQuery["l3"] | null;
+    attention?: SourceProgrammeQuery["attention"] | null;
+    area?: string | null;
+  },
 ) {
   const needle = normalizeSavedScheduleQuery(query);
-  const matching = index.activities.filter((activity) =>
-    matchesSavedScheduleQuery(activity, query),
-  );
+  const matching = matchingScheduleActivities(index, {
+    q: query,
+    l3: l3 ?? undefined,
+    attention: attention ?? undefined,
+    area: area ?? undefined,
+  });
   const source = index.summary.sha256 !== "managed";
   const link = new URLSearchParams({
     projectId,
     ...(needle ? { q: needle } : {}),
+    ...(l3 ? { l3 } : {}),
+    ...(attention ? { attention } : {}),
+    ...(area ? { area } : {}),
   });
   return {
     dataOnly: true,
     scope: "complete-working-schedule" as const,
     query: needle,
+    l3: l3 ?? null,
+    attention: attention ?? null,
+    area: area ?? null,
     sourceSha256: index.summary.sha256,
     projectVersion,
     population: index.activities.length,
@@ -163,10 +211,12 @@ export function savedLookaheadReply(result: ProjectReportResult) {
 export function savedScheduleSearchReply(result: SavedScheduleSearch) {
   return [
     "Saved Schedule search · no AI generation.",
-    `${result.total} matching activities in the complete ${result.population}-activity working Schedule (IDs and names, imported P6 plus saved working changes). Showing ${result.records.length}; [open matching Schedule activities](${result.href}).`,
-    result.total === 0
-      ? "No Schedule activity IDs or names match this term. Equipment inventory is a separate population; this does not establish that no such equipment exists."
-      : "Equipment inventory and saved tasks are separate populations; this search does not infer equipment mappings from activity names.",
+    `${result.total} matching activities in the complete ${result.population}-activity working Schedule (P6, independent managed activities and working additions). Showing ${result.records.length}; [open matching Schedule activities](${result.href}).`,
+    result.l3 || result.attention || result.area
+      ? `Filters: ${[result.l3 && "L3 sign-off = " + result.l3, result.attention && "Activity status = " + result.attention, result.area && "Area = " + result.area].filter(Boolean).join(", ")}.`
+      : result.total === 0
+        ? "No Schedule activity IDs or names match this term. Equipment inventory is a separate population; this does not establish that no such equipment exists."
+        : "Equipment inventory and saved tasks are separate populations; this search does not infer equipment mappings from activity names.",
   ].join("\n\n");
 }
 

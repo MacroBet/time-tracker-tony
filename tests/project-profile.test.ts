@@ -103,6 +103,20 @@ test("PostgreSQL project create/retry and profile CAS retain source, programme v
     const createdState = { ...commissioning(), _audit: [event] };
     const create = (actor = admin.id, incoming = project, marker = event) =>
       execute(projectCreateQuery(incoming, actor, createdState, marker));
+    await pg.exec(
+      "INSERT INTO companies(id,name) VALUES ('unrelated', 'Another company')",
+    );
+    assert.equal(
+      (
+        await create(admin.id, {
+          ...project,
+          id: "foreign",
+          companyId: "unrelated",
+        })
+      ).rows.length,
+      0,
+      "A new admin cannot create the first project in another company.",
+    );
     assert.equal((await create()).rows.length, 1);
     assert.equal(
       (

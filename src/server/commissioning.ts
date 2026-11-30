@@ -5,6 +5,7 @@ import type { Task } from "@/lib/domain";
 import { requireUser } from "./auth";
 import {
   loadData,
+  loadProjectCommissioning,
   saveCommissioning,
   saveUserModules,
   insertTagTasks,
@@ -121,7 +122,8 @@ export async function updateRegister(request: Request, projectId: string) {
       403,
       "Only administrators and managers can confirm schedule changes. Supervisors may prepare a preview.",
     );
-  const state = commissioning(project);
+  const state =
+    (await loadProjectCommissioning(projectId, user.id)) ?? commissioning();
   requireCondition(
     state.version === input.version,
     409,

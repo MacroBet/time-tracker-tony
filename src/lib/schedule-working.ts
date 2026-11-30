@@ -331,7 +331,19 @@ export function managedWorkingSourceIndex(
     ]),
   );
   const identity = (id: string) => aliases.get(id) ?? id;
+  const rowsById = new Map(schedule.map((row) => [row.activityId, row]));
+  const successorCounts = new Map<string, number>();
+  for (const row of schedule)
+    for (const pred of row.predecessors ?? [])
+      successorCounts.set(
+        pred.activityId,
+        (successorCounts.get(pred.activityId) ?? 0) + 1,
+      );
   const activities: SourceActivityView[] = schedule.map((row) => ({
+    registerActivity: true,
+    l3SignedOff: row.worksheet?.l3SignedOff,
+    actualFinish: row.actualFinish,
+    progress: row.progress,
     internalId: identity(row.activityId),
     activityId: row.activityId,
     name: row.name,
@@ -339,19 +351,29 @@ export function managedWorkingSourceIndex(
     finish: row.finish,
     startField: row.start ? "start" : undefined,
     finishField: row.finish ? "finish" : undefined,
-    calendarId: "app-monday-friday",
-    calendarName: "App Monday–Friday",
+    calendarId: row.worksheet && !row.durationDays ? "" : "app-monday-friday",
+    calendarName:
+      row.worksheet && !row.durationDays ? "Not recorded" : "App Monday–Friday",
     wbsId: "",
     wbsPath: "",
-    status: row.actualFinish ? "TK_Complete" : "TK_NotStart",
+    status:
+      row.actualFinish || row.progress === 100
+        ? "TK_Complete"
+        : row.progress === undefined
+          ? ""
+          : (row.progress ?? 0) > 0
+            ? "TK_Active"
+            : "TK_NotStart",
     taskType: row.start ? "FT_Activity" : "FT_Deadline",
     milestone: false,
     durationHours: "",
-    durationDays: row.durationDays,
+    durationDays:
+      row.durationDays ??
+      (row.worksheet?.duration && /^\d+d$/i.test(row.worksheet.duration)
+        ? Number.parseInt(row.worksheet.duration)
+        : undefined),
     predecessorCount: row.predecessors?.length ?? 0,
-    successorCount: schedule.filter((next) =>
-      next.predecessors?.some((p) => p.activityId === row.activityId),
-    ).length,
+    successorCount: successorCounts.get(row.activityId) ?? 0,
   }));
   let line = 1;
   const links: SourceRelationshipView[] = schedule.flatMap((row) =>
@@ -366,6 +388,13 @@ export function managedWorkingSourceIndex(
       fields: { managed_lag_days: String(p.lagDays) },
     })),
   );
+  const related = new Map<string, SourceRelationshipView[]>();
+  for (const link of links)
+    for (const id of new Set([link.predecessorId, link.successorId])) {
+      const entries = related.get(id) ?? [];
+      entries.push(link);
+      related.set(id, entries);
+    }
   return {
     summary: {
       format: "p6-xer-v1",
@@ -384,7 +413,7 @@ export function managedWorkingSourceIndex(
     links,
     byId: new Map(
       activities.map((activity) => {
-        const row = schedule.find((r) => r.activityId === activity.activityId)!;
+        const row = rowsById.get(activity.activityId)!;
         return [
           activity.internalId,
           {
@@ -399,18 +428,16 @@ export function managedWorkingSourceIndex(
                 ? { baseline_finish: row.baselineFinish }
                 : {}),
             },
-            relationships: links.filter(
-              (l) =>
-                l.predecessorId === activity.internalId ||
-                l.successorId === activity.internalId,
-            ),
+            relationships: related.get(activity.internalId) ?? [],
           },
         ];
       }),
     ),
     filters: {
       calendars: [{ id: "app-monday-friday", name: "App Monday–Friday" }],
-      statuses: ["TK_NotStart", "TK_Complete"],
+      statuses: [
+        ...new Set(activities.map((row) => row.status).filter(Boolean)),
+      ],
     },
     search: activities.map((a) => `${a.activityId} ${a.name}`.toLowerCase()),
     wbsSearch: activities.map(() => ""),

@@ -89,7 +89,10 @@ export function projectProgressPopulation(
   const working = state.workingSchedule;
   if (sourceIndex && working?.sourceSha256 === sourceIndex.summary.sha256)
     for (const added of working.addedActivities)
-      if (sourceIndex.byId.has(added.internalId)) {
+      if (
+        sourceIndex.byId.get(added.internalId)?.activity.activityId ===
+        added.activityId
+      ) {
         mirrored.add(added.activityId);
         const mirror = managedByCode.get(added.activityId);
         if (mirror) mirrorsByInternalId.set(added.internalId, mirror);

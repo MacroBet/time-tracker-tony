@@ -17,12 +17,16 @@ import {
 } from "./repository";
 
 /** Fresh membership-scoped reads. Complete records stay on the server; the API returns only aggregates. */
-export async function loadProjectProgressPopulation(projectId: string) {
+export async function loadScheduleData(
+  projectId: string,
+  module: "dashboard" | "reports",
+  projection: "working" | "source" = "working",
+) {
   const user = await requireUser();
   requireCondition(
-    canManage(user) && hasModule(user, "dashboard"),
+    canManage(user) && hasModule(user, module),
     403,
-    "Project management and Dashboard access required.",
+    "Management and access to this view are required.",
   );
   const initialAccess = await loadCopilotProjectAccess(user, projectId);
   // Dashboard-only users cannot read the working configuration in bootstrap. It is used here only for aggregation.
@@ -41,21 +45,27 @@ export async function loadProjectProgressPopulation(projectId: string) {
     "The source Schedule changed while loading. Refresh the Dashboard.",
   );
   requireCondition(
-    !state.workingSchedule ||
+    projection === "source" ||
+      !state.workingSchedule ||
       state.workingSchedule.sourceSha256 ===
         (source?.summary.sha256 ?? "managed"),
     409,
     "The working Schedule changed. Refresh the Dashboard.",
   );
-  const sourceIndex = source
-    ? resolveWorkingSourceIndex(source, state.workingSchedule)
-    : undefined;
   const access = await loadCopilotProjectAccess(user, projectId);
   requireCondition(
     access.version === state.version,
     409,
     "The project records changed. Refresh the Dashboard.",
   );
+  return { state, source, user };
+}
+
+export async function loadProjectProgressPopulation(projectId: string) {
+  const { state, source } = await loadScheduleData(projectId, "dashboard");
+  const sourceIndex = source
+    ? resolveWorkingSourceIndex(source, state.workingSchedule)
+    : undefined;
   return {
     state,
     sourceIndex,

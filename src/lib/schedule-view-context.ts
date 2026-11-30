@@ -24,6 +24,11 @@ export const scheduleViewSnapshotSchema = z
         wbs: z.string().max(200).default(""),
         calendar: z.string().max(150).default(""),
         status: z.string().max(150).default(""),
+        l3: z.enum(["yes", "no", "unknown"]).optional(),
+        attention: z.enum(["completed", "late"]).optional(),
+        area: z.string().max(250).optional(),
+        dueFrom: z.iso.date().optional(),
+        dueTo: z.iso.date().optional(),
         critical: z.enum(["all", "yes", "no", "unknown"]).optional(),
       })
       .strict(),

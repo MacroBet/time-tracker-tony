@@ -125,10 +125,13 @@ export const EXTENSION_TOOLS: CopilotFunctionTool[] = [
   ),
   tool(
     "search_schedule_activities",
-    "Resolve real stable IDs in the current visible working Schedule, including imported P6 rows and created asset activities. Query IDs/names; returns exact total, source hash, saved dates and page relationships. Use rowNumber only when the application supplies a valid displayed Schedule snapshot; the server resolves that row under its exact filters/version. Use returned IDs for proposals. Without a snapshot ask for activity ID/name; never guess from row numbers.",
+    "Resolve real stable IDs in the current visible working Schedule, including imported P6, independent managed records and saved working additions. For every Schedule count use this tool with an empty query for all rows. l3 filters recorded Assets L3 signed off yes/no/unknown, attention filters completed or open overdue, and area uses explicit equipment mappings or __missing__. Use null for unused filters. Query IDs/names; returns exact total, source hash, saved dates and page relationships. Use rowNumber only when the application supplies a valid displayed Schedule snapshot; the server resolves that row under its exact filters/version. Use returned IDs for proposals. Without a snapshot ask for activity ID/name; never guess from row numbers.",
     object({
       query: { type: "string", maxLength: 200 },
       rowNumber: int(1, 1000000),
+      l3: nullable(["yes", "no", "unknown"]),
+      attention: nullable(["late", "completed"]),
+      area: nullable(undefined, 250),
       offset: { type: "integer", minimum: 0, maximum: 1000000 },
       limit: { type: "integer", minimum: 1, maximum: 20 },
     }),

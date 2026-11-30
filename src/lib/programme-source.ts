@@ -1,3 +1,4 @@
+import { projectDate } from "./domain";
 import { z } from "zod";
 import { matchesSavedScheduleQuery } from "./schedule-search";
 import {
@@ -162,6 +163,12 @@ export function sourceActivityDates(record: SourceRecord) {
 }
 
 export type SourceActivityView = {
+  /** App-managed rows are projected alongside imported rows only for a working read. */
+  registerActivity?: boolean;
+  areas?: string[];
+  progress?: number;
+  actualFinish?: string;
+  l3SignedOff?: "yes" | "no";
   /** Classification under the original saved P6 float rule, never current working CPM. */
   criticality?: SourceCriticality;
   internalId: string;
@@ -223,6 +230,12 @@ export type SourceProgrammePage = {
 };
 
 export type SourceProgrammeQuery = {
+  l3?: "yes" | "no" | "unknown";
+  attention?: "completed" | "late";
+  area?: string;
+  asOf?: string;
+  dueFrom?: string;
+  dueTo?: string;
   critical?: "all" | "yes" | "no" | "unknown";
   q?: string;
   wbs?: string;
@@ -340,6 +353,12 @@ export function indexSourceProgramme(
       internalId: record.task_id,
       activityId: record.task_code,
       name: record.task_name,
+      actualFinish: day(record.act_end_date),
+      progress:
+        record.phys_complete_pct?.trim() &&
+        Number.isFinite(Number(record.phys_complete_pct))
+          ? Number(record.phys_complete_pct)
+          : undefined,
       wbsId: record.wbs_id ?? "",
       wbsPath: wbsPath(record.wbs_id),
       calendarId: record.clndr_id ?? "",
@@ -401,15 +420,33 @@ export function indexSourceProgramme(
   };
 }
 
-/** Every record remains stored; only the requested window/detail is sent to a viewer. */
-export function querySourceProgrammeIndex(
+/** Used before pagination by the timeline, report and CSV. */
+export function scheduleAttention(row: SourceActivityView, asOf: string) {
+  if (row.status === "TK_Complete" || row.actualFinish) return "completed";
+  const knownOpen =
+    row.status === "TK_Active" ||
+    row.status === "TK_NotStart" ||
+    (row.progress !== undefined && row.progress < 100);
+  return knownOpen && row.finish && row.finish < asOf ? "late" : undefined;
+}
+
+export function matchingScheduleActivities(
   index: SourceProgrammeIndex,
   query: SourceProgrammeQuery = {},
-): SourceProgrammePage {
+) {
   const search = query.q?.trim().toLowerCase(),
     wbsSearch = query.wbs?.trim().toLowerCase();
-  const filtered = index.activities.filter(
+  const asOf = query.asOf ?? projectDate();
+  return index.activities.filter(
     (a, i) =>
+      (!query.attention || scheduleAttention(a, asOf) === query.attention) &&
+      (!query.area ||
+        (query.area === "__missing__"
+          ? !a.areas?.length
+          : a.areas?.includes(query.area))) &&
+      (!query.l3 || (a.l3SignedOff ?? "unknown") === query.l3) &&
+      (!query.dueFrom || (!!a.finish && a.finish >= query.dueFrom)) &&
+      (!query.dueTo || (!!a.finish && a.finish <= query.dueTo)) &&
       (!search || matchesSavedScheduleQuery(a, search)) &&
       (!wbsSearch || index.wbsSearch[i].includes(wbsSearch)) &&
       (!query.calendar || a.calendarId === query.calendar) &&
@@ -423,6 +460,13 @@ export function querySourceProgrammeIndex(
               ? "non-critical"
               : "unknown")),
   );
+}
+
+export function querySourceProgrammeIndex(
+  index: SourceProgrammeIndex,
+  query: SourceProgrammeQuery = {},
+): SourceProgrammePage {
+  const filtered = matchingScheduleActivities(index, query);
   const pageSize = Math.min(100, Math.max(1, Math.floor(query.pageSize || 50)));
   const page = Math.min(
     Math.max(0, Math.floor(query.page || 0)),

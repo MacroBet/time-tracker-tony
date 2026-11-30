@@ -483,6 +483,8 @@ async function performCopilotChat(
     }
     const response = await extensions.execute("search_schedule_activities", {
       query: read.query,
+      l3: read.l3,
+      attention: read.attention,
       rowNumber: null,
       offset: 0,
       limit: 20,

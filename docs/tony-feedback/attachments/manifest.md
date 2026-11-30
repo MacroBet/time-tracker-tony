@@ -165,3 +165,12 @@ Totale corrente:30binari univoci nel catalogo Tony, più7input mail separati;
 due nuove copie, un solo nuovo binario. Fonti/celle, cache e limiti nel
 [report5nov](../intake-20261105-workbooks-preview.md). Originali e contenuti privati
 restano ignorati da Git, nessun import reale o invio implicito.
+
+## Email condivisa da Marco il 30 novembre 2026
+
+Testo attribuito a Tony e due file forniti direttamente da Marco nella chat. Copie private verificate byte per byte in `output/tony/product-review-20261130/originals/`. [Analisi aggiornata](../intake-20261130-product-direction.md).
+
+| File | Byte | SHA-256 | Copertura |
+| --- | ---: | --- | --- |
+| L2 TAG CONTENT TO GET THE TAG.png | 215274 | `fa4a9d0c834926c9178ff747da33784fc3e5593f2e6351a47a19e6bfbbf5f58b` | PNG 1920 × 1128. Letti titolo, 17 prerequisiti, campi del tag e quattro righe di impianti in vista. |
+| CPH3 L4 Cx Phase 2 Programme.xlsx | 14685 | `6d0caec410a0bc04da299ee62da2fbe655807c956d336873be93784e6087e21e` | Entrambi i fogli esaminati in sola lettura. Primo foglio A1:M43, secondo foglio Comments vuoto. |

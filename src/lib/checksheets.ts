@@ -1,11 +1,26 @@
 import { z } from "zod";
-import type { Asset } from "./commissioning";
-import type { Task, User } from "./domain";
+import { hasModule, type Asset, type Level } from "./commissioning";
+import type { Attachment, Task, User } from "./domain";
+import {
+  publishedTagTemplate,
+  sameSteps,
+  suggestedProcessRoles,
+  tagTemplateId,
+} from "./tag-requirements";
 
 const id = z.string().trim().min(1).max(150);
 const level = z.enum(["L1", "L2", "L2A", "L2B", "L3", "L4", "L5", "L6"]);
 const role = z.enum(["worker", "supervisor", "manager", "admin"]);
 const timestamp = z.iso.datetime();
+const processRole = z.string().trim().min(1).max(80);
+const processRoles = z
+  .array(processRole)
+  .max(100)
+  .refine(
+    (names) =>
+      new Set(names.map((name) => name.toLowerCase())).size === names.length,
+    "Project role names must be unique.",
+  );
 const source = z
   .object({
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -26,6 +41,12 @@ export const checksheetRequirementSchema = z
     discipline: z.string().max(500).optional(),
     notes: z.string().max(30000).optional(),
     sourceRef: z.string().max(300).optional(),
+    responsibleRole: processRole.optional(),
+    verificationRole: processRole.optional(),
+    evidenceRequired: z.boolean().optional(),
+    assigneeId: id.optional(),
+    verifierId: id.optional(),
+    linkedActivityId: id.optional(),
     required: z.boolean().default(true),
   })
   .strict();
@@ -37,11 +58,32 @@ const requirements = z
     (rows) => new Set(rows.map((r) => r.id)).size === rows.length,
     "Duplicate requirement IDs",
   );
+export type ChecksheetRequirement = z.infer<typeof checksheetRequirementSchema>;
+const tagDraftSchema = z
+  .object({
+    level,
+    baseRevision: z.string().nullish(),
+    draftVersion: z.number().int().positive(),
+    requirements,
+  })
+  .strict();
+const milestonesSchema = z
+  .object({
+    plannedOn: z.iso.date().optional(),
+    forecastOn: z.iso.date().optional(),
+    issuedOn: z.iso.date().optional(),
+    issuedTo: z.string().trim().max(150).optional(),
+    achievedOn: z.iso.date().optional(),
+    fittedOn: z.iso.date().optional(),
+    comments: z.string().trim().max(2000).optional(),
+  })
+  .strict();
 export const checksheetTemplateSchema = z
   .object({
     id,
     name: z.string().trim().min(1).max(300),
     revision: z.string().trim().min(1).max(100),
+    tagLevel: level.optional(),
     source: source.optional(),
     requirements,
   })
@@ -64,6 +106,16 @@ export const checksheetResponseSchema = z
     stepId: id,
     answer: z.string().max(10000),
     result: z.enum(["passed", "failed", "not-applicable"]).optional(),
+    evidenceId: id.optional(),
+    review: z
+      .object({
+        decision: z.enum(["accepted", "returned"]),
+        note: z.string().trim().max(1000),
+        by: id,
+        at: timestamp,
+      })
+      .strict()
+      .optional(),
     updatedBy: id,
     updatedAt: timestamp,
   })
@@ -114,6 +166,15 @@ export const projectChecksheetStateSchema = z
     sheets: z.array(checksheetInstanceSchema).max(10000).default([]),
     signatorySlots: z.array(signatorySlotSchema).max(50).default([]),
     worksToGo: z.array(worksToGoSchema).max(10000).default([]),
+    processRoles: processRoles.optional(),
+    tagDrafts: z.array(tagDraftSchema).max(level.options.length).optional(),
+    tagRevisionHistory: z.array(checksheetTemplateSchema).max(1000).optional(),
+    tagMilestones: z
+      .array(
+        z.object({ assetId: id, level, values: milestonesSchema }).strict(),
+      )
+      .max(10000)
+      .optional(),
   })
   .strict()
   .refine(
@@ -129,8 +190,32 @@ export type SignatorySlot = z.infer<typeof signatorySlotSchema>;
 export type WorksToGo = z.infer<typeof worksToGoSchema>;
 export type ProjectChecksheetState = z.infer<
   typeof projectChecksheetStateSchema
->;
+> & {
+  // Read projections only. The persistence schema intentionally rejects these fields.
+  summaries?: ReturnType<typeof summarizeChecksheet>[];
+  workLinks?: Pick<WorksToGo, "assetId" | "taskId" | "status">[];
+};
 export const checksheetCommandSchema = z.discriminatedUnion("kind", [
+  z
+    .object({ kind: z.literal("set-process-roles"), roles: processRoles })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("edit-tag-template"),
+      action: z.enum(["save-draft", "publish"]),
+      level,
+      baseRevision: z.string().nullable(),
+      expectedDraftVersion: z.number().int().nonnegative(),
+      requirements,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("record-tag-milestones"),
+      sheetId: id,
+      values: milestonesSchema,
+    })
+    .strict(),
   z
     .object({
       kind: z.literal("save-templates"),
@@ -159,9 +244,19 @@ export const checksheetCommandSchema = z.discriminatedUnion("kind", [
       stepId: id,
       answer: z.string().max(10000),
       result: z.enum(["passed", "failed", "not-applicable"]).optional(),
+      evidenceId: id.optional(),
     })
     .strict(),
   z.object({ kind: z.literal("sign"), sheetId: id, slotId: id }).strict(),
+  z
+    .object({
+      kind: z.literal("review-response"),
+      sheetId: id,
+      stepId: id,
+      decision: z.enum(["accepted", "returned"]),
+      note: z.string().trim().max(1000),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal("add-work"),
@@ -186,6 +281,9 @@ export type ChecksheetContext = {
   assets: Asset[];
   users: User[];
   tasks: Task[];
+  attachments?: Attachment[];
+  enabledLevels?: Level[];
+  activityIds?: string[];
   now: string;
 };
 export function emptyChecksheetState(): ProjectChecksheetState {
@@ -201,6 +299,23 @@ export function canWorkOnAsset(actor: User, assetId: string, tasks: Task[]) {
     actor.role !== "worker" ||
     tasks.some((t) => t.assignedTo === actor.id && t.cx?.assetId === assetId)
   );
+}
+export function evidenceForStep(
+  assetId: string,
+  sheetLevel: SignatorySlot["level"],
+  tasks: Task[],
+  attachments: Attachment[],
+) {
+  const linkedTasks = new Set(
+    tasks
+      .filter(
+        (t) =>
+          t.cx?.assetId === assetId &&
+          (!sheetLevel || !t.cx.level || t.cx.level === sheetLevel),
+      )
+      .map((t) => t.id),
+  );
+  return attachments.filter((file) => linkedTasks.has(file.taskId));
 }
 export function signatoryApplies(
   slot: SignatorySlot,
@@ -226,37 +341,149 @@ export function checksheetProgress(sheet: ChecksheetInstance) {
     activeSignatures: sheet.signatures.filter((s) => !s.invalidatedAt).length,
   };
 }
+function summarizeChecksheet(sheet: ChecksheetInstance) {
+  const answers = new Map(
+    sheet.responses.map((response) => [response.stepId, response]),
+  );
+  let required = 0,
+    notApplicable = 0,
+    passed = 0,
+    answered = 0,
+    requiredAnswered = 0;
+  let latestOutcome: string | undefined;
+  for (const step of sheet.requirements) {
+    const response = answers.get(step.id);
+    if (response?.answer.trim()) answered++;
+    if (!step.required) continue;
+    required++;
+    if (response?.answer.trim()) requiredAnswered++;
+    if (response?.result === "not-applicable") notApplicable++;
+    else if (response?.result === "passed" && response.answer.trim()) passed++;
+    else continue;
+    if (
+      Number.isFinite(Date.parse(response.updatedAt)) &&
+      (!latestOutcome || response.updatedAt > latestOutcome)
+    )
+      latestOutcome = response.updatedAt;
+  }
+  return {
+    id: sheet.id,
+    assetId: sheet.assetId,
+    level: sheet.level,
+    total: sheet.requirements.length,
+    required,
+    notApplicable,
+    passed,
+    answered,
+    requiredAnswered,
+    latestOutcome,
+    activeSignatures: sheet.signatures.filter(
+      (signature) => !signature.invalidatedAt,
+    ).length,
+  };
+}
+
+export function checksheetSummaries(
+  state?: ProjectChecksheetState,
+  assetId?: string,
+) {
+  const visible = (sheet: { assetId: string }) =>
+    !assetId || sheet.assetId === assetId;
+  return (
+    state?.summaries?.filter(visible) ??
+    state?.sheets.filter(visible).map(summarizeChecksheet) ??
+    []
+  );
+}
+
+export function linkedWorks(state?: ProjectChecksheetState) {
+  return state?.workLinks ?? state?.worksToGo ?? [];
+}
+
+function publicTagSteps(requirements: ChecksheetRequirement[]) {
+  return requirements.map((step) => {
+    const published = { ...step };
+    delete published.notes;
+    delete published.sourceRef;
+    return published;
+  });
+}
+
 export function scopeChecksheetState(
   state: ProjectChecksheetState | undefined,
   ctx: Pick<ChecksheetContext, "actor" | "assets" | "tasks">,
 ): ProjectChecksheetState {
   const s = state ?? emptyChecksheetState();
-  if (ctx.actor.role !== "worker") return s;
+  if (ctx.actor.role === "admin") return s;
+  const worker = ctx.actor.role === "worker";
   const assets = new Set(
     ctx.assets
-      .filter((a) => canWorkOnAsset(ctx.actor, a.id, ctx.tasks))
-      .map((a) => a.id),
+      .filter((asset) => canWorkOnAsset(ctx.actor, asset.id, ctx.tasks))
+      .map((asset) => asset.id),
   );
-  const sheets = s.sheets.filter((x) => assets.has(x.assetId));
-  const templates = new Set(sheets.map((x) => x.templateId));
+  const sheets = worker
+    ? s.sheets.filter((sheet) => assets.has(sheet.assetId))
+    : s.sheets;
+  const works = worker
+    ? s.worksToGo.filter(
+        (work) =>
+          work.createdBy === ctx.actor.id ||
+          (work.assetId && assets.has(work.assetId)) ||
+          (work.taskId &&
+            ctx.tasks.some(
+              (task) =>
+                task.id === work.taskId && task.assignedTo === ctx.actor.id,
+            )),
+      )
+    : s.worksToGo;
+  if (!hasModule(ctx.actor, "commissioning")) {
+    const projection = emptyChecksheetState();
+    const showReports = hasModule(ctx.actor, "reports");
+    const showDashboard = hasModule(ctx.actor, "dashboard");
+    if (showReports || showDashboard || hasModule(ctx.actor, "tasks")) {
+      projection.summaries = sheets.map(summarizeChecksheet);
+      if (showReports || showDashboard) projection.worksToGo = works;
+      else
+        projection.workLinks = works.map(({ assetId, taskId, status }) => ({
+          assetId,
+          taskId,
+          status,
+        }));
+    }
+    return projection;
+  }
+  const templates = new Set(sheets.map((sheet) => sheet.templateId));
   return {
-    templates: s.templates.filter((x) => templates.has(x.id)),
-    sheets,
-    signatorySlots: s.signatorySlots
-      .filter((slot) => sheets.some((sheet) => signatoryApplies(slot, sheet)))
-      .map((slot) => ({
-        ...slot,
-        userIds: slot.userIds.filter((id) => id === ctx.actor.id),
-      })),
-    worksToGo: s.worksToGo.filter(
-      (x) =>
-        x.createdBy === ctx.actor.id ||
-        (x.assetId && assets.has(x.assetId)) ||
-        (x.taskId &&
-          ctx.tasks.some(
-            (t) => t.id === x.taskId && t.assignedTo === ctx.actor.id,
-          )),
+    templates: s.templates
+      .filter(
+        (template) =>
+          !worker || (templates.has(template.id) && !template.tagLevel),
+      )
+      .map((template) =>
+        template.tagLevel
+          ? { ...template, requirements: publicTagSteps(template.requirements) }
+          : template,
+      ),
+    sheets: sheets.map((sheet) =>
+      sheet.level && sheet.templateId === tagTemplateId(sheet.level)
+        ? { ...sheet, requirements: publicTagSteps(sheet.requirements) }
+        : sheet,
     ),
+    processRoles: worker ? undefined : s.processRoles,
+    tagMilestones: worker
+      ? s.tagMilestones?.filter((record) => assets.has(record.assetId))
+      : s.tagMilestones,
+    signatorySlots: worker
+      ? s.signatorySlots
+          .filter((slot) =>
+            sheets.some((sheet) => signatoryApplies(slot, sheet)),
+          )
+          .map((slot) => ({
+            ...slot,
+            userIds: slot.userIds.filter((id) => id === ctx.actor.id),
+          }))
+      : s.signatorySlots,
+    worksToGo: works,
   };
 }
 export function applyChecksheetCommand(
@@ -286,7 +513,114 @@ export function applyChecksheetCommand(
     );
     return asset;
   };
-  if (command.kind === "save-templates") {
+  if (command.kind === "set-process-roles") {
+    need(
+      ctx.actor.role === "admin",
+      "Only project administrators can edit process roles.",
+    );
+    const beforeRoles = next.processRoles ?? suggestedProcessRoles;
+    if (!same(beforeRoles, command.roles)) {
+      next.processRoles = command.roles;
+      changes.push(
+        `Project process roles changed from ${beforeRoles.join(", ")} to ${command.roles.join(", ")}`,
+      );
+    }
+  } else if (command.kind === "edit-tag-template") {
+    need(
+      ctx.actor.role === "admin",
+      "Only project administrators can publish or edit tag requirements.",
+    );
+    const current = publishedTagTemplate(next, command.level);
+    const draft = next.tagDrafts?.find((item) => item.level === command.level);
+    need(
+      (current?.revision ?? null) === command.baseRevision &&
+        (draft?.draftVersion ?? 0) === command.expectedDraftVersion,
+      "The tag draft or published revision changed. Reopen the editor before saving.",
+    );
+    const roles = next.processRoles ?? suggestedProcessRoles;
+    for (const step of command.requirements) {
+      need(
+        [step.responsibleRole, step.verificationRole].every(
+          (r) => !r || roles.includes(r),
+        ),
+        "Choose a current project role for every assigned step.",
+      );
+      need(
+        [step.assigneeId, step.verifierId].every(
+          (person) => !person || ctx.users.some((user) => user.id === person),
+        ),
+        "Choose an assignee and verifier who belong to the project.",
+      );
+      need(
+        !step.linkedActivityId ||
+          ctx.activityIds?.includes(step.linkedActivityId),
+        "Choose an available project schedule activity.",
+      );
+    }
+    const remaining = (next.tagDrafts ?? []).filter(
+      (item) => item.level !== command.level,
+    );
+    if (command.action === "save-draft") {
+      if (!draft || !sameSteps(draft.requirements, command.requirements)) {
+        next.tagDrafts = [
+          ...remaining,
+          {
+            level: command.level,
+            baseRevision: command.baseRevision,
+            draftVersion: command.expectedDraftVersion + 1,
+            requirements: command.requirements,
+          },
+        ];
+        changes.push(
+          `${command.level} requirements draft saved with ${command.requirements.length} steps`,
+        );
+      }
+    } else {
+      need(
+        !current || !sameSteps(current.requirements, command.requirements),
+        "Change a requirement before publishing a new revision.",
+      );
+      const revision = String(Number(current?.revision ?? 0) + 1);
+      if (current)
+        next.tagRevisionHistory = [...(next.tagRevisionHistory ?? []), current];
+      const template = {
+        id: tagTemplateId(command.level),
+        name: `${command.level} tag requirements`,
+        revision,
+        tagLevel: command.level,
+        requirements: command.requirements,
+      };
+      next.templates = [
+        ...next.templates.filter((t) => t.id !== template.id),
+        template,
+      ];
+      next.tagDrafts = remaining;
+      changes.push(
+        `${command.level} tag requirements published, revision ${revision}, ${command.requirements.length} steps. Existing sheets retain their assigned revision.`,
+      );
+    }
+  } else if (command.kind === "record-tag-milestones") {
+    need(
+      ctx.actor.role === "admin",
+      "Only project administrators can record tag dates.",
+    );
+    const sheet = next.sheets.find((s) => s.id === command.sheetId);
+    need(sheet?.level, "Choose a checksheet associated with a tag level.");
+    assetFor(sheet.assetId);
+    const records = next.tagMilestones ?? [];
+    const old = records.find(
+      (r) => r.assetId === sheet.assetId && r.level === sheet.level,
+    );
+    if (!same(old?.values ?? {}, command.values)) {
+      next.tagMilestones = [
+        ...records.filter((r) => r !== old),
+        { assetId: sheet.assetId, level: sheet.level, values: command.values },
+      ];
+      changes.push(
+        `Tag dates and delivery record updated for ${sheet.assetId} / ${sheet.level}: ${JSON.stringify(old?.values ?? {})} → ${JSON.stringify(command.values)}`,
+      );
+    }
+  } else if (command.kind === "save-templates") {
     need(manage, "Only project management can edit requirement templates.");
     need(
       new Set(command.templates.map((t) => t.id)).size ===
@@ -294,6 +628,20 @@ export function applyChecksheetCommand(
       "Duplicate template IDs.",
     );
     for (const template of command.templates) {
+      need(
+        !template.id.startsWith("fieldtrack-tag-requirements:") &&
+          !template.tagLevel &&
+          !template.requirements.some(
+            (step) =>
+              step.assigneeId ||
+              step.verifierId ||
+              step.responsibleRole ||
+              step.verificationRole ||
+              step.evidenceRequired ||
+              step.linkedActivityId,
+          ),
+        "Use the tag requirements editor to publish this template.",
+      );
       const index = next.templates.findIndex((t) => t.id === template.id);
       if (index < 0) {
         next.templates.push(template);
@@ -329,9 +677,27 @@ export function applyChecksheetCommand(
       manage,
       "Only project management can associate templates with equipment.",
     );
-    assetFor(command.assetId);
+    const asset = assetFor(command.assetId);
     const template = next.templates.find((t) => t.id === command.templateId);
     need(template, "Requirement template not found.");
+    if (template.tagLevel)
+      need(
+        !next.sheets.some(
+          (sheet) =>
+            sheet.assetId === asset.id &&
+            sheet.templateId === template.id &&
+            sheet.level === template.tagLevel,
+        ),
+        "This equipment already has its assigned tag requirements revision.",
+      );
+    need(
+      !template.tagLevel ||
+        (command.level === template.tagLevel &&
+          asset.levels.includes(template.tagLevel) &&
+          (ctx.enabledLevels === undefined ||
+            ctx.enabledLevels.includes(template.tagLevel))),
+      "Enable the template's tag level in the project and choose equipment with that level.",
+    );
     need(
       !next.sheets.some((s) => s.id === command.id),
       "Checksheet ID already exists.",
@@ -362,14 +728,79 @@ export function applyChecksheetCommand(
     changes.push(
       `Checksheet associated: ${template.name} → ${command.assetId}; answers and signatures empty`,
     );
-  } else if (command.kind === "save-response" || command.kind === "sign") {
+  } else if (
+    command.kind === "save-response" ||
+    command.kind === "sign" ||
+    command.kind === "review-response"
+  ) {
     const sheet = next.sheets.find((s) => s.id === command.sheetId);
     need(sheet, "Checksheet not found.");
     assetFor(sheet.assetId);
-    if (command.kind === "save-response") {
+    if (command.kind === "review-response") {
+      const step = sheet.requirements.find((s) => s.id === command.stepId);
       need(
-        sheet.requirements.some((s) => s.id === command.stepId),
-        "Requirement not found in this checksheet.",
+        step && step.verifierId === ctx.actor.id,
+        "Only the assigned verifier can review this step.",
+      );
+      const response = sheet.responses.find((r) => r.stepId === command.stepId);
+      need(
+        response && response.answer.trim(),
+        "Record an answer before requesting a review.",
+      );
+      if (response.evidenceId)
+        need(
+          evidenceForStep(
+            sheet.assetId,
+            sheet.level,
+            ctx.tasks,
+            ctx.attachments ?? [],
+          ).some((a) => a.id === response.evidenceId),
+          "Access to the submitted evidence is required to review this step.",
+        );
+      need(
+        command.decision !== "returned" || command.note,
+        "Explain why the step needs correction.",
+      );
+      if (
+        response.review?.decision !== command.decision ||
+        response.review.note !== command.note
+      ) {
+        response.review = {
+          decision: command.decision,
+          note: command.note,
+          by: ctx.actor.id,
+          at: ctx.now,
+        };
+        invalidate(sheet, "Step review changed");
+        changes.push(
+          `Step review ${command.decision}: ${sheet.id} / ${step.id}${command.note ? " · " + command.note : ""}`,
+        );
+      }
+    } else if (command.kind === "save-response") {
+      const step = sheet.requirements.find((s) => s.id === command.stepId);
+      need(step, "Requirement not found in this checksheet.");
+      need(
+        ctx.actor.role !== "worker" ||
+          !step.assigneeId ||
+          step.assigneeId === ctx.actor.id,
+        "This step is assigned to another project member.",
+      );
+      if (command.evidenceId)
+        need(
+          evidenceForStep(
+            sheet.assetId,
+            sheet.level,
+            ctx.tasks,
+            ctx.attachments ?? [],
+          ).some((file) => file.id === command.evidenceId),
+          "Choose accessible evidence from a task for this equipment and tag.",
+        );
+      need(
+        !step.evidenceRequired ||
+          !command.answer.trim() ||
+          command.result === "not-applicable" ||
+          !!command.evidenceId,
+        "Attach evidence to the equipment task, then select it for this step.",
       );
       need(
         !command.result || !!command.answer.trim(),
@@ -379,12 +810,14 @@ export function applyChecksheetCommand(
       if (
         !previous ||
         previous.answer !== command.answer ||
-        previous.result !== command.result
+        previous.result !== command.result ||
+        previous.evidenceId !== command.evidenceId
       ) {
         const response = {
           stepId: command.stepId,
           answer: command.answer,
           result: command.result,
+          evidenceId: command.evidenceId,
           updatedBy: ctx.actor.id,
           updatedAt: ctx.now,
         };
@@ -396,6 +829,10 @@ export function applyChecksheetCommand(
         changes.push(
           `Checksheet answer saved: ${sheet.id} / ${command.stepId}`,
         );
+        if (previous?.review)
+          changes.push(
+            `Previous step review invalidated after an answer or evidence change: ${sheet.id} / ${command.stepId}`,
+          );
       }
     } else {
       const slot = next.signatorySlots.find((s) => s.id === command.slotId);

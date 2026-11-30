@@ -9,6 +9,7 @@ import {
 import { projectDate, isClosed, type AppData, type Task } from "./domain";
 import type { SourceProgrammeIndex } from "./programme-source";
 import { csvCell } from "./csv";
+import { checksheetSummaries, linkedWorks } from "./checksheets";
 
 export const REPORT_TYPES = [
   "tagging",
@@ -104,7 +105,7 @@ export function assetStepProgress(
       complete: false,
       coverage: "not-applicable",
     };
-  const sheets = (state.checksheets?.sheets ?? []).filter(
+  const sheets = checksheetSummaries(state.checksheets, assetId).filter(
     (sheet) =>
       sheet.assetId === assetId &&
       sheet.level &&
@@ -120,21 +121,13 @@ export function assetStepProgress(
     notApplicable = 0,
     totalRequired = 0;
   const dates: string[] = [];
-  for (const sheet of sheets)
-    for (const step of sheet.requirements.filter((row) => row.required)) {
-      totalRequired++;
-      const response = sheet.responses.find((row) => row.stepId === step.id);
-      if (response?.result === "not-applicable") {
-        notApplicable++;
-        if (dayOf(response.updatedAt)) dates.push(response.updatedAt);
-        continue;
-      }
-      required++;
-      if (response?.result === "passed" && response.answer.trim()) {
-        passed++;
-        if (dayOf(response.updatedAt)) dates.push(response.updatedAt);
-      }
-    }
+  for (const sheet of sheets) {
+    totalRequired += sheet.required;
+    notApplicable += sheet.notApplicable;
+    required += sheet.required - sheet.notApplicable;
+    passed += sheet.passed;
+    if (sheet.latestOutcome) dates.push(sheet.latestOutcome);
+  }
   const complete = required > 0 && passed === required && missingSheets === 0;
   return {
     passed,
@@ -536,7 +529,7 @@ function buildReportPopulation(
   const mirrored = new Map<string, string>();
   const working = workingLinks(state, index);
   for (const row of working?.addedActivities ?? [])
-    if (index?.byId.has(row.internalId))
+    if (index?.byId.get(row.internalId)?.activity.activityId === row.activityId)
       mirrored.set(
         row.activityId,
         reportActivityKey("source", row.internalId, index.summary.sha256),
@@ -775,6 +768,7 @@ function buildReportPopulation(
           ),
       )
       .map((asset): TaggingReportRow => {
+        const sheets = checksheetSummaries(state.checksheets, asset.id);
         const linkedTasks = tasks.filter(
             (task) => task.cx?.assetId === asset.id,
           ),
@@ -837,21 +831,10 @@ function buildReportPopulation(
                 review: task.cx?.tagReview ?? null,
                 href: `/tasks/${encodeURIComponent(task.id)}#test-sheet`,
               })),
-            signatures: (state.checksheets?.sheets ?? [])
-              .filter(
-                (sheet) => sheet.assetId === asset.id && sheet.level === level,
-              )
-              .reduce(
-                (total, sheet) =>
-                  total +
-                  sheet.signatures.filter(
-                    (signature) => !signature.invalidatedAt,
-                  ).length,
-                0,
-              ),
-            sheets: (state.checksheets?.sheets ?? []).filter(
-              (sheet) => sheet.assetId === asset.id && sheet.level === level,
-            ).length,
+            signatures: sheets
+              .filter((sheet) => sheet.level === level)
+              .reduce((total, sheet) => total + sheet.activeSignatures, 0),
+            sheets: sheets.filter((sheet) => sheet.level === level).length,
           }));
         let status = query.level ? statusFor(query.level) : statusFor();
         if (!query.level && !asset.programmeActivityId && levels.length) {
@@ -889,7 +872,7 @@ function buildReportPopulation(
           openIssues: linkedTasks.filter(
             (task) => task.cx?.kind === "issue" && !isClosed(task),
           ).length,
-          signatures: (state.checksheets?.sheets ?? [])
+          signatures: sheets
             .filter(
               (sheet) =>
                 sheet.assetId === asset.id &&
@@ -898,13 +881,7 @@ function buildReportPopulation(
                 (!selectedFor(asset) ||
                   (sheet.level && selectedFor(asset)!.includes(sheet.level))),
             )
-            .reduce(
-              (total, sheet) =>
-                total +
-                sheet.signatures.filter((signature) => !signature.invalidatedAt)
-                  .length,
-              0,
-            ),
+            .reduce((total, sheet) => total + sheet.activeSignatures, 0),
           href: assetHref(projectId, asset.id),
         };
       })
@@ -1308,7 +1285,10 @@ export function activityStepProgress(
   const mirrored = new Map<string, string>();
   const working = workingLinks(state, sourceIndex);
   for (const added of working?.addedActivities ?? [])
-    if (sourceIndex?.byId.has(added.internalId))
+    if (
+      sourceIndex?.byId.get(added.internalId)?.activity.activityId ===
+      added.activityId
+    )
       mirrored.set(
         added.activityId,
         reportActivityKey(
@@ -1418,7 +1398,7 @@ export function activityStepProgress(
         .at(-1)
     : undefined;
   const assetIds = [...new Set(mappings.map((mapping) => mapping.assetId))];
-  const openWorks = (state.checksheets?.worksToGo ?? []).filter(
+  const openWorks = linkedWorks(state.checksheets).filter(
     (work) =>
       work.status === "open" &&
       (assetIds.includes(work.assetId ?? "") ||

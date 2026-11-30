@@ -372,8 +372,16 @@ export async function loadData(user: User): Promise<AppData> {
     .from(tables.memberships)
     .where(eq(tables.memberships.userId, user.id));
   const projectIds = mine.map((m) => m.projectId);
-  if (!projectIds.length)
-    return { ...structuredClone(emptyData), users: [user] };
+  if (!projectIds.length) {
+    const companies =
+      user.role === "admin"
+        ? await db()
+            .select()
+            .from(tables.companies)
+            .where(eq(tables.companies.id, user.companyId))
+        : [];
+    return { ...structuredClone(emptyData), users: [user], companies };
+  }
   const memberRows = await db()
     .select()
     .from(tables.memberships)
@@ -848,9 +856,12 @@ export async function putProject(
   const state = { ...commissioning(), _audit: [event] } as AuditState;
   if (usingDemo()) {
     const store = demo().data;
+    const actor = store.users.find((user) => user.id === userId);
     requireCondition(
-      store.users.some((user) => user.id === userId && user.role === "admin") &&
-        store.companies.some((company) => company.id === project.companyId),
+      actor?.role === "admin" &&
+        scopeData(actor, store).companies.some(
+          (company) => company.id === project.companyId,
+        ),
       403,
       "Project creation access changed. Sign in again before retrying.",
     );

@@ -1,4 +1,5 @@
 import "server-only";
+import { scheduleReadFilters, scheduleRegister } from "@/lib/schedule-register";
 import { cookies } from "next/headers";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -7,10 +8,12 @@ import {
   loadCopilotProjectAccess,
   loadData,
   loadProgrammeSourceIndex,
+  loadProjectCommissioning,
   saveWorkingSchedule,
 } from "./repository";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import {
+  matchingScheduleActivities,
   querySourceProgrammeIndex,
   type SourceProgrammeIndex,
 } from "@/lib/programme-source";
@@ -75,7 +78,8 @@ async function authorized(projectId: string) {
   const data = await loadData(user),
     project = data.projects.find((row) => row.id === projectId);
   requireCondition(project, 404, "Project not found.");
-  const state = commissioning(project);
+  const state =
+    (await loadProjectCommissioning(projectId, user.id)) ?? commissioning();
   const source = state.sourceProgrammeSummary
     ? await loadProgrammeSourceIndex(projectId, user.id)
     : managedWorkingSourceIndex(state.schedule, state.workingSchedule);
@@ -354,14 +358,28 @@ export async function getWorkingSchedule(request: Request, projectId: string) {
       "This project has no original source schedule.",
     );
   }
-  const index = original
-    ? source
-    : resolveWorkingSourceIndex(source, state.workingSchedule);
-  if (exportCsv) return scheduleCsvResponse(index, projectId, original);
+  const index = scheduleRegister(
+    state,
+    state.sourceProgrammeSummary ? source : undefined,
+    original ? "source" : "working",
+  );
+  const filters = scheduleReadFilters.parse(Object.fromEntries(params));
+  if (exportCsv)
+    return scheduleCsvResponse(
+      projectId,
+      original,
+      matchingScheduleActivities(index, filters),
+    );
+  const stepIndex = state.sourceProgrammeSummary
+    ? original
+      ? source
+      : resolveWorkingSourceIndex(source, state.workingSchedule)
+    : undefined;
   const critical = z
     .enum(["all", "yes", "no", "unknown"])
     .parse(params.get("critical") ?? "all");
   const page = querySourceProgrammeIndex(index, {
+    ...filters,
     q: params.get("q") ?? undefined,
     wbs: params.get("wbs") ?? undefined,
     calendar: params.get("calendar") ?? undefined,
@@ -385,11 +403,11 @@ export async function getWorkingSchedule(request: Request, projectId: string) {
         activityStepProgress(
           state,
           data.tasks,
-          index.summary.sha256 === "managed"
-            ? row.activityId
+          row.registerActivity || index.summary.sha256 === "managed"
+            ? `managed:${row.activityId}`
             : `source:${index.summary.sha256}:${row.internalId}`,
           undefined,
-          index,
+          stepIndex,
         ),
       ]),
     ),
@@ -397,9 +415,9 @@ export async function getWorkingSchedule(request: Request, projectId: string) {
 }
 
 function scheduleCsvResponse(
-  index: SourceProgrammeIndex,
   projectId: string,
   original: boolean,
+  rows: SourceProgrammeIndex["activities"],
 ) {
   const headers = [
     "Schedule view",
@@ -415,6 +433,7 @@ function scheduleCsvResponse(
     "Calendar",
     "Source duration (hours)",
     "Duration (days)",
+    "Assets L3 signed off",
   ];
   const encoder = new TextEncoder();
   const line = (cells: unknown[]) => `${cells.map(csvCell).join(",")}\r\n`;
@@ -425,7 +444,7 @@ function scheduleCsvResponse(
       controller.enqueue(encoder.encode(`\uFEFF${line(headers)}`));
     },
     pull(controller) {
-      const chunk = index.activities.slice(row, row + 128);
+      const chunk = rows.slice(row, row + 128);
       if (!chunk.length) {
         controller.close();
         return;
@@ -449,6 +468,7 @@ function scheduleCsvResponse(
                 activity.calendarName,
                 activity.durationHours,
                 activity.durationDays,
+                activity.l3SignedOff,
               ]),
             )
             .join(""),
@@ -464,7 +484,7 @@ function scheduleCsvResponse(
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
-      "X-Schedule-Total": String(index.activities.length),
+      "X-Schedule-Total": String(rows.length),
     },
   });
 }

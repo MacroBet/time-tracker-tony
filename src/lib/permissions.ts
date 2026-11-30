@@ -2,6 +2,9 @@ import { type AppData, type Task, type User, type Shift } from "./domain";
 import { commissioning, hasModule } from "./commissioning";
 import { scopeChecksheetState } from "./checksheets";
 export const canManage = (user: User) => user.role !== "worker";
+export const canReadScheduleRecords = (user: User) =>
+  canManage(user) &&
+  (hasModule(user, "commissioning") || hasModule(user, "reports"));
 export const isProjectMember = (
   user: User,
   projectId: string,
@@ -63,20 +66,39 @@ export function scopeData(user: User, data: AppData): AppData {
         if (user.role !== "worker") {
           if (!p.commissioning) return p;
           const state = commissioning(p);
+          const scheduleAccess = canReadScheduleRecords(user);
           return {
             ...p,
             commissioning: {
               ...state,
+              ...(state.checksheets
+                ? {
+                    checksheets: scopeChecksheetState(state.checksheets, {
+                      actor: user,
+                      assets: state.assets,
+                      tasks,
+                    }),
+                  }
+                : {}),
               lessons: hasModule(user, "commissioning")
                 ? state.lessons?.filter(
                     (lesson) =>
                       !lesson.source.taskId || hasModule(user, "tasks"),
                   )
                 : undefined,
-              workingSchedule:
-                hasModule(user, "commissioning") || hasModule(user, "reports")
-                  ? state.workingSchedule
-                  : undefined,
+              schedule: scheduleAccess ? state.schedule : [],
+              revisions: scheduleAccess
+                ? state.revisions.filter(
+                    (revision) =>
+                      (revision.scope !== "tag-admin" ||
+                        user.role === "admin") &&
+                      (revision.scope !== "checksheets" ||
+                        hasModule(user, "commissioning")),
+                  )
+                : [],
+              workingSchedule: scheduleAccess
+                ? state.workingSchedule
+                : undefined,
             },
           };
         }
@@ -115,6 +137,7 @@ export function scopeData(user: User, data: AppData): AppData {
       }),
     companies: data.companies.filter(
       (c) =>
+        (user.role === "admin" && c.id === user.companyId) ||
         visibleUsers.some((u) => u.companyId === c.id) ||
         tasks.some((t) => t.companyId === c.id),
     ),

@@ -28,6 +28,7 @@ import {
 import { projectDate } from "@/lib/domain";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { L3Select } from "./ScheduleActivityReport";
 import { SourceProgrammeGantt } from "./SourceProgrammeGantt";
 import { SourceCriticalityInfo } from "./SourceCriticalityInfo";
 import {
@@ -407,7 +408,9 @@ function SourceProgrammeView({
   const params = useSearchParams();
   const project = app.projects.find((row) => row.id === projectId);
   const projectVersion = project?.commissioning?.version ?? 0;
-  const [projection, setProjection] = useState<"working" | "source">("working");
+  const [projection, setProjection] = useState<"working" | "source">(
+    params.get("projection") === "source" ? "source" : "working",
+  );
   const [editor, setEditor] = useState<{ internalId?: string } | null>(null);
   const [pendingDateChange, setPendingDateChange] = useState<{
     activity: SourceActivityView;
@@ -417,10 +420,22 @@ function SourceProgrammeView({
   } | null>(null);
   const dateChangeTrigger = useRef<HTMLElement | null>(null);
   const handledActivity = useRef<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [wbs, setWbs] = useState("");
-  const [calendar, setCalendar] = useState("");
-  const [status, setStatus] = useState("");
+  const [query, setQuery] = useState(params.get("q") ?? "");
+  const attention = params.get("attention") ?? "",
+    area = params.get("area") ?? "";
+  const l3 = params.get("l3") ?? "";
+  const dueFrom = params.get("dueFrom") ?? "",
+    dueTo = params.get("dueTo") ?? "";
+  function setUrlFilters(values: Record<string, string>) {
+    const url = new URL(window.location.href);
+    for (const [key, value] of Object.entries(values))
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+  const [wbs, setWbs] = useState(params.get("wbs") ?? "");
+  const [calendar, setCalendar] = useState(params.get("calendar") ?? "");
+  const [status, setStatus] = useState(params.get("status") ?? "");
   const defaults = {
     ...defaultView,
     durationMode: defaultView?.durationMode ?? defaultDurationMode,
@@ -456,6 +471,8 @@ function SourceProgrammeView({
       projectDate(),
       defaults,
     );
+    if (command.type === "critical" || command.type === "reset")
+      setUrlFilters({ critical: next.critical === "all" ? "" : next.critical });
     viewRef.current = next;
     setView(next);
     if (command.type === "critical" || command.type === "reset") {
@@ -491,6 +508,11 @@ function SourceProgrammeView({
     projectVersion,
     projection,
     query,
+    l3,
+    dueFrom,
+    dueTo,
+    attention,
+    area,
     wbs,
     calendar,
     status,
@@ -514,6 +536,11 @@ function SourceProgrammeView({
     projectVersion,
     projection,
     query,
+    l3,
+    dueFrom,
+    dueTo,
+    attention,
+    area,
     wbs,
     calendar,
     status,
@@ -554,6 +581,11 @@ function SourceProgrammeView({
           page: String(page),
           view: projection,
           continuous: "1",
+          ...(l3 ? { l3 } : {}),
+          ...(dueFrom ? { dueFrom } : {}),
+          ...(dueTo ? { dueTo } : {}),
+          ...(attention ? { attention } : {}),
+          ...(area ? { area } : {}),
         });
         try {
           const response = await fetch(
@@ -614,6 +646,11 @@ function SourceProgrammeView({
     projectId,
     summary.sha256,
     query,
+    l3,
+    dueFrom,
+    dueTo,
+    attention,
+    area,
     wbs,
     calendar,
     status,
@@ -642,7 +679,18 @@ function SourceProgrammeView({
           projectId,
           sourceSha256: summary.sha256,
           projectVersion: data.projectVersion ?? projectVersion,
-          query: { q: query, wbs, calendar, status, critical },
+          query: {
+            q: query,
+            wbs,
+            calendar,
+            status,
+            critical,
+            ...(l3 ? { l3 } : {}),
+            ...(attention ? { attention } : {}),
+            ...(area ? { area } : {}),
+            ...(dueFrom ? { dueFrom } : {}),
+            ...(dueTo ? { dueTo } : {}),
+          },
           page: data.page,
           display: { ...view, anchor: viewportDate },
         }),
@@ -660,6 +708,11 @@ function SourceProgrammeView({
     summary.sha256,
     projectVersion,
     query,
+    l3,
+    dueFrom,
+    dueTo,
+    attention,
+    area,
     wbs,
     calendar,
     status,
@@ -732,7 +785,8 @@ function SourceProgrammeView({
   const unknownCritical = timelineData?.criticality?.coverage.unknown ?? 0;
   const visible = timelineData?.activities ?? [];
   const activeFilters =
-    [wbs, calendar, status].filter(Boolean).length + Number(critical !== "all");
+    [wbs, calendar, status, l3, dueFrom, dueTo, attention, area].filter(Boolean)
+      .length + Number(critical !== "all");
   const openDetail = useCallback(
     async (internalId: string, trigger: HTMLElement) => {
       detailRequest.current?.abort();
@@ -791,6 +845,7 @@ function SourceProgrammeView({
               if (projection === "working") return;
               setPendingDateChange(null);
               setProjection("working");
+              setUrlFilters({ projection: "working" });
               setPage(0);
               setLoading(true);
               setData(null);
@@ -808,6 +863,7 @@ function SourceProgrammeView({
               if (projection === "source") return;
               setPendingDateChange(null);
               setProjection("source");
+              setUrlFilters({ projection: "source" });
               setPage(0);
               setLoading(true);
               setData(null);
@@ -877,6 +933,7 @@ function SourceProgrammeView({
               await app.refreshData();
               setRefresh((value) => value + 1);
               setProjection("working");
+              setUrlFilters({ projection: "working" });
               setEditor(null);
             }}
           />
@@ -894,6 +951,7 @@ function SourceProgrammeView({
               onChange={(event) => {
                 setPendingDateChange(null);
                 setQuery(event.target.value);
+                setUrlFilters({ q: event.target.value });
                 setPage(0);
               }}
               placeholder="Find an activity by ID or name"
@@ -916,6 +974,27 @@ function SourceProgrammeView({
                 aria-label="Activity filters"
                 className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2"
               >
+                <L3Select
+                  value={l3}
+                  onChange={(value) => setUrlFilters({ l3: value })}
+                />
+                {(attention || area) && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setUrlFilters({ attention: "", area: "" })}
+                  >
+                    Clear {attention === "late" ? "overdue" : attention}{" "}
+                    {area === "__missing__" ? "missing area" : area} filter
+                  </Button>
+                )}
+                {(dueFrom || dueTo) && (
+                  <Button
+                    variant="ghost"
+                    onClick={() => setUrlFilters({ dueFrom: "", dueTo: "" })}
+                  >
+                    Clear finish dates
+                  </Button>
+                )}
                 <label
                   htmlFor={`${id}-status`}
                   className="min-w-0 text-xs font-medium text-slate-600"
@@ -928,6 +1007,7 @@ function SourceProgrammeView({
                     onChange={(event) => {
                       setPendingDateChange(null);
                       setStatus(event.target.value);
+                      setUrlFilters({ status: event.target.value });
                       setPage(0);
                     }}
                   >
@@ -982,6 +1062,7 @@ function SourceProgrammeView({
                     onChange={(event) => {
                       setPendingDateChange(null);
                       setWbs(event.target.value);
+                      setUrlFilters({ wbs: event.target.value });
                       setPage(0);
                     }}
                     placeholder="Work package"
@@ -999,6 +1080,7 @@ function SourceProgrammeView({
                     onChange={(event) => {
                       setPendingDateChange(null);
                       setCalendar(event.target.value);
+                      setUrlFilters({ calendar: event.target.value });
                       setPage(0);
                     }}
                   >
@@ -1016,6 +1098,18 @@ function SourceProgrammeView({
                     className="min-h-11 px-2"
                     onClick={() => {
                       setQuery("");
+                      setUrlFilters({
+                        q: "",
+                        l3: "",
+                        dueFrom: "",
+                        dueTo: "",
+                        wbs: "",
+                        status: "",
+                        calendar: "",
+                        critical: "",
+                        attention: "",
+                        area: "",
+                      });
                       setWbs("");
                       setCalendar("");
                       setStatus("");
@@ -1057,6 +1151,18 @@ function SourceProgrammeView({
             variant="outline"
             className="min-h-11"
             onClick={() => {
+              setUrlFilters({
+                q: "",
+                l3: "",
+                dueFrom: "",
+                dueTo: "",
+                wbs: "",
+                status: "",
+                calendar: "",
+                critical: "",
+                attention: "",
+                area: "",
+              });
               setQuery("");
               setWbs("");
               setCalendar("");
@@ -1225,7 +1331,11 @@ function SourceProgrammeView({
             detailTrigger.current?.focus({ preventScroll: true });
           }}
         >
-          <DialogTitle className="pr-8">Source activity details</DialogTitle>
+          <DialogTitle className="pr-8">
+            {detail?.activity.registerActivity
+              ? "Managed activity details"
+              : "Source activity details"}
+          </DialogTitle>
           {detailLoading ? (
             <p role="status">Loading activity…</p>
           ) : (
@@ -1237,8 +1347,9 @@ function SourceProgrammeView({
                       {detail.activity.activityId} · {detail.activity.name}
                     </h3>
                     <p className="mt-1 text-sm text-slate-600">
-                      Source TASK line {detail.sourceLine}. Dates and raw values
-                      are retained as exported.
+                      {detail.sourceLine
+                        ? `Source TASK line ${detail.sourceLine}. Dates and raw values are retained as exported.`
+                        : "Saved in the working Schedule."}
                     </p>
                   </div>
                   <Button
@@ -1255,7 +1366,7 @@ function SourceProgrammeView({
                 <p className="text-sm text-slate-600">
                   {statusLabel(detail.activity.status)} ·{" "}
                   {detail.activity.durationDays !== undefined
-                    ? `${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(detail.activity.durationDays)} days (${detail.activity.calendarHoursPerDay} hours/day) · `
+                    ? `${new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(detail.activity.durationDays)} days${detail.activity.calendarHoursPerDay ? ` (${detail.activity.calendarHoursPerDay} hours/day)` : ""} · `
                     : ""}
                   {detail.activity.durationHours || "No recorded duration"}
                   {detail.activity.durationHours ? " source hours" : ""} ·{" "}
@@ -1267,18 +1378,19 @@ function SourceProgrammeView({
                 <p className="text-sm text-slate-600">
                   {sourceCriticalityLabel(detail.activity.criticality)}
                 </p>
-                {projection === "working" && (
-                  <Button
-                    onClick={() => {
-                      setPendingDateChange(null);
-                      setEditor({ internalId: detail.activity.internalId });
-                      setDetail(undefined);
-                      setDetailLoading(false);
-                    }}
-                  >
-                    Edit working dates and links
-                  </Button>
-                )}
+                {projection === "working" &&
+                  !detail.activity.registerActivity && (
+                    <Button
+                      onClick={() => {
+                        setPendingDateChange(null);
+                        setEditor({ internalId: detail.activity.internalId });
+                        setDetail(undefined);
+                        setDetailLoading(false);
+                      }}
+                    >
+                      Edit working dates and links
+                    </Button>
+                  )}
                 <details>
                   <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
                     All source activity fields

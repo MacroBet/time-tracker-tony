@@ -426,6 +426,7 @@ export function SourceProgrammeGantt({
                           {firstRowNumber + index}.
                         </span>
                         {row.activityId}
+                        {row.registerActivity ? " · Managed" : ""}
                         {row.milestone ? " · Milestone" : ""}
                         {row.criticality?.state === "critical" && (
                           <span className="text-red-700"> · P6 critical</span>
@@ -455,7 +456,7 @@ export function SourceProgrammeGantt({
                             "No verified activity-to-asset progress mapping",
                         }
                       }
-                      href={`/reports?report=tagging&projectId=${encodeURIComponent(projectId)}&activity=${encodeURIComponent(`source:${data?.summary.sha256}:${row.internalId}`)}`}
+                      href={`/reports?report=tagging&projectId=${encodeURIComponent(projectId)}&activity=${encodeURIComponent(row.registerActivity ? `managed:${row.activityId}` : `source:${data?.summary.sha256}:${row.internalId}`)}`}
                       description={progress?.[row.internalId]?.unknownReason}
                       notApplicable={
                         progress?.[row.internalId]?.coverage ===
@@ -640,6 +641,7 @@ export function SourceProgrammeGantt({
                         };
                         const editable =
                           !!onDateChange &&
+                          !row.registerActivity &&
                           !loading &&
                           row.status !== "TK_Complete";
                         const proposed =

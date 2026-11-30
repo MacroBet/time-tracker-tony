@@ -12,6 +12,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { type Bootstrap, type Company } from "@/lib/domain";
 import { apiRequest } from "@/lib/api-client";
+import { readRecentProject, recentProjectKey } from "@/lib/recent-project";
+const subscribeRecent = (callback: () => void) => {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+};
 interface AppContextType extends Bootstrap {
   selectedProjectId: string;
   selectProject: (id: string) => void;
@@ -39,12 +44,32 @@ export function AppProvider({
   initialData: Bootstrap;
 }) {
   const [data, setData] = useState(initialData);
-  const [projectId, selectProject] = useState(
-    (initialData.mode === "demo" &&
-      initialData.projects.find((project) => project.id === "p-demo-rich")
-        ?.id) ||
-      initialData.projects[0]?.id ||
-      "",
+  const [selected, setSelected] = useState<string | null>(null);
+  const userId = data.currentUser.id,
+    mode = data.mode;
+  const recent = useSyncExternalStore(
+    subscribeRecent,
+    () => readRecentProject(userId, mode),
+    () => null,
+  );
+  const preferred = selected ?? recent;
+  const projectId =
+    data.projects.find((p) => p.id === preferred)?.id ??
+    (mode === "demo"
+      ? data.projects.find((p) => p.id === "p-demo-rich")?.id
+      : undefined) ??
+    data.projects[0]?.id ??
+    "";
+  const selectProject = useCallback(
+    (id: string) => {
+      setSelected(id);
+      try {
+        window.localStorage.setItem(recentProjectKey(userId, mode), id);
+      } catch {
+        /* The selected project remains available in this tab. */
+      }
+    },
+    [userId, mode],
   );
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
   const isOnline = useSyncExternalStore(
@@ -98,9 +123,7 @@ export function AppProvider({
     <AppContext.Provider
       value={{
         ...data,
-        selectedProjectId: data.projects.some((p) => p.id === projectId)
-          ? projectId
-          : (data.projects[0]?.id ?? ""),
+        selectedProjectId: projectId,
         selectProject,
         currentCompany:
           data.companies.find((c) => c.id === data.currentUser.companyId) ??

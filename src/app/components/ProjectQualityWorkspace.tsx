@@ -1,11 +1,16 @@
 "use client";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useLinkedProject } from "./useLinkedProject";
 import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import { commissioning, hasModule } from "@/lib/commissioning";
-import type { ChecksheetCommand } from "@/lib/checksheets";
+import {
+  emptyChecksheetState,
+  type ChecksheetCommand,
+} from "@/lib/checksheets";
+import { TagRequirementsEditor } from "./TagRequirementsEditor";
 import { ChecksheetWorkspace } from "./ChecksheetWorkspace";
 import { WorksToGoWorkspace } from "./WorksToGoWorkspace";
 
@@ -60,15 +65,26 @@ export function ProjectQualityWorkspace() {
   const props = {
     state: state.checksheets,
     assets: state.assets,
+    enabledLevels: state.config.levels,
     currentUser: app.currentUser,
     tasks,
+    attachments: app.attachments,
     onCommand: command,
     busy: busy || !app.isOnline,
   };
+  const projectUsers = app.users.filter((user) => members.has(user.id));
+  const editRequirements =
+    params.get("view") === "requirements" && app.currentUser.role === "admin";
   return (
     <AppShell
-      title="Checksheets and remaining work"
-      subtitle={`${project.name} · Requirements, recorded answers and configured signatories.`}
+      title={
+        editRequirements ? "Tag requirements" : "Checksheets and remaining work"
+      }
+      subtitle={
+        editRequirements
+          ? `${project.name} · Assign responsibilities and publish requirements for each tag level.`
+          : `${project.name} · Requirements, recorded answers and configured signatories.`
+      }
       wide
     >
       {!app.isOnline && (
@@ -80,18 +96,54 @@ export function ProjectQualityWorkspace() {
           remaining work.
         </p>
       )}
-      <ChecksheetWorkspace
-        key={`checksheets-${project.id}`}
-        {...props}
-        users={app.users.filter((user) => members.has(user.id))}
-      />
-      <div className="border-t border-slate-200 pt-6">
-        <WorksToGoWorkspace
-          key={`remaining-work-${project.id}-${params.get("work") ?? ""}`}
-          linkedWorkId={params.get("work") ?? undefined}
-          {...props}
-        />
-      </div>
+      {editRequirements ? (
+        <>
+          <Link
+            className="inline-flex min-h-11 items-center text-sm text-blue-700 underline"
+            href={`/checksheets?projectId=${encodeURIComponent(project.id)}`}
+          >
+            Equipment checksheets
+          </Link>
+          <TagRequirementsEditor
+            key={project.id}
+            projectId={project.id}
+            state={state.checksheets ?? emptyChecksheetState()}
+            users={projectUsers}
+            assets={state.assets}
+            enabledLevels={state.config.levels}
+            schedule={state.schedule}
+            busy={props.busy}
+            onCommand={command}
+          />
+        </>
+      ) : (
+        <>
+          {app.currentUser.role === "admin" && (
+            <Link
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline"
+              href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
+            >
+              Manage tag requirements
+            </Link>
+          )}
+          <ChecksheetWorkspace
+            key={`checksheets-${project.id}-${params.toString()}`}
+            {...props}
+            initialTemplateId={params.get("templateId") ?? undefined}
+            initialSheetId={params.get("sheet") ?? undefined}
+            initialRole={params.get("role") ?? undefined}
+            initialLevel={params.get("level") ?? undefined}
+            users={projectUsers}
+          />
+          <div className="border-t border-slate-200 pt-6">
+            <WorksToGoWorkspace
+              key={`remaining-work-${project.id}-${params.get("work") ?? ""}`}
+              linkedWorkId={params.get("work") ?? undefined}
+              {...props}
+            />
+          </div>
+        </>
+      )}
     </AppShell>
   );
 }

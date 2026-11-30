@@ -8,6 +8,7 @@ import {
   hasModule,
   type Commissioning,
 } from "@/lib/commissioning";
+import { scheduleRegister } from "@/lib/schedule-register";
 import { searchSavedSchedule } from "@/lib/copilot-reads";
 import {
   workingScheduleDraftSchema,
@@ -76,7 +77,7 @@ export function copilotExtensions({
       409,
       "The source Schedule changed or is unavailable. Refresh before asking again.",
     );
-    return workingMemo.get(source, currentState);
+    return scheduleRegister(currentState, source ?? undefined);
   };
   return {
     reports,
@@ -231,6 +232,9 @@ export function copilotExtensions({
           .object({
             query: z.string().max(200),
             rowNumber: z.number().int().min(1).max(1000000).nullable(),
+            l3: z.enum(["yes", "no", "unknown"]).nullish(),
+            attention: z.enum(["late", "completed"]).nullish(),
+            area: z.string().max(250).nullish(),
             offset: z.number().int().min(0).max(1000000),
             limit: z.number().int().min(1).max(20),
           })
@@ -239,6 +243,11 @@ export function copilotExtensions({
         const source = await index(actor, currentState);
         // Index querying supports page sizing; filter before custom bounded offset without truncating totals.
         if (input.rowNumber !== null) {
+          requireCondition(
+            !input.l3 && !input.attention && !input.area,
+            400,
+            "A row number uses only the filters of the displayed Schedule.",
+          );
           requireCondition(
             scheduleView,
             400,

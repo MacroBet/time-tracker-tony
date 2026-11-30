@@ -1,3 +1,4 @@
+import { linkedWorks } from "./checksheets";
 import type { Project, Task } from "./domain";
 import { projectDate } from "./domain";
 import { commissioning, dueDateFor } from "./commissioning";
@@ -106,7 +107,7 @@ export function taskStepSummary(
   const asset = state.assets.find((row) => row.id === task.cx?.assetId);
   if (asset) {
     const progress = assetStepProgress(state, asset.id, task.cx?.level);
-    const openWorks = (state.checksheets?.worksToGo ?? []).filter(
+    const openWorks = linkedWorks(state.checksheets).filter(
       (work) =>
         work.status === "open" &&
         (work.assetId === asset.id || work.taskId === task.id),

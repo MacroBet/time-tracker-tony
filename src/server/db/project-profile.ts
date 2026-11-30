@@ -13,8 +13,18 @@ export function projectCreateQuery(
   return sql`WITH saved AS (
     INSERT INTO projects AS current (id, name, location, company_id, commissioning)
     SELECT ${project.id}, ${project.name}, ${project.location}, ${project.companyId}, ${JSON.stringify(state)}::jsonb
-    WHERE EXISTS (SELECT 1 FROM users WHERE id = ${actorId} AND role = 'admin')
-      AND EXISTS (SELECT 1 FROM companies WHERE id = ${project.companyId})
+    WHERE EXISTS (
+      SELECT 1 FROM users actor JOIN companies company ON company.id = ${project.companyId}
+      WHERE actor.id = ${actorId} AND actor.role = 'admin' AND (
+        actor.company_id = company.id OR EXISTS (
+          SELECT 1 FROM project_memberships mine WHERE mine.user_id = actor.id AND (
+            EXISTS (SELECT 1 FROM project_memberships member JOIN users colleague ON colleague.id = member.user_id
+                    WHERE member.project_id = mine.project_id AND colleague.company_id = company.id)
+            OR EXISTS (SELECT 1 FROM tasks task WHERE task.project_id = mine.project_id AND task.company_id = company.id)
+          )
+        )
+      )
+    )
     ON CONFLICT (id) DO UPDATE SET id = current.id
     WHERE EXISTS (SELECT 1 FROM users WHERE id = ${actorId} AND role = 'admin')
       AND EXISTS (SELECT 1 FROM project_memberships WHERE user_id = ${actorId} AND project_id = current.id)

@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
+import { L3Select } from "./ScheduleActivityReport";
 import { ScheduleActions } from "./ScheduleActions";
 import { OverdueList } from "./OverdueList";
 import { InfoPopover } from "./InfoPopover";
@@ -22,6 +23,8 @@ import { useProjectView } from "./ProjectViewSettings";
 import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
 import { GanttProgress } from "./GanttProgress";
 import { matchesSavedScheduleQuery } from "@/lib/copilot-reads";
+import { scheduleRegister } from "@/lib/schedule-register";
+import { scheduleAttention } from "@/lib/programme-source";
 import { managedWorkingSourceIndex } from "@/lib/schedule-working";
 import { activityStepProgress } from "@/lib/project-reports";
 import { SourceProgrammeWorkspace } from "./SourceProgrammeWorkspace";
@@ -167,7 +170,7 @@ export function ScheduleWorkspace({
       ) : project ? (
         <div
           className="min-w-0"
-          key={`${project.id}-${params.get("activityId") ?? ""}-${params.get("q") ?? ""}`}
+          key={`${project.id}-${params.get("activityId") ?? ""}`}
         >
           {commissioning(project).sourceProgrammeSummary ? (
             <SourceProgrammeWorkspace
@@ -198,6 +201,19 @@ function Schedule({ project }: { project: Project }) {
   const [query, setQuery] = useState(
     scheduleParams.get("activityId") ?? scheduleParams.get("q") ?? "",
   );
+  const attention = scheduleParams.get("attention"),
+    area = scheduleParams.get("area"),
+    asOf = projectDate();
+  const l3 = scheduleParams.get("l3") ?? "";
+  const dueFrom = scheduleParams.get("dueFrom") ?? "";
+  const dueTo = scheduleParams.get("dueTo") ?? "";
+  function setUrlFilter(name: string, value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(name, value);
+    else url.searchParams.delete(name);
+    window.history.replaceState(null, "", url.pathname + url.search);
+    setPage(0);
+  }
   const [mobileTimeline, setMobileTimeline] = useState(false);
   const [page, setPage] = useState(0);
   const [assetId, setAssetId] = useState("");
@@ -214,15 +230,22 @@ function Schedule({ project }: { project: Project }) {
   const ids = selectedAsset
     ? assetActivityIds(selectedAsset, projectTasks)
     : null;
-  const managedIndex = managedWorkingSourceIndex(
-    state.schedule,
-    state.workingSchedule,
-  );
+  const managedIndex = scheduleRegister(state);
   const managedByActivity = new Map(
     managedIndex.activities.map((activity) => [activity.activityId, activity]),
   );
   const rows = state.schedule.filter(
     (r) =>
+      (!attention ||
+        scheduleAttention(managedByActivity.get(r.activityId)!, asOf) ===
+          attention) &&
+      (!area ||
+        (area === "__missing__"
+          ? !managedByActivity.get(r.activityId)?.areas?.length
+          : managedByActivity.get(r.activityId)?.areas?.includes(area))) &&
+      (!l3 || (r.worksheet?.l3SignedOff ?? "unknown") === l3) &&
+      (!dueFrom || (!!r.finish && r.finish >= dueFrom)) &&
+      (!dueTo || (!!r.finish && r.finish <= dueTo)) &&
       (!ids || ids.has(r.activityId)) &&
       matchesSavedScheduleQuery(
         managedByActivity.get(r.activityId) ?? {
@@ -363,7 +386,8 @@ function Schedule({ project }: { project: Project }) {
         <div>
           <h2 className="font-semibold text-lg">Schedule activities</h2>
           <p className="text-sm text-slate-600 mt-1">
-            {state.schedule.length} activities · {linked} linked tasks
+            {rows.length} of {state.schedule.length} activities · {linked}{" "}
+            linked tasks
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -386,10 +410,34 @@ function Schedule({ project }: { project: Project }) {
             placeholder="Name or reference"
             onChange={(e) => {
               setQuery(e.target.value);
-              setPage(0);
+              setUrlFilter("q", e.target.value);
             }}
           />
         </label>
+        <L3Select value={l3} onChange={(value) => setUrlFilter("l3", value)} />
+        {(attention || area) && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setUrlFilter("attention", "");
+              setUrlFilter("area", "");
+            }}
+          >
+            Clear {attention === "late" ? "overdue" : attention}{" "}
+            {area === "__missing__" ? "missing area" : area} filter
+          </Button>
+        )}
+        {(dueFrom || dueTo) && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setUrlFilter("dueFrom", "");
+              setUrlFilter("dueTo", "");
+            }}
+          >
+            Clear finish dates
+          </Button>
+        )}
         <div
           className="md:hidden flex items-center gap-1 rounded-lg border bg-white p-1"
           aria-label="Schedule view"
@@ -626,6 +674,15 @@ function Schedule({ project }: { project: Project }) {
                 onClick={() => {
                   setQuery("");
                   setAssetId("");
+                  for (const name of [
+                    "l3",
+                    "dueFrom",
+                    "dueTo",
+                    "q",
+                    "attention",
+                    "area",
+                  ])
+                    setUrlFilter(name, "");
                 }}
               >
                 Show all activities

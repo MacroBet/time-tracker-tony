@@ -29,6 +29,8 @@ import { useLinkedProject } from "./useLinkedProject";
 import { DashboardLookahead } from "./DashboardLookahead";
 import { ProjectProgressCurve } from "./ProjectProgressCurve";
 import { DashboardWorkspace } from "./DashboardWorkspace";
+import { ProjectStart } from "./ProjectStart";
+import { ScheduleActivitySummary } from "./ScheduleActivityReport";
 import { ReportReadinessPanel } from "./ReportReadinessPanel";
 import {
   DashboardTaskGraphics,
@@ -66,13 +68,15 @@ export function Overview() {
   if (!project || linked.unavailable || linked.opening)
     return (
       <AppShell title="Dashboard">
-        <p className="text-sm text-slate-600">
-          {linked.unavailable
-            ? "This project is not available to your account."
-            : linked.opening
-              ? "Opening the linked project…"
-              : "No project access yet. Ask your administrator to add you to the project team."}
-        </p>
+        {linked.opening || linked.unavailable ? (
+          <p className="text-sm text-slate-600">
+            {linked.unavailable
+              ? "This project is not available to your account."
+              : "Opening the linked project…"}
+          </p>
+        ) : (
+          <ProjectStart />
+        )}
       </AppShell>
     );
   const state = commissioning(project),
@@ -121,14 +125,20 @@ export function Overview() {
                   Revision {state.version}
                 </p>
               </div>
-              {canPlan && (
-                <Button asChild className="min-h-11">
-                  <Link href="/schedule" aria-label="Open schedule">
-                    <span className="hidden sm:inline">Open schedule</span>{" "}
-                    <ArrowUpRight className="size-4" />
-                  </Link>
-                </Button>
-              )}
+              {data.currentUser.role === "admin" &&
+                !state.schedule.length &&
+                !state.sourceProgrammeSummary && (
+                  <Button asChild>
+                    <Link
+                      href={`/setup?projectId=${encodeURIComponent(project.id)}`}
+                    >
+                      Continue setup <ArrowUpRight />
+                    </Link>
+                  </Button>
+                )}
+            </div>
+            <div className="order-[-1]">
+              <ScheduleActivitySummary project={project} />
             </div>
             <ProjectProgressCurve
               key={`${project.id}:${data.currentUser.id}`}
@@ -191,7 +201,7 @@ export function Overview() {
                       <div className="mt-3 divide-y">
                         {[
                           {
-                            label: "Overdue activities",
+                            label: "Overdue field tasks and issues",
                             count: overdue.length,
                             caption: "Open overdue list",
                             color: "text-red-600",
@@ -216,7 +226,8 @@ export function Overview() {
                             count: tasks.filter(
                               (t) => !t.assignedTo && !isClosed(t),
                             ).length,
-                            caption: "Open activities without an assignee",
+                            caption:
+                              "Open tasks and issues without an assignee",
                             color: "text-slate-900",
                             filters: { attention: "unassigned" },
                           },

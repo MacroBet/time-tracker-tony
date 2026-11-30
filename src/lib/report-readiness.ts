@@ -1,3 +1,4 @@
+import { checksheetSummaries } from "./checksheets";
 import { commissioning, tagRows, taskKind } from "./commissioning";
 import { projectDate, type AppData } from "./domain";
 import type { SourceProgrammeIndex } from "./programme-source";
@@ -77,25 +78,18 @@ export function buildReportReadiness(
     (total, row) => total + row.totalRequired,
     0,
   );
-  const activeSheets = (state.checksheets?.sheets ?? []).filter((sheet) => {
-    const asset = state.assets.find((row) => row.id === sheet.assetId);
-    return (
-      sheet.level &&
-      asset?.levels.includes(sheet.level) &&
-      state.config.levels.includes(sheet.level)
-    );
-  });
+  const activeSheets = checksheetSummaries(state.checksheets).filter(
+    (sheet) => {
+      const asset = state.assets.find((row) => row.id === sheet.assetId);
+      return (
+        sheet.level &&
+        asset?.levels.includes(sheet.level) &&
+        state.config.levels.includes(sheet.level)
+      );
+    },
+  );
   const answeredSteps = activeSheets.reduce(
-    (total, sheet) =>
-      total +
-      sheet.requirements.filter(
-        (step) =>
-          step.required &&
-          sheet.responses.some(
-            (response) =>
-              response.stepId === step.id && Boolean(response.answer.trim()),
-          ),
-      ).length,
+    (total, sheet) => total + sheet.requiredAnswered,
     0,
   );
   const lookahead = buildProjectReport(

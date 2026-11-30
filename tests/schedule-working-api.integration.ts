@@ -300,7 +300,22 @@ test("working API confirms own drafts, protects source and roles, and atomically
       manager,
     ),
   );
-  assert.equal(current.activities.length, 3);
+  const expectedIds = [
+    "1",
+    "2",
+    created.internalId,
+    ...originalRich.schedule.map((row) => "managed:" + row.activityId),
+  ];
+  assert.equal(original.total, 2);
+  assert.equal(current.total, expectedIds.length);
+  const workingIds = current.activities.map((row) => row.internalId);
+  for (let offset = 1; offset * current.pageSize < current.total; offset++) {
+    const next = await decoded<SourceProgrammePage>(
+      await request(endpoint + "?page=" + offset, manager),
+    );
+    workingIds.push(...next.activities.map((row) => row.internalId));
+  }
+  assert.deepEqual(workingIds.sort(), expectedIds.sort());
   assert.equal(current.detail?.activity.start, undefined);
   assert.equal(current.detail?.activity.durationHours, "");
   assert.equal(current.detail?.activity.finish, "2026-12-10");

@@ -12,6 +12,7 @@ import {
 } from "@/lib/schedule-view-context";
 import { useApp } from "../contexts/AppContext";
 import { ProjectAudit } from "./ProjectAudit";
+import { ScheduleWorkbookImport } from "./ScheduleWorkbookImport";
 import { ProgrammeReference } from "./ProgrammeReference";
 import { ScheduleExport } from "./ScheduleExport";
 import {
@@ -129,6 +130,7 @@ export function ScheduleActions({
                   version={version}
                   onImported={app.refreshData}
                 />
+                <ScheduleWorkbookImport project={project} />
                 <Link
                   href={`/commissioning?projectId=${encodeURIComponent(project.id)}#import-register`}
                   className="inline-flex min-h-11 items-center text-sm text-blue-700 underline underline-offset-4"

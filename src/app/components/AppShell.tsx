@@ -38,7 +38,10 @@ import { InfoPopover } from "./InfoPopover";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
@@ -510,11 +513,33 @@ export function AppShell({
                 <Select
                   value={selectedProjectId}
                   onValueChange={(value) => {
+                    if (!projects.some((project) => project.id === value)) {
+                      if (value === "action:demo") router.push("/demo");
+                      if (
+                        value === "action:setup" &&
+                        currentUser.role === "admin"
+                      )
+                        router.push("/setup");
+                      if (
+                        value === "action:resume" &&
+                        currentUser.role === "admin"
+                      )
+                        router.push(
+                          `/setup?projectId=${encodeURIComponent(selectedProjectId)}`,
+                        );
+                      return;
+                    }
                     if (
                       params.has("projectId") &&
                       params.get("projectId") !== value
                     )
-                      router.replace(pathname);
+                      window.history.replaceState(
+                        null,
+                        "",
+                        pathname +
+                          "?" +
+                          new URLSearchParams({ projectId: value }),
+                      );
                     selectProject(value);
                   }}
                 >
@@ -530,6 +555,23 @@ export function AppShell({
                         {p.name}
                       </SelectItem>
                     ))}
+                    <SelectSeparator />
+                    <SelectGroup>
+                      <SelectLabel>Project actions</SelectLabel>
+                      <SelectItem value="action:demo">
+                        Explore the demo
+                      </SelectItem>
+                      {currentUser.role === "admin" && (
+                        <>
+                          <SelectItem value="action:setup">
+                            Create a project
+                          </SelectItem>
+                          <SelectItem value="action:resume">
+                            Continue project setup
+                          </SelectItem>
+                        </>
+                      )}
+                    </SelectGroup>
                   </SelectContent>
                 </Select>
               </div>

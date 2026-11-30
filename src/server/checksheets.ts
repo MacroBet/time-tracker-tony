@@ -47,6 +47,18 @@ export async function updateChecksheets(request: Request, projectId: string) {
       .filter((m) => m.projectId === projectId)
       .map((m) => m.userId),
   );
+  if (
+    [
+      "edit-tag-template",
+      "set-process-roles",
+      "record-tag-milestones",
+    ].includes(input.command.kind)
+  )
+    requireCondition(
+      actor.role === "admin",
+      403,
+      "Project administrator access required.",
+    );
   let result;
   try {
     result = applyChecksheetCommand(state.checksheets, input.command, {
@@ -54,6 +66,9 @@ export async function updateChecksheets(request: Request, projectId: string) {
       assets: state.assets,
       users: data.users.filter((user) => members.has(user.id)),
       tasks: data.tasks.filter((task) => task.projectId === projectId),
+      enabledLevels: state.config.levels,
+      activityIds: state.schedule.map((activity) => activity.activityId),
+      attachments: data.attachments,
       now: new Date().toISOString(),
     });
   } catch (error) {
@@ -71,6 +86,11 @@ export async function updateChecksheets(request: Request, projectId: string) {
       {
         at: new Date().toISOString(),
         actor: actor.name,
+        scope:
+          input.command.kind === "edit-tag-template" ||
+          input.command.kind === "set-process-roles"
+            ? ("tag-admin" as const)
+            : ("checksheets" as const),
         action: "edit" as const,
         reason: input.reason,
         changes: result.changes,

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { readRecentProject } from "@/lib/recent-project";
 import { Building2, ArrowRight, ShieldCheck } from "lucide-react";
 import { type Company, type User } from "@/lib/domain";
 import { apiRequest } from "@/lib/api-client";
@@ -12,10 +13,12 @@ export function Login({
   mode,
   users,
   companies,
+  startProject,
 }: {
   mode: "demo" | "neon" | "unconfigured";
   users: User[];
   companies: Company[];
+  startProject: boolean;
 }) {
   const [companyId, setCompanyId] = useState("");
   const [userId, setUserId] = useState("");
@@ -23,13 +26,12 @@ export function Login({
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const router = useRouter();
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const result = await apiRequest<{ redirectTo: string }>(
+      const result = await apiRequest<{ redirectTo: string; user: User }>(
         "/api/auth/login",
         {
           method: "POST",
@@ -38,8 +40,13 @@ export function Login({
           ),
         },
       );
-      router.replace(result.redirectTo);
-      router.refresh();
+      const home =
+        result.user.role === "admin" && !readRecentProject(result.user.id, mode)
+          ? "/projects"
+          : result.redirectTo;
+      window.location.replace(
+        startProject && result.user.role === "admin" ? "/setup" : home,
+      );
     } catch (error) {
       setError(error instanceof Error ? error.message : "Sign-in failed.");
       setBusy(false);
@@ -50,17 +57,15 @@ export function Login({
       <div className="w-full max-w-5xl grid md:grid-cols-2 gap-6 items-center">
         <div className="text-white space-y-6 hidden md:block rounded-2xl workspace-sidebar p-8">
           <p className="text-5xl font-semibold tracking-tight leading-tight">
-            Time well spent.
-            <br />
-            Work well done.
+            Northbank commissioning
           </p>
           <p className="text-slate-300 text-lg leading-relaxed">
-            The right activity, the right person, and a clear record of what
-            happened on site.
+            Explore a sample project. Open its late activities and see which
+            evidence each equipment tag needs.
           </p>
           <div className="border-t border-white/15 pt-6 flex gap-3 text-sm text-slate-300">
             <ShieldCheck className="size-5 text-blue-300 shrink-0" />
-            One workspace for field teams, supervisors and project managers.
+            Sample data · read-only demo
           </div>
         </div>
         <Card className="w-full">
@@ -73,7 +78,9 @@ export function Login({
                 FieldTrack
               </h1>
               <CardDescription className="mt-2 text-base">
-                Your site. Your next step.
+                {startProject
+                  ? "Sign in as a project administrator to start setup."
+                  : "Sign in to your project workspace."}
               </CardDescription>
             </div>
           </CardHeader>
@@ -179,6 +186,13 @@ export function Login({
                 </fieldset>
               </form>
             )}
+            <div className="border-t pt-4">
+              <Button variant="outline" className="w-full" asChild>
+                <Link href="/demo">
+                  Explore the demo <ArrowRight />
+                </Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>

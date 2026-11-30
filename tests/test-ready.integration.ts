@@ -132,6 +132,49 @@ test("test-ready APIs preserve scoped inventory, source programme and unrelated 
   });
   const firstBatch = `synthetic-first-${suffix}`,
     secondBatch = `synthetic-second-${suffix}`;
+  const beforeDraft = await state();
+  const checksheetEndpoint = `/api/projects/${project.id}/checksheets`;
+  const currentDraft = beforeDraft.checksheets?.tagDrafts?.find(
+    (entry) => entry.level === "L6",
+  );
+  const published = beforeDraft.checksheets?.templates.find(
+    (entry) => entry.tagLevel === "L6",
+  );
+  const privateQuote = `Original training note ${suffix}`;
+  const draftPayload = {
+    version: beforeDraft.version,
+    reason: "Review source requirements before publication",
+    command: {
+      kind: "edit-tag-template",
+      action: "save-draft",
+      level: "L6",
+      baseRevision: published?.revision ?? null,
+      expectedDraftVersion: currentDraft?.draftVersion ?? 0,
+      requirements: [
+        ...(currentDraft?.requirements ?? published?.requirements ?? []),
+        {
+          id: suffix,
+          requirement: "Synthetic review gate",
+          sourceRef: "Training source",
+          notes: privateQuote,
+          required: false,
+        },
+      ],
+    },
+  };
+  assert.equal(
+    (await request(checksheetEndpoint, manager, "PATCH", draftPayload)).status,
+    403,
+  );
+  await decoded(
+    await request(checksheetEndpoint, admin, "PATCH", draftPayload),
+  );
+  const scopedManager = (await bootstrap(manager)).projects.find(
+    (row) => row.id === project.id,
+  );
+  assert(scopedManager);
+  assert.equal(commissioning(scopedManager).checksheets?.tagDrafts, undefined);
+  assert(!JSON.stringify(scopedManager).includes(privateQuote));
   const original = await state();
   const originalAssetCount = original.assets.length;
   const preview = await decoded<{ insertedCount: number; errors: string[] }>(
@@ -252,9 +295,17 @@ test("test-ready APIs preserve scoped inventory, source programme and unrelated 
       "import",
       { assets: [{ ...inventory[0], name: "Synthetic changed pump" }] },
       current.version,
+      false,
+      manager,
     ),
   );
   current = await state();
+  assert(
+    current.checksheets?.tagDrafts?.some((entry) =>
+      entry.requirements.some((step) => step.notes === privateQuote),
+    ),
+    "Manager register edits must preserve the canonical admin-only source draft.",
+  );
   assert.equal(
     (
       await mutate(
@@ -298,7 +349,6 @@ test("test-ready APIs preserve scoped inventory, source programme and unrelated 
     sheetA = `synthetic-sheet-a-${suffix}`,
     sheetB = `synthetic-sheet-b-${suffix}`,
     slotId = `synthetic-slot-${suffix}`;
-  const checksheetEndpoint = `/api/projects/${project.id}/checksheets`;
   const command = async (value: unknown, cookie = admin, version?: number) =>
     request(checksheetEndpoint, cookie, "PATCH", {
       version: version ?? (await state()).version,

@@ -95,6 +95,7 @@ export function ProjectProgressCurve({
               <ProgressInformation result={result} />
             </InfoPopover>
           </div>
+          <p className="text-xs text-slate-600">Whole project · all areas</p>
         </div>
         {hasModule(currentUser, "commissioning") && (
           <Link
@@ -307,7 +308,7 @@ function ProgressPlot({
       </div>
       {points.length > 1 ? (
         <>
-          <div className="flex h-56 sm:h-72">
+          <div className="flex h-40 sm:h-72">
             <div
               aria-hidden="true"
               className="flex w-10 shrink-0 flex-col justify-between pr-2 text-right text-xs tabular-nums text-slate-600"

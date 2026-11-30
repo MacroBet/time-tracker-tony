@@ -9,7 +9,14 @@ import {
   type Task,
   type TaskStatus,
 } from "@/lib/domain";
-import { commissioning, filterTasks, tagTimeline } from "@/lib/commissioning";
+import {
+  commissioning,
+  filterTasks,
+  hasModule,
+  tagTimeline,
+} from "@/lib/commissioning";
+import { canReadScheduleRecords } from "@/lib/permissions";
+import { useApp } from "../contexts/AppContext";
 import { taskProgress } from "@/lib/dashboard-progress";
 import type { ReportRequest } from "./CommissioningReport";
 import { InfoPopover } from "./InfoPopover";
@@ -47,6 +54,8 @@ export function DashboardTaskGraphics({
   tasks: Task[];
   onOpen: OpenReport;
 }) {
+  const { currentUser } = useApp();
+  if (!hasModule(currentUser, "tasks")) return null;
   const summary = taskProgress(tasks);
   const state = commissioning(project);
   const series = statusSeries.map((entry) => ({
@@ -250,7 +259,8 @@ export function DashboardTaskGraphics({
         {state.sourceProgrammeSummary
           ? `${number(state.sourceProgrammeSummary.activities)} imported source activities · `
           : ""}
-        {number(state.schedule.length)} managed activities ·{" "}
+        {canReadScheduleRecords(currentUser) &&
+          `${number(state.schedule.length)} managed activities · `}
         {number(state.assets.length)} assets. Schedule activities are separate
         from task counts.
       </p>

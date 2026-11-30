@@ -124,11 +124,11 @@ export function mergeRegister(state: Commissioning, input: RegisterImport) {
     next.baselineStart =
       old?.baselineStart ??
       row.baselineStart ??
-      (managed ? undefined : row.start);
+      (managed || next.worksheet ? undefined : row.start);
     next.baselineFinish =
       old?.baselineFinish ??
       row.baselineFinish ??
-      (managed ? undefined : row.finish);
+      (managed || next.worksheet ? undefined : row.finish);
     if (!equivalent(old, next)) {
       changes.push(
         `${row.activityId}: ${old ? `forecast ${old.finish ?? "undated"} → ${next.finish ?? "undated"}` : "schedule added"}`,

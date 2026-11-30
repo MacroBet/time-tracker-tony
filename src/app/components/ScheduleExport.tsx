@@ -44,6 +44,22 @@ function ScheduleExportSession({
         version: String(version),
         view,
       });
+      const currentFilters = new URLSearchParams(window.location.search);
+      for (const name of [
+        "l3",
+        "attention",
+        "area",
+        "q",
+        "wbs",
+        "calendar",
+        "status",
+        "critical",
+        "dueFrom",
+        "dueTo",
+      ]) {
+        const value = currentFilters.get(name);
+        if (value) query.set(name, value);
+      }
       const response = await fetch(
         `/api/projects/${encodeURIComponent(projectId)}/schedule-working?${query}`,
         {
@@ -98,7 +114,7 @@ function ScheduleExportSession({
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">
-        Download all activities in the selected schedule as CSV.
+        Download activities in the selected schedule using the current filters.
       </p>
       <div className="flex flex-wrap gap-2">
         <Button

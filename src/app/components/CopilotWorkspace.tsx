@@ -900,6 +900,22 @@ export function CopilotSession({
       </div>
     );
   const ready = context.configuration.state === "ready";
+  const duringSetup = embedded && pathname === "/setup";
+  const setupExamples = [
+    ...(ready
+      ? [
+          context.summary.managedProgrammeActivities ||
+          context.summary.importedProgrammeActivities
+            ? "My schedule is in. What information do I need for equipment and tag reports?"
+            : "I only have an equipment list. How should I start setting up this project?",
+        ]
+      : []),
+    "Check missing report criteria",
+  ];
+  const examples = duringSetup ? setupExamples : context.examples;
+  const firstQuestion = sourceView
+    ? "Show progress"
+    : (examples[0] ?? "Show me the next two weeks look ahead.");
   const contextPanel = <ProjectChecks context={context} />;
   const showVoiceSetup =
     voiceSetupOpen === voiceIntent ||
@@ -1070,7 +1086,7 @@ export function CopilotSession({
               <summary className="min-h-11 cursor-pointer text-sm font-medium">
                 Example questions
               </summary>
-              {context.examples.slice(0, 4).map((example) => (
+              {examples.slice(0, 4).map((example) => (
                 <button
                   key={example}
                   type="button"
@@ -1262,25 +1278,19 @@ export function CopilotSession({
           <p className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-8 text-center text-sm leading-6 text-slate-600">
             {sourceView
               ? "Ask about this Schedule or change its view."
-              : "Ask about this project, or reopen a past chat."}{" "}
+              : duringSetup
+                ? "Ask about the next step for this project."
+                : "Ask about this project, or reopen a past chat."}{" "}
             {!embedded && "Suggested changes always need your review."}
             <button
               type="button"
               className="mt-1 flex min-h-11 items-center gap-2 text-left font-medium text-blue-800 underline"
               onClick={() => {
-                setDraft(
-                  sourceView
-                    ? "Show progress"
-                    : (context.examples[0] ??
-                        "Show me the next two weeks look ahead."),
-                );
+                setDraft(firstQuestion);
                 composer.current?.focus();
               }}
             >
-              {sourceView
-                ? "Show progress"
-                : (context.examples[0] ??
-                  "Show me the next two weeks look ahead.")}
+              {firstQuestion}
               <ArrowRight className="size-4 shrink-0" />
             </button>
           </p>

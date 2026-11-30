@@ -8,7 +8,7 @@ import {
   hasModule,
   tagReviewLabels,
 } from "@/lib/commissioning";
-import { checksheetProgress } from "@/lib/checksheets";
+import { checksheetSummaries } from "@/lib/checksheets";
 import { statusLabels } from "@/lib/domain";
 import {
   taskManagedDates,
@@ -108,9 +108,7 @@ export function TaskQuickDetail({
   const project = data.projects.find((row) => row.id === task?.projectId);
   const state = commissioning(project);
   const asset = state.assets.find((row) => row.id === task?.cx?.assetId);
-  const sheets = (state.checksheets?.sheets ?? []).filter(
-    (sheet) => sheet.assetId === asset?.id,
-  );
+  const sheets = asset ? checksheetSummaries(state.checksheets, asset.id) : [];
   const canOpenEquipment = hasModule(data.currentUser, "commissioning");
   const plan = task ? taskManagedDates(task, project) : undefined;
   const progress = task
@@ -244,16 +242,18 @@ export function TaskQuickDetail({
                   )}
                   {sheets.length ? (
                     sheets.map((sheet) => {
-                      const saved = checksheetProgress(sheet);
+                      const templateName = state.checksheets?.sheets.find(
+                        (row) => row.id === sheet.id,
+                      )?.templateName;
                       return (
                         <div key={sheet.id} className="text-sm">
                           <p className="font-medium">
-                            {sheet.templateName}
+                            {templateName ?? "Equipment checksheet"}
                             {sheet.level ? ` · ${sheet.level}` : ""}
                           </p>
                           <p className="mt-1 text-slate-600">
-                            {saved.answered}/{saved.total} answered ·{" "}
-                            {saved.activeSignatures} signatures
+                            {sheet.answered}/{sheet.total} answered ·{" "}
+                            {sheet.activeSignatures} signatures
                           </p>
                         </div>
                       );

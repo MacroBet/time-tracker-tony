@@ -93,6 +93,18 @@ export function CommissioningWorkspace({
       wide
     >
       {admin && <ProjectSetup />}
+      {admin &&
+        project &&
+        !linkedProject.opening &&
+        !linkedProject.unavailable && (
+          <Link
+            className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
+            href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
+          >
+            Tag requirements{" "}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Link>
+        )}
       {admin && project && (
         <>
           <ProjectGettingStarted

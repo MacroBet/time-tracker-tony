@@ -20,6 +20,7 @@ import { isOverdue, statusLabels, type Project } from "@/lib/domain";
 import { filterTagProgress, type TagProgressFilter } from "@/lib/tag-progress";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { ScheduleActivityReport } from "./ScheduleActivityReport";
 import { InfoPopover } from "./InfoPopover";
 import {
   Dialog,
@@ -99,6 +100,8 @@ export function CommissioningReport({
   const [filters, setFilters] = useState<TaskFilters & TagProgressFilter>(
     request.filters ?? {},
   );
+  if (request.view === "schedule")
+    return <ScheduleActivityReport project={project} />;
   const state = commissioning(project);
   const projectTasks = tasks.filter((t) => t.projectId === project.id);
   const matches = filterTasks(projectTasks, project, filters).sort((a, b) =>
@@ -279,38 +282,6 @@ export function CommissioningReport({
       timeline.scheduled ? p.forecast : "Not recorded",
       p.achieved,
     ]);
-  } else {
-    const items = state.schedule.filter(
-      (s) =>
-        (!filters.query ||
-          `${s.activityId} ${s.name}`
-            .toLowerCase()
-            .includes(filters.query.toLowerCase())) &&
-        (!filters.dueFrom || (!!s.finish && s.finish >= filters.dueFrom)) &&
-        (!filters.dueTo || (!!s.finish && s.finish <= filters.dueTo)),
-    );
-    headers = [
-      "Schedule Activity ID",
-      "Activity",
-      "Baseline start",
-      "Baseline finish",
-      "Forecast start",
-      "Forecast finish",
-      "Actual finish",
-      "Schedule progress",
-      "Linked tasks",
-    ];
-    rows = items.map((s) => [
-      s.activityId,
-      s.name,
-      s.baselineStart ?? "—",
-      s.baselineFinish ?? "—",
-      s.start ?? "—",
-      s.finish ?? "—",
-      s.actualFinish ?? "Not recorded",
-      s.progress === undefined ? "Not recorded" : `${s.progress}%`,
-      projectTasks.filter((t) => t.cx?.activityId === s.activityId).length,
-    ]);
   }
   // Each exported row retains its programme provenance without changing Activity IDs.
   headers = [...headers, "Schedule ID"];
@@ -361,7 +332,7 @@ export function CommissioningReport({
               placeholder="Activity ID, asset tag…"
             />
           </label>
-          {request.view !== "schedule" && (
+          {
             <>
               {select("Level", "level", state.config.levels)}
               {select(
@@ -391,7 +362,7 @@ export function CommissioningReport({
                 </label>
               )}
             </>
-          )}
+          }
           {request.view === "tasks" && (
             <>
               {select("Priority", "priority", [

@@ -27,6 +27,8 @@ synthetic API test passed; cloud activation and durable metering remain separate
 verification gates. Autonomous operations have not been enabled. Recorded parent/child asset groups can be
 consulted; a shared task/check sheet for a group still requires its rules to be defined.
 
+The public Northbank demo and guided project setup are available from the sign-in screen. The L2 starter contains 17 configurable requirements with separate responsible and verification roles. Dashboard Schedule counts open the matching report records. Working and Original P6 expose their own activity populations. See [the November walkthrough](docs/tony-feedback/intake-20261130-guided-workflows.md).
+
 ## Operating Context
 
 Responsive browser UI for desktop planning and mobile field work. Existing Next.js,

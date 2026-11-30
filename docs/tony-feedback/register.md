@@ -550,6 +550,10 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**30 novembre · Attuazione della proposta.** [Consegna, prove e guida inglese](intake-20261130-guided-workflows.md). Il setup porta al primo record anche senza file. Il progetto demo è consultabile prima di accedere. Nel collaudo locale sono passati la revisione dei 17 passi L2 e il confronto per ID di report, Gantt e due CSV sul campione sintetico con 38, 30 e 8 attività. Il file originale è stato verificato offline. Il prossimo riscontro riguarda l’uso diretto di Tony e la sua scelta dei responsabili reali.
+
+**30 novembre · Analisi di intuitività e integrazione dell’email di Tony.** [Valutazione e proposta](intake-20261130-product-direction.md) sui messaggi del 29 novembre e sui [due allegati](attachments/manifest.md#email-condivisa-da-marco-il-30-novembre-2026). La prima revisione su `c299a75` individuava il blocco del primo admin e la diversa copertura P6/gestito del report Schedule rispetto alla curva, con otto test mirati passati. La successiva lettura locale aggiunge 17 prerequisiti L2 con applicabilità per impianto, richiesta di ruoli operativi modificabili per passo e 38 attività L4 con ID distinti, quattro riepiloghi esclusi. Il filtro L3 Signed off restituisce 30 No e 8 Yes. PDF inglese aggiornato in `output/pdf/fieldtrack-product-direction-20261130-en.pdf`, render/ispezione 7/7. Prossima prova proposta a Tony sul Torque Report e sulle 30 righe filtrate. Incarico documentale, senza import, modifiche applicative o invii.
+
 **Lotto successivo, 4/4:** [feedback, intervento e prove](intake-20261123-next-feedback-batch.md).
 Schedule compatto con tutte le attività P6 a scorrimento, filtri raccolti e azioni
 da pulsante o comando. Barra laterale desktop a icone, espandibile dal pulsante

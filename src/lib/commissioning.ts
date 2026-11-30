@@ -105,6 +105,21 @@ export const scheduleSchema = z
       .max(100)
       .optional(),
     progress: z.number().min(0).max(100).optional(),
+    worksheet: z
+      .object({
+        sheet: z.string().min(1).max(256),
+        row: z.number().int().min(2).max(10001),
+        l3SignedOff: z.enum(["yes", "no"]).optional(),
+        mop: z.string().max(500).optional(),
+        script: z.string().max(500).optional(),
+        soo: z.string().max(500).optional(),
+        phase: z.string().max(150).optional(),
+        comments: z.string().max(32767).optional(),
+        predecessorText: z.string().max(32767).optional(),
+        duration: z.string().max(150).optional(),
+      })
+      .strict()
+      .optional(),
     source: z.string().max(300).optional(),
   })
   .strict()
@@ -260,6 +275,7 @@ export interface Commissioning {
     at: string;
     actor: string;
     action?: "edit" | "upload";
+    scope?: "checksheets" | "tag-admin";
     reason: string;
     changes: string[];
   }[];

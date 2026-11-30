@@ -231,9 +231,9 @@ function dateFromSerial(value: string, date1904: boolean): string {
   return result.toISOString().slice(0, 10);
 }
 
-export function parseAssetXlsx(
+export function readRegisterWorksheet(
   bytes: Uint8Array,
-  existingAssets: Asset[] = [],
+  kind: "assets" | "schedule",
 ) {
   const docs = documents(unpack(bytes));
   const packageRelations = nodes(
@@ -250,7 +250,8 @@ export function parseAssetXlsx(
   const workbook = one(docs.get(workbookPath), "workbook");
   const sheets = nodes(one(workbook, "sheets"), "sheet");
   if (
-    sheets.length !== 1 ||
+    !sheets.length ||
+    (kind === "assets" && sheets.length !== 1) ||
     attr(sheets[0], "state") === "hidden" ||
     attr(sheets[0], "state") === "veryHidden"
   )
@@ -266,6 +267,28 @@ export function parseAssetXlsx(
     ),
     "Relationship",
   );
+  // A schedule workbook may include empty notes sheets; reject other data sheets to avoid accidental partial imports.
+  if (kind === "schedule")
+    for (const sheet of sheets.slice(1)) {
+      const rel = relations.find(
+        (item) => attr(item, "Id") === attr(sheet, "id"),
+      );
+      if (!rel || !attr(rel, "Type").endsWith("/worksheet"))
+        fail("Unsupported additional worksheet.");
+      const extra = one(
+        docs.get(pathInPackage(attr(rel, "Target"), directory)),
+        "worksheet",
+      );
+      if (
+        !extra ||
+        nodes(one(extra, "sheetData"), "row").some((row) =>
+          nodes(row, "c").some(
+            (c) => text(one(c, "v")) || richText(one(c, "is")),
+          ),
+        )
+      )
+        fail("Choose a workbook with one populated programme worksheet.");
+    }
   const relation = relations.filter(
     (item) => attr(item, "Id") === attr(sheets[0], "id"),
   );
@@ -296,15 +319,21 @@ export function parseAssetXlsx(
   );
   const styles = one(relatedPart("styles"), "styleSheet");
   const dateFormats = new Set([14, 15, 16, 17, 22]);
+  const percentageFormats = new Set([9, 10]);
   for (const format of nodes(one(styles, "numFmts"), "numFmt")) {
     const code = attr(format, "formatCode").replace(
       /"[^"]*"|\\.|\[[^\]]*\]/g,
       "",
     );
+    if (code.includes("%"))
+      percentageFormats.add(Number(attr(format, "numFmtId")));
     if (/[yd]/i.test(code)) dateFormats.add(Number(attr(format, "numFmtId")));
   }
   const dateStyles = nodes(one(styles, "cellXfs"), "xf").map((style) =>
     dateFormats.has(Number(attr(style, "numFmtId"))),
+  );
+  const percentageStyles = nodes(one(styles, "cellXfs"), "xf").map((style) =>
+    percentageFormats.has(Number(attr(style, "numFmtId"))),
   );
   const date1904 = ["1", "true"].includes(
     attr(one(workbook, "workbookPr") ?? {}, "date1904"),
@@ -344,6 +373,10 @@ export function parseAssetXlsx(
       const type = attr(cell, "t");
       const raw = text(one(cell, "v"));
       const header = table[0]?.[column]?.trim();
+      const dateColumn =
+        header === "expectedDelivery" ||
+        (kind === "schedule" &&
+          (header === "Current Start" || header === "Current Finish"));
       let value = "";
       if (type === "inlineStr") value = richText(one(cell, "is"));
       else if (type === "s") {
@@ -359,18 +392,30 @@ export function parseAssetXlsx(
         value = raw === "1" ? "true" : "false";
       else if (
         type === "d" &&
-        header === "expectedDelivery" &&
+        dateColumn &&
         /^\d{4}-\d{2}-\d{2}(?:T00:00:00(?:\.0+)?Z?)?$/.test(raw)
       )
         value = raw.slice(0, 10);
       else if (!raw && (!type || type === "n")) value = "";
       else if (
         (!type || type === "n") &&
-        header === "expectedDelivery" &&
+        dateColumn &&
         dateStyles[Number(attr(cell, "s"))]
       )
         value = dateFromSerial(raw, date1904);
-      else
+      else if (
+        kind === "schedule" &&
+        header === "% Complete" &&
+        (!type || type === "n") &&
+        raw !== "" &&
+        Number.isFinite(Number(raw))
+      ) {
+        if (!percentageStyles[Number(attr(cell, "s"))])
+          fail(
+            `Cell ${ref} must use Excel percentage formatting or text with a % sign.`,
+          );
+        value = String(Number((Number(raw) * 100).toFixed(10))) + "%";
+      } else
         fail(
           `Cell ${ref || `in row ${rowNumber}`} must contain text${header === "clientSupplied" ? " or TRUE/FALSE" : ""}. Use the blank Excel template; delivery dates may also be Excel date cells.`,
         );
@@ -387,6 +432,14 @@ export function parseAssetXlsx(
     table.push(Array.from({ length: width }, (_, i) => values[i] ?? ""));
     sourceRows.push(rowNumber);
   }
+  return { table, sourceRows, sheet: attr(sheets[0], "name") };
+}
+
+export function parseAssetXlsx(
+  bytes: Uint8Array,
+  existingAssets: Asset[] = [],
+) {
+  const { table, sourceRows } = readRegisterWorksheet(bytes, "assets");
   try {
     return parseAssetRows(table, existingAssets);
   } catch (error) {
