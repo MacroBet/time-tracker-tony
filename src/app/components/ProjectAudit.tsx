@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Download, History, Pencil, Upload } from "lucide-react";
 import { apiRequest } from "@/lib/api-client";
 import type { ProjectAuditEvent, ProjectAuditPage } from "@/lib/project-audit";
-import { useApp } from "../contexts/AppContext";
+import { useApp, useLastSyncTime } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { InfoPopover } from "./InfoPopover";
 
@@ -30,7 +30,8 @@ function AuditHistory({
   projectId: string;
   refreshKey?: string | number;
 }) {
-  const { lastSyncTime, isOnline } = useApp();
+  const { isOnline } = useApp();
+  const lastSyncTime = useLastSyncTime();
   const [expanded, setExpanded] = useState(false);
   const [page, setPage] = useState<ProjectAuditPage | null>(null);
   const [error, setError] = useState("");

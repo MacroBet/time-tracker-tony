@@ -7,15 +7,16 @@ import {
   ArrowUpRight,
   ClipboardList,
   CornerDownRight,
-  HardHat,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+import { FieldMark } from "../components/FieldMark";
 
 import {
   MetricValue,
   StatusComposition,
 } from "../components/DashboardMetricStrip";
 import metricStyles from "../components/DashboardOperations.module.css";
+import styles from "./DemoWorkspace.module.css";
 import { CommissioningBrief } from "../components/CommissioningBrief";
 import { DashboardOverdueAreas } from "../components/DashboardOverdueAreas";
 import { DashboardSampleBriefing } from "../components/DashboardSampleBriefing";
@@ -216,19 +217,14 @@ export default async function DemoPage({
     row.evidence && !row.done ? [{ ...row, evidence: row.evidence }] : [],
   );
   return (
-    <main className="min-h-dvh bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-10 border-b border-slate-300 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2 sm:px-8">
-          <div className="flex shrink-0 items-center gap-2 font-semibold">
-            <HardHat
-              aria-hidden="true"
-              className="hidden size-5 shrink-0 text-teal-800 min-[420px]:block"
-            />
+    <main className={styles.demo}>
+      <header className={styles.mast}>
+        <div className={styles.mastInner}>
+          <div className={styles.brand}>
+            <FieldMark className={styles.brandIcon} />
             <span className="flex min-w-0 flex-col leading-tight sm:flex-row sm:items-center sm:gap-2">
               FieldTrack
-              <span className="whitespace-nowrap text-xs font-medium text-teal-800 sm:border-l sm:pl-2">
-                Demo · sample data
-              </span>
+              <span className={styles.sampleLabel}>Demo · sample data</span>
             </span>
           </div>
           <div className="ml-auto flex items-center gap-1 sm:gap-3">
@@ -251,6 +247,7 @@ export default async function DemoPage({
             <Button variant="ghost" asChild>
               <Link
                 href="/"
+                className={styles.leave}
                 prefetch={false}
                 aria-label="Leave demo"
                 title="Leave demo"
@@ -268,10 +265,11 @@ export default async function DemoPage({
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-8 sm:py-6">
+      <div className={styles.body}>
         <CommissioningBrief
           heading="h1"
           title="Northbank commissioning"
+          plotScope={area ? `Area ${area}` : "All areas"}
           location={
             area
               ? `Area ${area} · sample project`
@@ -285,95 +283,101 @@ export default async function DemoPage({
           points={points}
           areaBreakdown={<DashboardOverdueAreas rows={lateByArea} />}
           actions={
-            <Link href={demoHref(area, "late", undefined, "#records")}>
-              Review late activities <ArrowUpRight size={14} />
-            </Link>
-          }
-        />
-        <div
-          className={
-            requiredEvidence.length && !selected && status === "all"
-              ? "grid gap-3 lg:grid-cols-[1.25fr_1fr]"
-              : ""
-          }
-        >
-          <section
-            className={metricStyles.summaryPair}
-            aria-label="Schedule status"
-          >
-            <div className={metricStyles.summaryPanel}>
-              <div className={metricStyles.panelHeader}>
-                <h2 className={metricStyles.panelTitle}>Schedule status</h2>
-                <nav
-                  aria-label="Filter by area"
-                  className="flex items-center gap-0.5 text-xs"
-                >
-                  {["", "A", "B"].map((value) => (
-                    <Link
-                      key={value}
-                      href={demoHref(value, status)}
-                      scroll={false}
-                      aria-current={area === value ? "true" : undefined}
-                      className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-slate-600 hover:text-teal-900 aria-[current=true]:font-bold aria-[current=true]:text-teal-800 aria-[current=true]:underline aria-[current=true]:decoration-2 aria-[current=true]:underline-offset-4"
-                    >
-                      {value ? "Area " + value : "All areas"}
-                    </Link>
-                  ))}
-                </nav>
-              </div>
-              <div className={metricStyles.metricGrid}>
-                {metrics.map((m) => (
+            <>
+              <nav aria-label="Filter by area" className={styles.areaFilter}>
+                {["", "A", "B"].map((value) => (
                   <Link
-                    key={m.status}
-                    className={metricStyles.metric}
-                    href={demoHref(area, m.status, undefined, "#records")}
-                    aria-current={status === m.status ? "true" : undefined}
+                    key={value}
+                    href={demoHref(value, status)}
+                    scroll={false}
+                    aria-current={area === value ? "true" : undefined}
                   >
-                    <MetricValue
-                      label={m.label}
-                      value={m.value}
-                      tone={
-                        m.status === "completed"
-                          ? "complete"
-                          : m.status === "late"
-                            ? "overdue"
-                            : "neutral"
-                      }
-                      linked
-                    />
+                    {value ? "Area " + value : "All areas"}
                   </Link>
                 ))}
-              </div>
-              <div className={metricStyles.stripFooter}>
-                <StatusComposition
-                  label="Working schedule"
-                  segments={[
-                    { label: "Completed", tone: "complete", value: completed },
-                    {
-                      label: "Open and late",
-                      tone: "overdue",
-                      value: scoped.filter(late).length,
-                    },
-                    {
-                      label: "Other open",
-                      tone: "other",
-                      value: scoped.filter((row) => !row.done && !late(row))
-                        .length,
-                    },
-                  ]}
-                />
-              </div>
+              </nav>
+              <Link
+                href={demoHref(area, "late", undefined, "#records")}
+                aria-label="Review late activities"
+              >
+                <span className={styles.reviewWide}>
+                  Review late activities
+                </span>
+                <span className={styles.reviewNarrow}>Late activities</span>
+                <ArrowUpRight size={14} />
+              </Link>
+            </>
+          }
+        />
+        <section
+          className={metricStyles.summaryPair}
+          aria-label="Schedule status"
+        >
+          <div className={metricStyles.summaryPanel}>
+            <div className={metricStyles.panelHeader}>
+              <h2 className={metricStyles.panelTitle}>Schedule status</h2>
             </div>
-          </section>
+            <div className={metricStyles.metricGrid}>
+              {metrics.map((m) => (
+                <Link
+                  key={m.status}
+                  className={metricStyles.metric}
+                  href={demoHref(area, m.status, undefined, "#records")}
+                  aria-current={status === m.status ? "true" : undefined}
+                >
+                  <MetricValue
+                    label={m.label}
+                    value={m.value}
+                    tone={
+                      m.status === "completed"
+                        ? "complete"
+                        : m.status === "late"
+                          ? "overdue"
+                          : "neutral"
+                    }
+                    linked
+                  />
+                </Link>
+              ))}
+            </div>
+            <div className={metricStyles.stripFooter}>
+              <StatusComposition
+                label="Working schedule"
+                segments={[
+                  { label: "Completed", tone: "complete", value: completed },
+                  {
+                    label: "Open and late",
+                    tone: "overdue",
+                    value: scoped.filter(late).length,
+                  },
+                  {
+                    label: "Other open",
+                    tone: "other",
+                    value: scoped.filter((row) => !row.done && !late(row))
+                      .length,
+                  },
+                ]}
+              />
+            </div>
+          </div>
+        </section>
+        <div
+          className={styles.ledgerLayout}
+          data-evidence={
+            !selected && status === "all" && requiredEvidence.length
+              ? "true"
+              : undefined
+          }
+        >
           {!selected && status === "all" && !!requiredEvidence.length && (
             <section
               aria-label="Evidence requirements"
-              className="rounded-xl border border-slate-200 bg-white px-4 py-3 sm:px-5"
+              className={styles.evidence}
             >
-              <h2 className="mb-1 flex items-center gap-2 text-base font-semibold">
+              <h2 className={styles.evidenceHead}>
                 <ClipboardList size={17} className="text-teal-800" />
                 Evidence requirements
-                <span className="ml-auto flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                <span className={styles.assetTag}>
                   <span
                     className="size-2 rounded-sm bg-amber-400"
                     aria-hidden
@@ -386,7 +390,7 @@ export default async function DemoPage({
                   <li key={row.id}>
                     <Link
                       href={demoHref(area, "all", row.id, "#record")}
-                      className="group flex min-h-12 items-center justify-between gap-3 border-t border-slate-100 py-2"
+                      className={styles.evidenceRow}
                     >
                       <span>
                         <span className="block text-sm font-semibold text-slate-800 group-hover:underline">
@@ -397,7 +401,7 @@ export default async function DemoPage({
                           {row.name}
                         </span>
                       </span>
-                      <span className="inline-flex shrink-0 items-center gap-2 text-xs font-medium text-slate-600">
+                      <span className={styles.role}>
                         {row.evidence.role}
                         <ArrowUpRight size={16} className="text-teal-800" />
                       </span>
@@ -407,121 +411,125 @@ export default async function DemoPage({
               </ul>
             </section>
           )}
-        </div>
-        {selected ? (
-          <section
-            id="record"
-            className="scroll-mt-20 space-y-4 rounded-xl border bg-white p-4 sm:p-6"
-          >
-            <Link
-              className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-700"
-              href={demoHref(area, status, undefined, "#records")}
-            >
-              <ArrowLeft className="size-4" />
-              Back to activities
-            </Link>
-            <h2 className="text-2xl font-semibold">{selected.name}</h2>
-            <p className="text-sm text-slate-600">
-              {selected.id} · Area {selected.area} · Finish{" "}
-              {dateLabel(selected.finish)} ·{" "}
-              {late(selected)
-                ? "Open and late"
-                : selected.done
-                  ? "Completed"
-                  : "Open"}
-            </p>
-            {selected.evidence ? (
-              <div className="space-y-2 border-t pt-4">
-                <h3 className="font-semibold">
-                  {selected.evidence.asset} · L2 Yellow Tag
-                </h3>
-                <p className="flex items-center gap-2 text-amber-900">
-                  <CircleAlert className="size-4" />
-                  Missing evidence · {selected.evidence.requirement}
-                </p>
-                <p className="text-sm text-slate-600">
-                  Responsible role in this sample · {selected.evidence.role}
-                </p>
-              </div>
-            ) : (
-              <p className="border-t pt-4 text-sm text-slate-600">
-                No tag requirement is linked to this sample activity.
+          {selected ? (
+            <section id="record" className={styles.detail}>
+              <Link
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-700"
+                href={demoHref(area, status, undefined, "#records")}
+              >
+                <ArrowLeft className="size-4" />
+                Back to activities
+              </Link>
+              <h2 className="text-2xl font-semibold">{selected.name}</h2>
+              <p className="text-sm text-slate-600">
+                {selected.id} · Area {selected.area} · Finish{" "}
+                {dateLabel(selected.finish)} ·{" "}
+                {late(selected)
+                  ? "Open and late"
+                  : selected.done
+                    ? "Completed"
+                    : "Open"}
               </p>
-            )}
-          </section>
-        ) : (
-          <section
-            id="records"
-            className="scroll-mt-20 rounded-xl border bg-white"
-          >
-            <div className="flex flex-wrap justify-between gap-2 border-b px-4 py-3 sm:px-5">
-              <div>
-                <h2 className="text-lg font-semibold">
-                  {status === "late"
-                    ? "Late activities"
-                    : status === "completed"
-                      ? "Completed activities"
-                      : "Schedule activities"}
-                </h2>
-                <p className="text-sm text-slate-600">
-                  {visible.length} of {scoped.length} activities ·{" "}
-                  {area ? "Area " + area : "All areas"}
+              {selected.evidence ? (
+                <div className="space-y-2 border-t pt-4">
+                  <h3 className="font-semibold">
+                    {selected.evidence.asset} · L2 Yellow Tag
+                  </h3>
+                  <p className="flex items-center gap-2 text-amber-900">
+                    <CircleAlert className="size-4" />
+                    Missing evidence · {selected.evidence.requirement}
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    Responsible role in this sample · {selected.evidence.role}
+                  </p>
+                </div>
+              ) : (
+                <p className="border-t pt-4 text-sm text-slate-600">
+                  No tag requirement is linked to this sample activity.
                 </p>
-              </div>
-              {(area || status !== "all") && (
-                <Button variant="ghost" asChild>
-                  <Link href="/demo" scroll={false}>
-                    Clear filters
-                  </Link>
-                </Button>
               )}
-            </div>
-            <ul className="divide-y">
-              {visible.map((row) => (
-                <li key={row.id}>
-                  <Link
-                    className="group flex min-h-12 items-center justify-between gap-3 px-4 py-2 hover:bg-teal-50/60 sm:px-5"
-                    href={demoHref(area, status, row.id, "#record")}
-                  >
-                    <div>
-                      <span className="block font-medium text-slate-800 group-hover:text-teal-800">
-                        {row.name}
+            </section>
+          ) : (
+            <section id="records" className={styles.records}>
+              <div className={styles.recordHead}>
+                <div>
+                  <h2 className="text-lg font-semibold">
+                    {status === "late"
+                      ? "Late activities"
+                      : status === "completed"
+                        ? "Completed activities"
+                        : "Schedule activities"}
+                  </h2>
+                  <p className="text-sm text-slate-600">
+                    {visible.length} of {scoped.length} activities ·{" "}
+                    {area ? "Area " + area : "All areas"}
+                  </p>
+                </div>
+                {(area || status !== "all") && (
+                  <Button variant="ghost" asChild>
+                    <Link href="/demo" scroll={false}>
+                      Clear filters
+                    </Link>
+                  </Button>
+                )}
+              </div>
+              <div className={styles.recordColumns} aria-hidden="true">
+                <span>Activity ID</span>
+                <span>Activity</span>
+                <span>Area</span>
+                <span>Finish</span>
+                <span>Status</span>
+              </div>
+              <ul className={styles.recordList}>
+                {visible.map((row) => (
+                  <li key={row.id}>
+                    <Link
+                      className={styles.recordRow}
+                      href={demoHref(area, status, row.id, "#record")}
+                    >
+                      <span className={styles.recordId}>{row.id}</span>
+                      <span className={styles.recordName}>{row.name}</span>
+                      <span className={styles.recordArea}>Area {row.area}</span>
+                      <time className={styles.recordDate} dateTime={row.finish}>
+                        {dateLabel(row.finish)}
+                      </time>
+                      <span
+                        className={styles.recordState}
+                        data-state={
+                          row.done ? "done" : late(row) ? "late" : "open"
+                        }
+                      >
+                        {row.done ? (
+                          <>
+                            <CheckCircle2 className="size-4 text-teal-700" />
+                            Done
+                          </>
+                        ) : late(row) ? (
+                          <>
+                            <CircleAlert className="size-4 text-amber-800" />
+                            {Math.round(
+                              (Date.parse(asOf) - Date.parse(row.finish)) /
+                                86_400_000,
+                            )}
+                            d late
+                          </>
+                        ) : (
+                          "Open"
+                        )}
                       </span>
-                      <span className="text-xs text-slate-600">
-                        {row.id} · Area {row.area} · {dateLabel(row.finish)}
-                      </span>
-                    </div>
-                    <span className="flex shrink-0 items-center gap-1 text-sm">
-                      {row.done ? (
-                        <>
-                          <CheckCircle2 className="size-4 text-teal-700" />
-                          Done
-                        </>
-                      ) : late(row) ? (
-                        <>
-                          <CircleAlert className="size-4 text-amber-800" />
-                          {Math.round(
-                            (Date.parse(asOf) - Date.parse(row.finish)) /
-                              86_400_000,
-                          )}
-                          d late
-                        </>
-                      ) : (
-                        "Open"
-                      )}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {!visible.length && (
-              <p role="status" className="p-4 text-slate-600">
-                No activities match these filters.
-              </p>
-            )}
-          </section>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {!visible.length && (
+                <p role="status" className="p-4 text-slate-600">
+                  No activities match these filters.
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+        <div className={styles.footer}>
           <p className="text-sm text-slate-600">
             Project administrators can create an empty project in their
             workspace.

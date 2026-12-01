@@ -9,13 +9,7 @@ import type {
   SourceProgramme,
   SourceProgrammeSummary,
 } from "./programme-source";
-import {
-  isClosed,
-  projectDate,
-  type Project,
-  type Task,
-  type User,
-} from "./domain";
+import { isClosed, projectDate, type Project, type Task } from "./domain";
 
 export const LEVELS = [
   "L1",
@@ -30,18 +24,9 @@ export const LEVELS = [
   "L6",
 ] as const;
 export const PRIORITIES = ["P1", "P2", "P3", "P4", "P5"] as const;
-export const MODULES = [
-  "tasks",
-  "time",
-  "dashboard",
-  "commissioning",
-  "reports",
-  "team",
-  "feedback",
-] as const;
+export { MODULES, hasModule, type Module } from "./module-access";
 export type Level = (typeof LEVELS)[number];
 export type Priority = (typeof PRIORITIES)[number];
-export type Module = (typeof MODULES)[number];
 export const TAG_REVIEWS = [
   "issued",
   "rejected",
@@ -304,27 +289,6 @@ export function commissioning(project?: Project): Commissioning {
       schedule: [],
       revisions: [],
     }
-  );
-}
-export function hasModule(user: User, module: Module) {
-  if (user.role === "admin") return true;
-  const allowed =
-    user.role === "worker"
-      ? ["tasks", "time", "commissioning", "feedback"]
-      : MODULES;
-  return (
-    allowed.includes(module) &&
-    (
-      user.modules ?? [
-        "tasks",
-        "time",
-        "dashboard",
-        "commissioning",
-        "reports",
-        "team",
-        "feedback",
-      ]
-    ).includes(module)
   );
 }
 export const dueDateFor = (task: Task) => task.scheduleDueDate ?? task.dueDate;

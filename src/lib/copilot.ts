@@ -7,18 +7,11 @@ import type { DashboardViewRequest } from "./dashboard-view-context";
 import type { ReportReadiness } from "./report-readiness";
 import {
   commissioning,
-  hasModule,
   tagRows,
   type Priority,
   type Asset,
 } from "./commissioning";
-import {
-  isClosed,
-  projectDate,
-  type AppData,
-  type Task,
-  type User,
-} from "./domain";
+import { isClosed, projectDate, type AppData, type Task } from "./domain";
 
 export const copilotChangesSchema = z
   .object({
@@ -140,10 +133,7 @@ export type CopilotProposalResponse = {
   expiresAt: string;
 };
 
-export const canUseCopilot = (user: User) =>
-  user.role !== "worker" &&
-  hasModule(user, "tasks") &&
-  hasModule(user, "commissioning");
+export { canUseCopilot } from "./module-access";
 const taskSource = (task: Pick<Task, "id" | "title">): CopilotSource => ({
   kind: "task",
   id: task.id,

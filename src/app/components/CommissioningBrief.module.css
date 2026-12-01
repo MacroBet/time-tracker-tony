@@ -1,188 +1,255 @@
 .brief {
+  --ink: #143b35;
+  --muted: #4a6159;
+  --rule: #cad3c6;
+  --paper: #fafaf4;
+  --petrol: #113d36;
+  --trace: #c1eaa6;
+  --plan: #d6e5dc;
+  --grid: #48695e;
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  gap: clamp(20px, 4vw, 70px);
-  align-items: center;
-  padding: clamp(15px, 1.3vw, 22px) clamp(18px, 2.1vw, 32px);
-  color: #f1f7fa;
-  background: #142c3c;
-  border-radius: 14px;
-  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
   min-width: 0;
 }
-.identity,
-.plotPanel {
+.brief ::selection {
+  background: #d1e5b3;
+  color: #173c32;
+}
+.identity {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 1.25rem;
+  row-gap: 0.4rem;
+  min-width: 0;
+  padding: 0.2rem 0 1rem;
+}
+.project {
   min-width: 0;
 }
 .identity :is(h1, h2) {
-  font-size: clamp(1.3rem, 2.1vw, 2.25rem);
-  font-weight: 650;
-  letter-spacing: -0.036em;
-  line-height: 1.13;
+  color: var(--ink);
+  font-size: 2rem;
+  font-weight: 640;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  margin: 0;
 }
 .meta,
+.meta span,
 .actions,
-.legend,
-.benchmark,
-.readout,
-.plotHeader {
+.actions a,
+.gap,
+.plotHeader,
+.plotHeader h3 a,
+.areaHead,
+.areaValue,
+.areaExpand,
+.mobileAreaExpand {
   display: flex;
   align-items: center;
 }
 .meta {
   flex-wrap: wrap;
-  gap: 3px 13px;
-  font-size: 0.72rem;
-  color: #bcd0db;
-  margin-top: 7px;
-}
-.meta span,
-.actions a,
-.benchmark span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  gap: 0.15rem 0.75rem;
+  margin-top: 0.38rem;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.32;
 }
 .meta span {
-  overflow-wrap: anywhere;
+  gap: 0.32rem;
 }
 .meta svg,
 .actions svg {
-  flex-shrink: 0;
+  flex: none;
 }
-.readout {
-  align-items: flex-end;
-  gap: clamp(18px, 2.4vw, 42px);
-  margin-top: 10px;
-}
-.label {
-  display: block;
-  color: #c1d5df;
-  font-size: 0.78rem;
-  font-weight: 500;
-}
-.readout strong {
-  display: block;
-  font-size: clamp(2.8rem, 4.2vw, 4.3rem);
-  letter-spacing: -0.045em;
-  font-weight: 600;
-  line-height: 1.02;
-}
-.readout small {
-  font-size: 0.47em;
-  font-weight: 450;
-  color: #c3dfdf;
-  margin-left: 0.05em;
-}
-.benchmark {
-  border-left: 1px solid #496171;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 4px;
-  padding-left: clamp(12px, 1.4vw, 22px);
-  margin-bottom: 4px;
-  color: #d5e0e8;
-  font-size: 0.82rem;
-}
-.benchmark b {
-  color: #f4f8fa;
-  font-weight: 620;
-}
-.behind {
-  color: #ffd3a0;
-}
-.ahead {
-  color: #76e5c4;
-}
-.neutral {
-  color: #dcdfcf;
+.meta span + span {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 1px solid var(--rule);
 }
 .actions {
   flex-wrap: wrap;
-  margin-top: 6px;
-  gap: 0 16px;
+  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.22rem 1rem;
 }
-.actions a,
-.noChart button {
+.actions a {
+  justify-content: center;
+  gap: 0.34rem;
   min-height: 36px;
+  font-weight: 640;
+  color: var(--ink);
   font-size: 0.79rem;
-  font-weight: 600;
-  color: #d3fbef;
-  text-decoration: underline;
-  text-decoration-color: #6e9698;
-  text-underline-offset: 4px;
+  text-underline-offset: 3px;
 }
-.actions a:hover,
-.noChart button:hover {
-  color: white;
-  text-decoration-color: white;
+.actions > a:first-of-type {
+  min-height: 36px;
+  border: 1px solid #9fae9e;
+  border-radius: 4px;
+  background-color: var(--paper);
+  padding: 0.3rem 0.7rem;
+}
+.actions > a:first-of-type:hover {
+  background-color: #e7eddc;
+  border-color: #537465;
+}
+.actions > a:not(:first-of-type):hover {
+  text-decoration: underline;
 }
 .brief :focus-visible {
-  outline: 2px solid #88f2df;
+  outline: 2px solid #176a53;
   outline-offset: 3px;
-  border-radius: 3px;
+}
+.plotPanel {
+  min-width: 0;
+  background: var(--petrol);
+  color: #f8faec;
+  padding: 0.9rem 1.3rem 1.15rem;
+  border-radius: 6px;
+}
+.plotPanel :focus-visible {
+  outline-color: var(--trace);
 }
 .plotHeader {
+  gap: 0.5rem;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 13px;
+  margin-bottom: 0.95rem;
 }
-.plotHeader h3 {
-  font-weight: 590;
-  font-size: 0.85rem;
-  color: #f0f7fa;
+.plotHeader h3,
+.areaHead h3 {
+  font-size: 1.03rem;
+  font-weight: 615;
+  line-height: 1.25;
+  letter-spacing: -0.014em;
 }
-.legend {
-  flex-wrap: wrap;
-  gap: 12px;
-  color: #cbdae2;
-  font-size: 0.72rem;
+.plotHeader h3 a {
+  gap: 0.28rem;
+  width: fit-content;
+  min-height: 26px;
 }
-.legend span {
-  display: flex;
+.plotHeader h3 a:hover,
+.noChart button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.plotScope {
+  color: #c9d9c9;
+  font-size: 0.73rem;
+}
+.figure {
+  display: grid;
+  grid-template-columns: minmax(10.6rem, 0.39fr) minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: 1.25rem;
 }
-.legend span::before {
+.readout {
+  min-width: 0;
+  align-self: center;
+  padding-bottom: 0.55rem;
+}
+.readoutPair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.65rem 1rem;
+}
+.measure {
+  min-width: 0;
+}
+.measure + .measure {
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid #567168;
+}
+.measure .label {
+  display: flex;
+  gap: 0.32rem;
+  align-items: center;
+  color: #e1e9de;
+  font-size: 0.7rem;
+  line-height: 1.3;
+  font-weight: 500;
+}
+.label::before {
   content: "";
-  width: 17px;
-  border-top: 2px dashed #acbfdf;
+  width: 0.8rem;
+  flex: none;
+  border-top: 2px solid var(--trace);
 }
-.legend span + span::before {
-  border-top: 3px solid #61e5c4;
+.label[data-series="planned"]::before {
+  border-color: var(--plan);
+  border-top-style: dashed;
+}
+.measure strong {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--trace);
+  font-size: 2.85rem;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  font-weight: 555;
+  white-space: nowrap;
+}
+.measure + .measure strong {
+  color: var(--plan);
+  font-size: 2.15rem;
+}
+.measure small {
+  font-size: 0.5em;
+  font-weight: 500;
+  margin-left: 0.04em;
+}
+.gap {
+  width: fit-content;
+  gap: 0.32rem;
+  margin-top: 0.75rem;
+  font-size: 0.77rem;
+  line-height: 1.4;
+  font-weight: 560;
+  color: #d8e6d3;
+}
+.gap[data-state="behind"] {
+  color: #f3c376;
+}
+.gap[data-state="ahead"] {
+  color: var(--trace);
+}
+.chart {
+  min-width: 0;
+  --axis-inset: 2rem;
 }
 .plotFrame {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  gap: 7px;
+  grid-template-columns: var(--axis-inset) minmax(0, 1fr);
 }
 .scale,
-.axis {
-  font-family: ui-monospace, Menlo, monospace;
-  color: #b9cdd7;
-  font-size: 0.625rem;
+.axis,
+.asOfMarker {
+  color: #c4d6c9;
+  font-size: 0.63rem;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .scale {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   text-align: right;
+  padding-right: 0.43rem;
+  margin-block: -0.25rem;
 }
 .plot {
-  height: clamp(95px, 8.7vw, 142px);
   position: relative;
+  height: 110px;
   cursor: crosshair;
-  touch-action: pan-y;
 }
 .plot svg {
-  position: absolute;
+  display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -191,477 +258,395 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: 1px dashed #a6babb;
+  border-left: 1px dashed #adc7af;
   pointer-events: none;
 }
 .planDot,
 .actualDot {
   position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 100%;
-  transform: translate(-50%, -50%);
-  background: #acbfdf;
-  border: 2px solid #142c3c;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  border: 1.5px solid var(--petrol);
+  background: var(--plan);
   pointer-events: none;
 }
 .actualDot {
-  width: 11px;
-  height: 11px;
-  background: #61e5c4;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  background: var(--trace);
 }
 .axis {
-  margin: 9px 0 0 37px;
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: 1rem;
+  margin: 0.45rem 0 0 var(--axis-inset);
 }
-.tooltip {
+.axis span {
   position: absolute;
-  top: 4px;
-  z-index: 1;
-  padding: 5px 8px;
-  margin: 0 4px;
-  border-radius: 5px;
-  font-size: 0.7rem;
-  color: #163546;
-  background: #f4fbfc;
-  line-height: 1.45;
-  pointer-events: none;
   white-space: nowrap;
+  transform: translateX(-50%);
 }
-.noChart {
-  min-height: 100px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  border-block: 1px dashed #446170;
-  font-size: 0.84rem;
-  color: #d0dde4;
+.axis [data-edge="first"] {
+  transform: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .plot svg {
-    animation: trace 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
-  }
-  @keyframes trace {
-    from {
-      clip-path: inset(-5px 100% -5px -5px);
-    }
-    to {
-      clip-path: inset(-5px);
-    }
-  }
+.axis [data-edge="last"] {
+  transform: translateX(-100%);
 }
-@media (max-width: 720px) {
-  .brief {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    padding: 16px 18px;
-  }
-  .plotPanel {
-    border-top: 1px solid #405767;
-    padding-top: 10px;
-  }
-  .plot {
-    height: 74px;
-  }
-  .plotHeader {
-    margin-bottom: 8px;
-  }
-  .readout {
-    margin-top: 12px;
-  }
-  .actions {
-    margin-top: 3px;
-  }
-  .meta {
-    font-size: 0.68rem;
-  }
-  .plotHeader h3 {
-    font-size: 0.78rem;
-  }
-  .identity :is(h1, h2) {
-    font-size: 1.45rem;
-  }
-  .readout strong {
-    font-size: 2.8rem;
-  }
-  .actions a {
-    min-height: 36px;
-  }
-  .legend {
-    gap: 9px;
-  }
-}
-@media (max-width: 370px) {
-  .brief {
-    padding: 14px;
-  }
-  .benchmark {
-    font-size: 0.75rem;
-  }
-  .tooltip {
-    max-width: 145px;
-    white-space: normal;
-  }
-}
-
+.directLabel,
+.tooltip,
 .asOfMarker {
   position: absolute;
-  bottom: 0;
-  padding: 2px 6px;
-  background: #1f3b4b;
-  color: #e3edf2;
-  font:
-    600 0.64rem ui-monospace,
-    Menlo,
-    monospace;
-  white-space: nowrap;
   pointer-events: none;
 }
-
-.actions a:first-child {
-  color: #102f36;
-  background: #afedda;
-  text-decoration: none;
-  padding: 0 11px;
-  border-radius: 6px;
-  min-height: 33px;
-}
-.actions a:first-child:hover {
-  background: #d2f6e8;
-}
-@media (max-width: 720px) {
-  .actions {
-    margin-top: 8px;
-  }
-  .actions a:first-child {
-    min-height: 36px;
-  }
-}
-
-.plotHeader h3 a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  color: #dcf4ee;
-}
-.plotHeader h3 a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-@media (max-width: 720px) {
-  .brief {
-    display: grid;
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
-    grid-template-areas: "title title" "meta meta" "read chart" "actions actions";
-    align-items: start;
-    gap: 5px 12px;
-  }
-  .identity {
-    display: contents;
-  }
-  .identity :is(h1, h2) {
-    grid-area: title;
-  }
-  .meta {
-    grid-area: meta;
-    margin: 0 0 7px;
-  }
-  .readout {
-    grid-area: read;
-    display: block;
-    margin: 0;
-  }
-  .benchmark {
-    align-items: flex-start;
-    border: 0;
-    padding: 0;
-    gap: 2px;
-    margin: 6px 0 0;
-    font-size: 0.73rem;
-  }
-  .actions {
-    grid-area: actions;
-    margin-top: 3px;
-  }
-  .plotPanel {
-    grid-area: chart;
-    border: 0;
-    padding-top: 0;
-  }
-  .plotHeader {
-    display: block;
-    margin-bottom: 6px;
-  }
-  .plotHeader h3 a {
-    min-height: 24px;
-  }
-  .legend {
-    gap: 7px;
-    font-size: 0.62rem;
-  }
-  .legend span::before {
-    width: 9px;
-  }
-  .plotFrame {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .scale {
-    display: none;
-  }
-  .plot {
-    height: 56px;
-  }
-  .axis {
-    margin: 5px 0 0;
-    font-size: 0.57rem;
-  }
-  .asOfMarker {
-    display: none;
-  }
-  .tooltip {
-    left: auto !important;
-    right: 0 !important;
-    max-width: 100%;
-    margin: 0;
-    white-space: normal;
-  }
-}
-
 .directLabel {
-  position: absolute;
+  padding: 1px 3px;
   transform: translateY(-50%);
-  color: #c9d8ef;
-  background: #142c3c;
-  border-radius: 2px;
-  padding-inline: 3px;
-  font-size: 0.73rem;
-  font-weight: 600;
-  line-height: 1.15;
-  pointer-events: none;
-  overflow-wrap: anywhere;
+  color: var(--plan);
+  background: var(--petrol);
+  font-size: 0.67rem;
+  font-weight: 590;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.directLabel[data-field="actual"] {
-  color: #89f0d7;
-}
+.directLabel[data-field="actual"],
 .directLabel[data-field="both"] {
-  color: #e6f4f4;
+  color: var(--trace);
+}
+.asOfMarker {
+  bottom: 0;
+  padding: 2px 3px;
+  white-space: nowrap;
+  background: var(--petrol);
+}
+.tooltip {
+  top: 0;
+  z-index: 1;
+  background: #fcfcf5;
+  color: #194237;
+  padding: 0.3rem 0.45rem;
+  border-radius: 3px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  line-height: 1.45;
+  box-shadow: 0 3px 8px #081c1940;
+}
+.noChart {
+  min-height: 7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #d7e3d8;
+  font-size: 0.84rem;
+}
+.noChart button {
+  text-decoration: underline;
+  min-height: 36px;
 }
 .areaPanel {
   min-width: 0;
-  --track: #385060;
-  --bar: #ffc078;
-  --text: #e9f1f5;
-  --muted: #c1d0db;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-.areaHead,
-.areaReadout {
   display: flex;
-  align-items: center;
-  gap: 0.35rem;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.85rem 1.15rem;
+  background: #f2efdf;
+  color: #34372a;
+  border: 1px solid #d5d3bc;
+  border-radius: 6px;
 }
 .areaHead {
   justify-content: space-between;
-  min-height: 28px;
+  gap: 0.5rem;
+  min-height: 26px;
+  margin-bottom: 0.45rem;
 }
 .areaHead h3 {
-  font-size: 0.87rem;
-  font-weight: 630;
+  color: #323c2c;
 }
 .areaExpand,
 .mobileAreaExpand {
+  gap: 0.12rem;
   min-height: 32px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.1rem;
-  color: #c2f4e3;
+  color: #675121;
   font-size: 0.72rem;
-  font-weight: 600;
+  white-space: nowrap;
+  font-weight: 620;
 }
-.mobileAreaExpand {
+.mobileAreaExpand,
+.areaNote[data-mobile-only] {
   display: none;
 }
 .areaExpand:hover,
 .mobileAreaExpand:hover,
-a.areaRow:hover .areaName {
+.areaRow:is(a):hover .areaName {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.areaList {
-  min-width: 0;
+.areaList li + li,
+.areaDialogList li + li {
+  border-top: 1px solid #d8d6c5;
 }
 .areaRow {
   display: grid;
-  min-height: 32px;
-  align-content: center;
-  gap: 4px;
-  padding: 4px 2px;
-  border-radius: 3px;
-  color: var(--text);
+  grid-template-columns: minmax(5rem, 1.25fr) minmax(2rem, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 38px;
+  border-radius: 2px;
+  line-height: 1.25;
 }
 .areaName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 0.79rem;
-  font-weight: 500;
+  font-size: 0.82rem;
+  font-weight: 540;
+  overflow-wrap: anywhere;
 }
-.areaReadout strong {
-  margin-inline-start: auto;
-  font-size: 0.85rem;
-  line-height: 1;
-  font-weight: 680;
+.areaValue {
+  gap: 0.25rem;
+  justify-content: end;
+  color: #715121;
+  min-width: 2.3rem;
 }
-.areaReadout svg {
-  flex: none;
-  color: var(--muted);
+.areaValue strong {
+  font-size: 1.22rem;
+  letter-spacing: -0.02em;
+  font-weight: 610;
 }
 .areaTrack {
   display: block;
   height: 4px;
-  background: var(--track);
-  border-radius: 2px;
-  overflow: hidden;
+  background: #d8d4bc;
 }
 .areaTrack i {
   display: block;
+  position: relative;
   height: 100%;
-  background: var(--bar);
+  background: #a26d26;
+}
+.areaTrack i:not([data-empty])::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translate(50%, -50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #925f1c;
 }
 .areaNote {
-  color: var(--muted);
-  margin-top: 5px;
-  font-size: 0.69rem;
+  margin-top: 0.3rem;
+  color: #625f4e;
+  font-size: 0.7rem;
   line-height: 1.35;
 }
-.areaNote[data-mobile-only] {
-  display: none;
-}
 .areaDialogList {
-  --track: #e3eaf0;
-  --bar: #b46121;
-  --text: #183446;
-  --muted: #4b6170;
-  max-height: 56dvh;
+  max-height: 60vh;
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .areaDialogList .areaRow {
-  min-height: 44px;
-  margin-block: 1px;
-}
-.areaDialogList .areaName {
-  white-space: normal;
-  overflow-wrap: anywhere;
+  min-height: 46px;
+  padding-inline: 0.2rem;
 }
 .areaDialogList a:focus-visible {
-  outline: 2px solid #087c73;
+  outline: 2px solid #176a53;
   outline-offset: -2px;
 }
-@media (min-width: 1100px) {
+@media (min-width: 64rem) {
   .brief[data-areas] {
-    grid-template-columns: minmax(0, 1.14fr) minmax(0, 1.23fr) minmax(
-        190px,
-        0.62fr
-      );
-    gap: clamp(20px, 2.25vw, 40px);
+    grid-template-columns: minmax(0, 2.3fr) minmax(17rem, 1fr);
+    gap: 0 0.75rem;
   }
-  .brief[data-areas] .identity :is(h1, h2) {
-    font-size: clamp(1.4rem, 1.8vw, 1.9rem);
-  }
-  .areaPanel {
-    border-left: 1px solid #486171;
-    padding-left: clamp(16px, 1.8vw, 27px);
-  }
-  .areaList li + li {
-    margin-top: 3px;
+  .readoutPair {
+    flex-wrap: nowrap;
   }
 }
-@media (min-width: 721px) and (max-width: 1099px) {
+@media (min-width: 40.01rem) and (max-width: 63.99rem) {
   .brief[data-areas] {
-    row-gap: 10px;
+    gap: 0.55rem;
+  }
+  .identity {
+    padding-bottom: 0.5rem;
   }
   .areaPanel {
-    grid-column: 1/-1;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 0 20px;
-    border-top: 1px solid #405767;
-    padding-top: 8px;
+    padding-block: 0.4rem;
   }
   .areaHead {
-    flex-wrap: wrap;
-    gap: 0.3rem 0.6rem;
+    margin: 0;
   }
   .areaList {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-    gap: 14px;
+    gap: 1rem;
   }
-  .areaNote {
-    grid-column: 1/-1;
+  .areaList li + li {
+    border-top: 0;
   }
 }
-@media (max-width: 720px) {
-  .brief[data-areas] {
-    grid-template-areas: "title title" "meta meta" "read chart" "actions actions" "areas areas";
+@media (max-width: 72rem) and (min-width: 64rem) {
+  .figure {
+    grid-template-columns: minmax(9.2rem, 0.45fr) minmax(0, 1fr);
+    gap: 0.7rem;
+  }
+  .readoutPair {
+    flex-direction: column;
+    gap: 0.3rem;
+  }
+  .measure + .measure {
+    padding: 0;
+    border: 0;
+  }
+  .measure + .measure strong {
+    font-size: 1.3rem;
+  }
+  .measure + .measure {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+  }
+  .areaRow {
+    gap: 0.4rem;
+  }
+  .axis span:not([data-edge]):nth-child(even) {
+    display: none;
+  }
+}
+@media (max-width: 40rem) {
+  .identity {
+    flex-wrap: wrap;
+    padding: 0.1rem 0 0.65rem;
+  }
+  .identity :is(h1, h2) {
+    font-size: 1.62rem;
+  }
+  .meta {
+    gap: 0.15rem 0.44rem;
+    margin-top: 0.28rem;
+    font-size: 0.7rem;
+  }
+  .meta span + span {
+    padding-inline-start: 0.44rem;
+  }
+  .actions {
+    gap: 0.25rem 0.7rem;
+  }
+  .actions a,
+  .actions > a:first-of-type {
+    min-height: 32px;
+    font-size: 0.73rem;
+  }
+  .plotPanel {
+    padding: 0.7rem 0.8rem 0.65rem;
+  }
+  .plotHeader {
+    margin-bottom: 0.35rem;
+  }
+  .figure {
+    display: block;
+  }
+  .readout {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0 0 0.7rem;
+  }
+  .readoutPair {
+    flex-wrap: nowrap;
+    gap: 0.7rem;
+  }
+  .measure + .measure {
+    padding-inline-start: 0.7rem;
+  }
+  .measure .label {
+    font-size: 0.67rem;
+  }
+  .measure strong {
+    font-size: 2.03rem;
+  }
+  .measure + .measure strong {
+    font-size: 1.72rem;
+  }
+  .gap {
+    margin-top: 0;
+    max-width: 33%;
+    font-size: 0.72rem;
+  }
+  .gap svg {
+    flex: none;
+  }
+  .chart {
+    --axis-inset: 1.7rem;
+  }
+  .plot {
+    height: 79px;
+  }
+  .axis span:not([data-edge]):nth-child(even) {
+    display: none;
+  }
+  .brief[data-areas] .plotPanel {
+    border-radius: 5px 5px 0 0;
   }
   .areaPanel {
-    grid-area: areas;
-    margin-top: 5px;
-    padding-top: 5px;
-    border-top: 1px solid #47606d;
+    padding: 0.52rem 0.8rem;
+    border-top: 0;
+    border-radius: 0 0 5px 5px;
   }
   .areaHead {
-    min-height: 24px;
+    min-height: 25px;
+    margin: 0;
   }
-  .areaHead h3 {
-    font-size: 0.79rem;
+  .areaHead h3,
+  .plotHeader h3 {
+    font-size: 0.94rem;
   }
-  .areaExpand,
+  .areaRow {
+    min-height: 33px;
+  }
+  .areaValue strong {
+    font-size: 1.07rem;
+  }
   .mobileAreaExpand {
-    min-height: 29px;
     display: inline-flex;
+  }
+  .areaNote[data-mobile-only] {
+    display: block;
   }
   .areaList li:nth-child(n + 2) {
     display: none;
   }
-  .areaList[data-tied] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-  }
-  .areaList[data-tied] li:nth-child(2),
-  .areaNote[data-mobile-only] {
+  .areaList[data-tied] li:nth-child(2) {
     display: block;
   }
-  .areaRow {
-    min-height: 30px;
-    padding-block: 2px;
+  .areaDialogList .areaRow {
+    min-height: 44px;
   }
-  .areaPanel .areaNote {
-    margin-top: 3px;
+}
+@media (max-width: 22rem) {
+  .gap {
+    font-size: 0.67rem;
   }
-  .directLabel {
-    padding-inline: 2px;
-    font-size: 0.61rem;
+  .readoutPair {
+    gap: 0.45rem;
+  }
+  .measure + .measure {
+    padding-inline-start: 0.45rem;
+  }
+  .axis span:not([data-edge]) {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  a.areaRow .areaTrack i {
-    transition: background-color 0.15s ease-out;
+  .actions > a:first-of-type,
+  .areaRow {
+    transition: background-color 140ms ease-out;
   }
-  .areaPanel a.areaRow:hover .areaTrack i {
-    background: #ffd297;
+  .areaRow:is(a):hover {
+    background-color: #e9e6d2;
   }
 }
-
 .sampleTrigger {
   display: inline-flex;
   align-items: center;
@@ -783,4 +768,18 @@ a.areaRow:hover .areaName {
   font-size: 0.7rem;
   font-weight: 450;
   color: #4c6374;
+}
+@media (max-width: 40rem) {
+  .actions a,
+  .actions > a:first-of-type,
+  .areaRow,
+  .areaExpand,
+  .mobileAreaExpand {
+    min-height: 44px;
+  }
+}
+@media (max-width: 40rem) {
+  .identity h2 {
+    font-size: 1.4rem;
+  }
 }

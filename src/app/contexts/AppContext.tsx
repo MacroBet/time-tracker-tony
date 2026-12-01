@@ -9,30 +9,73 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { type Bootstrap, type Company } from "@/lib/domain";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, ApiRequestError } from "@/lib/api-client";
+import {
+  readWorkspaceUpdate,
+  workspaceAccessChange,
+} from "@/lib/workspace-refresh";
 import {
   defaultWorkspaceProject,
   readRecentProject,
   recentProjectKey,
 } from "@/lib/recent-project";
-const subscribeRecent = (callback: () => void) => {
-  window.addEventListener("storage", callback);
-  return () => window.removeEventListener("storage", callback);
-};
+function workspaceProjectSelection(userId: string, mode: Bootstrap["mode"]) {
+  let selected: string | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => selected ?? readRecentProject(userId, mode),
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      window.addEventListener("storage", listener);
+      return () => {
+        listeners.delete(listener);
+        window.removeEventListener("storage", listener);
+      };
+    },
+    select(id: string) {
+      if (selected === id) return;
+      selected = id;
+      try {
+        window.localStorage.setItem(recentProjectKey(userId, mode), id);
+      } catch {
+        /* The selected project remains available in this tab. */
+      }
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
 interface AppContextType extends Bootstrap {
   selectedProjectId: string;
   selectProject: (id: string) => void;
   currentCompany: Company | null;
   isOnline: boolean;
-  lastSyncTime: Date | null;
+  syncTime: ReturnType<typeof workspaceSyncTime>;
   refreshData: () => Promise<void>;
   logout: () => Promise<void>;
   mutate: <T>(url: string, options: RequestInit) => Promise<T>;
 }
 const AppContext = createContext<AppContextType | undefined>(undefined);
+// Only the settings, audit and library views listen to the validation clock.
+function workspaceSyncTime() {
+  let latest: Date | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => latest,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    updated() {
+      latest = new Date();
+      listeners.forEach((listener) => listener());
+    },
+  };
+}
 const subscribeOnline = (callback: () => void) => {
   window.addEventListener("online", callback);
   window.addEventListener("offline", callback);
@@ -44,36 +87,39 @@ const subscribeOnline = (callback: () => void) => {
 export function AppProvider({
   children,
   initialData,
+  initialValidator,
 }: {
   children: ReactNode;
   initialData: Bootstrap;
+  initialValidator: string;
 }) {
   const [data, setData] = useState(initialData);
-  const [selected, setSelected] = useState<string | null>(null);
-  const userId = data.currentUser.id,
-    mode = data.mode;
-  const recent = useSyncExternalStore(
-    subscribeRecent,
-    () => readRecentProject(userId, mode),
-    () => null,
+  const [selection] = useState(() =>
+    workspaceProjectSelection(initialData.currentUser.id, initialData.mode),
   );
-  const preferred = selected ?? recent;
-  const projectId =
-    data.projects.find((p) => p.id === preferred)?.id ??
-    defaultWorkspaceProject(data.projects, mode)?.id ??
-    "";
-  const selectProject = useCallback(
-    (id: string) => {
-      setSelected(id);
-      try {
-        window.localStorage.setItem(recentProjectKey(userId, mode), id);
-      } catch {
-        /* The selected project remains available in this tab. */
-      }
+  const requested = useSearchParams().get("projectId");
+  const linkedId = data.projects.find(
+    (project) => project.id === requested,
+  )?.id;
+  const defaultId = defaultWorkspaceProject(data.projects, data.mode)?.id ?? "";
+  // Persisting an already-rendered deep link must not interrupt hydration.
+  const projectId = useSyncExternalStore(
+    selection.subscribe,
+    () => {
+      if (linkedId) return linkedId;
+      const recent = selection.read();
+      return (
+        data.projects.find((project) => project.id === recent)?.id ?? defaultId
+      );
     },
-    [userId, mode],
+    () => linkedId ?? defaultId,
   );
-  const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null);
+  const selectProject = selection.select;
+  // Apply authorised deep links during server render, then retain that choice for other routes.
+  useEffect(() => {
+    if (linkedId) selectProject(linkedId);
+  }, [linkedId, selectProject]);
+  const [syncTime] = useState(workspaceSyncTime);
   const isOnline = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -81,14 +127,49 @@ export function AppProvider({
   );
   const router = useRouter();
   const syncOrder = useRef({ started: 0, applied: 0 });
+  const validator = useRef<string | null>(initialValidator);
+  const displayed = useRef(initialData);
+  const leaving = useRef(false);
+  const [recheckingAccess, setRecheckingAccess] = useState(false);
   const refreshData = useCallback(async () => {
     const order = ++syncOrder.current.started;
-    const next = await apiRequest<Bootstrap>("/api/bootstrap");
-    if (order < syncOrder.current.applied) return;
-    syncOrder.current.applied = order;
-    setData(next);
-    setLastSyncTime(new Date());
-  }, []);
+    try {
+      let next = await readWorkspaceUpdate(validator.current);
+      if (leaving.current || order < syncOrder.current.applied) return;
+      // Another refresh may have applied changed data while this conditional read was in flight.
+      if (!next.data && validator.current !== next.validator)
+        next = await readWorkspaceUpdate(null);
+      if (leaving.current || order < syncOrder.current.applied) return;
+      syncOrder.current.applied = order;
+      const change =
+        next.data && workspaceAccessChange(displayed.current, next.data);
+      if (change) {
+        leaving.current = true;
+        setRecheckingAccess(true);
+        if (change === "account") window.location.replace("/");
+        else window.location.reload();
+        return;
+      }
+      validator.current = next.validator;
+      if (next.data) {
+        displayed.current = next.data;
+        setData(next.data);
+      }
+      syncTime.updated();
+    } catch (error) {
+      if (
+        !leaving.current &&
+        order >= syncOrder.current.applied &&
+        error instanceof ApiRequestError &&
+        error.status === 401
+      ) {
+        leaving.current = true;
+        setRecheckingAccess(true);
+        window.location.replace("/");
+      }
+      throw error;
+    }
+  }, [syncTime]);
   useEffect(() => {
     let refreshing = false;
     const refresh = () => {
@@ -128,14 +209,22 @@ export function AppProvider({
     return result;
   }
   async function logout() {
+    leaving.current = true;
     try {
       await apiRequest("/api/auth/logout", { method: "POST" });
       router.replace("/");
       router.refresh();
     } catch (error) {
+      leaving.current = false;
       toast.error(error instanceof Error ? error.message : "Sign-out failed.");
     }
   }
+  if (recheckingAccess)
+    return (
+      <p role="status" className="p-4 text-sm">
+        Updating workspace access…
+      </p>
+    );
   return (
     <AppContext.Provider
       value={{
@@ -146,7 +235,7 @@ export function AppProvider({
           data.companies.find((c) => c.id === data.currentUser.companyId) ??
           null,
         isOnline,
-        lastSyncTime,
+        syncTime,
         refreshData,
         logout,
         mutate,
@@ -160,4 +249,9 @@ export function useApp() {
   const context = useContext(AppContext);
   if (!context) throw new Error("useApp must be used within AppProvider.");
   return context;
+}
+
+export function useLastSyncTime() {
+  const { syncTime } = useApp();
+  return useSyncExternalStore(syncTime.subscribe, syncTime.read, () => null);
 }

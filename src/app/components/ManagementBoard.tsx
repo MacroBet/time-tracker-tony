@@ -38,6 +38,8 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { useLinkedProject } from "./useLinkedProject";
+import { useIsMobile } from "./ui/use-mobile";
+import styles from "./TaskRegister.module.css";
 import { TaskScheduleCell, useTaskScheduleLinks } from "./TaskScheduleColumn";
 import { taskScheduleTarget } from "@/lib/task-schedule-links";
 
@@ -90,6 +92,7 @@ export function ManagementBoard() {
 
 function ProjectTaskList({ currentProject }: { currentProject: Project }) {
   const data = useApp();
+  const compact = useIsMobile("lg");
   const { users, companies, currentUser } = data;
   const params = useSearchParams();
   const project = currentProject.id;
@@ -463,10 +466,10 @@ function ProjectTaskList({ currentProject }: { currentProject: Project }) {
   }
   const labels = (values: string[]) => values.map((id) => ({ id, name: id }));
   return (
-    <section aria-label="Project task manager" className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+    <section aria-label="Project task manager" className={styles.register}>
+      <div className={styles.heading}>
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">Task list</h2>
+          <h2>Task list</h2>
           <p className="text-sm text-slate-600" aria-live="polite">
             {filtered.length.toLocaleString("en-GB")}{" "}
             {filtered.length === 1 ? "task" : "tasks"}
@@ -713,121 +716,127 @@ function ProjectTaskList({ currentProject }: { currentProject: Project }) {
             </Button>
           </div>
         )}
-        <div
-          className="hidden max-w-full overflow-x-auto lg:block focus-visible:outline-2 focus-visible:outline-blue-700"
-          role="region"
-          aria-label="Scrollable project activities"
-          tabIndex={0}
-        >
-          <table className="w-full border-collapse text-left text-sm">
-            <caption className="sr-only">
-              Project tasks and their linked working schedule activities
-            </caption>
-            <thead className="border-b bg-slate-50 text-xs font-medium text-slate-600">
-              <tr>
-                <th scope="col" className="w-11">
-                  <label className="flex size-11 items-center justify-center">
-                    <input
-                      aria-label="Select current page"
-                      type="checkbox"
-                      checked={
-                        visible.length > 0 &&
-                        visible.every((task) => selected.includes(task.id))
-                      }
-                      disabled={!visible.length}
-                      onChange={(e) =>
-                        setSelected(
-                          e.target.checked
-                            ? visible.map((task) => task.id)
-                            : [],
-                        )
-                      }
-                    />
-                  </label>
-                </th>
-                {availableColumns
-                  .filter((column) => columns.includes(column.id))
-                  .map((column) => (
-                    <th
-                      scope="col"
-                      key={column.id}
-                      className="whitespace-nowrap px-2 py-2 font-medium"
-                    >
-                      {column.label}
-                    </th>
-                  ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visible.map((t, i) => (
-                <Fragment key={t.id}>
-                  {groupHeading(i) && (
-                    <tr>
+        {!compact && (
+          <div
+            className="w-full min-w-0 max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-blue-700"
+            role="region"
+            aria-label="Scrollable project activities"
+            tabIndex={0}
+          >
+            <table className="w-full border-collapse text-left text-sm">
+              <caption className="sr-only">
+                Project tasks and their linked working schedule activities
+              </caption>
+              <thead className="border-b bg-slate-50 text-xs font-medium text-slate-600">
+                <tr>
+                  <th scope="col" className="w-11">
+                    <label className="flex size-11 items-center justify-center">
+                      <input
+                        aria-label="Select current page"
+                        type="checkbox"
+                        checked={
+                          visible.length > 0 &&
+                          visible.every((task) => selected.includes(task.id))
+                        }
+                        disabled={!visible.length}
+                        onChange={(e) =>
+                          setSelected(
+                            e.target.checked
+                              ? visible.map((task) => task.id)
+                              : [],
+                          )
+                        }
+                      />
+                    </label>
+                  </th>
+                  {availableColumns
+                    .filter((column) => columns.includes(column.id))
+                    .map((column) => (
                       <th
-                        colSpan={columns.length + 1}
-                        className="border-y bg-slate-100 px-3 py-1.5 text-xs font-semibold"
+                        scope="col"
+                        key={column.id}
+                        className="whitespace-nowrap px-2 py-2 font-medium"
                       >
-                        {groupHeading(i)}
+                        {column.label}
                       </th>
+                    ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visible.map((t, i) => (
+                  <Fragment key={t.id}>
+                    {groupHeading(i) && (
+                      <tr>
+                        <th
+                          colSpan={columns.length + 1}
+                          className="border-y bg-slate-100 px-3 py-1.5 text-xs font-semibold"
+                        >
+                          {groupHeading(i)}
+                        </th>
+                      </tr>
+                    )}
+                    <tr
+                      className={`hover:bg-slate-50 ${selected.includes(t.id) || detail === t.id ? "bg-blue-50" : ""}`}
+                    >
+                      <td>{checkbox(t)}</td>
+                      <th scope="row" className="min-w-44 max-w-80 px-1 py-0.5">
+                        {taskName(t)}
+                      </th>
+                      {availableColumns
+                        .filter(
+                          (c) => c.id !== "name" && columns.includes(c.id),
+                        )
+                        .map((column) => (
+                          <td
+                            key={column.id}
+                            className={`px-2 py-0.5 text-xs text-slate-700 ${column.id === "responsible" ? "min-w-36" : ""}`}
+                          >
+                            {cell(t, column.id)}
+                          </td>
+                        ))}
                     </tr>
-                  )}
-                  <tr
-                    className={`hover:bg-slate-50 ${selected.includes(t.id) || detail === t.id ? "bg-blue-50" : ""}`}
-                  >
-                    <td>{checkbox(t)}</td>
-                    <th scope="row" className="min-w-44 max-w-80 px-1 py-0.5">
-                      {taskName(t)}
-                    </th>
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {compact && (
+          <div className="divide-y divide-slate-200">
+            {visible.map((t, i) => (
+              <Fragment key={t.id}>
+                {groupHeading(i) && (
+                  <h3 className="border-y bg-slate-100 px-3 py-1.5 text-xs font-semibold">
+                    {groupHeading(i)}
+                  </h3>
+                )}
+                <article className="px-3 py-2">
+                  <div className="flex items-center gap-1">
+                    {checkbox(t)}
+                    {taskName(t)}
+                  </div>
+                  <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 pl-1">
                     {availableColumns
                       .filter((c) => c.id !== "name" && columns.includes(c.id))
                       .map((column) => (
-                        <td
+                        <div
                           key={column.id}
-                          className={`px-2 py-0.5 text-xs text-slate-700 ${column.id === "responsible" ? "min-w-36" : ""}`}
+                          className={
+                            column.id === "responsible" ? "col-span-2" : ""
+                          }
                         >
-                          {cell(t, column.id)}
-                        </td>
+                          <dt className="text-xs text-slate-600">
+                            {column.label}
+                          </dt>
+                          <dd className="text-sm">{cell(t, column.id)}</dd>
+                        </div>
                       ))}
-                  </tr>
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="divide-y divide-slate-200 lg:hidden">
-          {visible.map((t, i) => (
-            <Fragment key={t.id}>
-              {groupHeading(i) && (
-                <h3 className="border-y bg-slate-100 px-3 py-1.5 text-xs font-semibold">
-                  {groupHeading(i)}
-                </h3>
-              )}
-              <article className="px-3 py-2">
-                <div className="flex items-center gap-1">
-                  {checkbox(t)}
-                  {taskName(t)}
-                </div>
-                <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 pl-1">
-                  {availableColumns
-                    .filter((c) => c.id !== "name" && columns.includes(c.id))
-                    .map((column) => (
-                      <div
-                        key={column.id}
-                        className={
-                          column.id === "responsible" ? "col-span-2" : ""
-                        }
-                      >
-                        <dt className="text-xs text-slate-600">
-                          {column.label}
-                        </dt>
-                        <dd className="text-sm">{cell(t, column.id)}</dd>
-                      </div>
-                    ))}
-                </dl>
-              </article>
-            </Fragment>
-          ))}
-        </div>
+                  </dl>
+                </article>
+              </Fragment>
+            ))}
+          </div>
+        )}
         {!filtered.length && (
           <div className="p-8 text-center sm:p-12">
             <UserRound className="size-8 mx-auto text-slate-300 mb-3" />

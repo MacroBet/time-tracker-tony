@@ -1,15 +1,16 @@
 "use client";
 
+import reviewStyles from "./DashboardOperations.module.css";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { LayoutDashboard, FileCheck2, MessageSquareText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
-import { canManage } from "@/lib/permissions";
-import { canUseCopilot } from "@/lib/copilot";
+import { canManage, canUseCopilot } from "@/lib/module-access";
 import {
-  ASSISTANT_OPEN_EVENT,
-  type AssistantEntryRequest,
+  DASHBOARD_BRIEFING_ID,
+  dashboardBriefingFragment,
 } from "@/lib/assistant-entry";
 import type { ProjectReportQuery } from "@/lib/project-reports";
 import {
@@ -29,16 +30,8 @@ import {
 } from "@/lib/dashboard-views";
 import { useApp } from "../contexts/AppContext";
 import { PersonalViewSettings } from "./ProjectViewSettings";
-import { ProjectProgressCurve } from "./ProjectProgressCurve";
 import { DashboardTagGraphics } from "./DashboardGraphics";
-import { DashboardIssues } from "./DashboardIssues";
-import {
-  CommissioningReport,
-  type ReportRequest,
-  type ReportView,
-} from "./CommissioningReport";
-import { ProjectReportView } from "./ProjectReportView";
-import { ReportReadinessPanel } from "./ReportReadinessPanel";
+import type { ReportRequest, ReportView } from "./CommissioningReport";
 import { Button } from "./ui/button";
 import {
   Select,
@@ -50,6 +43,33 @@ import {
   SelectValue,
 } from "./ui/select";
 
+function LoadingView() {
+  return (
+    <p role="status" className="py-4 text-sm text-slate-600">
+      Opening dashboard view…
+    </p>
+  );
+}
+const DashboardIssues = dynamic(
+  () => import("./DashboardIssues").then((m) => m.DashboardIssues),
+  { loading: LoadingView },
+);
+const ProjectProgressCurve = dynamic(
+  () => import("./ProjectProgressCurve").then((m) => m.ProjectProgressCurve),
+  { loading: LoadingView },
+);
+const CommissioningReport = dynamic(
+  () => import("./CommissioningReport").then((m) => m.CommissioningReport),
+  { loading: LoadingView },
+);
+const ProjectReportView = dynamic(
+  () => import("./ProjectReportView").then((m) => m.ProjectReportView),
+  { loading: LoadingView },
+);
+const ReportReadinessPanel = dynamic(
+  () => import("./ReportReadinessPanel").then((m) => m.ReportReadinessPanel),
+  { loading: LoadingView },
+);
 const legacy = new Set<string>([
   "tasks",
   "tags",
@@ -83,6 +103,11 @@ export function DashboardWorkspace({
   const params = useSearchParams();
   const state = commissioning(project),
     version = state.version;
+  const briefingFragment = dashboardBriefingFragment(
+    currentUser.id,
+    project.id,
+    version,
+  );
   const canDashboard =
       canManage(currentUser) && hasModule(currentUser, "dashboard"),
     canReports = canManage(currentUser) && hasModule(currentUser, "reports");
@@ -339,8 +364,8 @@ export function DashboardWorkspace({
   ];
   return (
     <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div className={reviewStyles.workspaceToolbar}>
+        <div className={reviewStyles.workspaceActions}>
           <Select
             value={parsed.success ? viewKey(view) : ""}
             onValueChange={(value) => {
@@ -412,29 +437,30 @@ export function DashboardWorkspace({
           {view.kind === "overview" &&
             canDashboard &&
             canUseCopilot(currentUser) && (
-              <Button
-                variant="outline"
-                className="min-h-11 border-teal-300 bg-teal-50 text-teal-950 hover:bg-teal-100"
-                aria-label="Brief me on this project"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent<AssistantEntryRequest>(
-                      ASSISTANT_OPEN_EVENT,
-                      {
-                        detail: {
-                          projectId: project.id,
-                          input: "text",
-                          sourceView: false,
-                          briefingVersion: version,
-                        },
-                      },
-                    ),
-                  )
-                }
-              >
-                <MessageSquareText aria-hidden className="size-4" />
-                Brief me
-              </Button>
+              <div className="relative">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="min-h-11 border-teal-300 bg-teal-50 text-teal-950 hover:bg-teal-100"
+                >
+                  <a
+                    id={DASHBOARD_BRIEFING_ID}
+                    href={briefingFragment}
+                    aria-haspopup="dialog"
+                    aria-label="Brief me on this project"
+                  >
+                    <MessageSquareText aria-hidden className="size-4" />
+                    Brief me
+                  </a>
+                </Button>
+                <p
+                  id={decodeURIComponent(briefingFragment.slice(1))}
+                  role="status"
+                  className="absolute left-0 top-full z-10 mt-1 hidden w-max rounded-md border bg-white px-3 py-2 text-sm text-slate-800 shadow-sm target:block"
+                >
+                  Opening project assistant…
+                </p>
+              </div>
             )}
           {view.kind !== "readiness" && (
             <Button

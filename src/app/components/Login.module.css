@@ -1,0 +1,214 @@
+.page {
+  --ink: #12392f;
+  display: grid;
+  min-height: 100dvh;
+  background: #f8f8f2;
+  color: var(--ink);
+  grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.13fr);
+}
+.entry {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: clamp(24px, 4vw, 68px) clamp(28px, 7vw, 130px);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 23px;
+  font-weight: 720;
+  letter-spacing: -0.04em;
+}
+.brand svg {
+  width: 31px;
+  height: 31px;
+}
+.formArea {
+  align-self: center;
+  width: 100%;
+  max-width: 392px;
+  margin: 60px auto 110px;
+}
+.formArea h1 {
+  font-size: clamp(54px, 5.2vw, 82px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-weight: 620;
+  margin: 0;
+}
+.formArea h1 span {
+  color: #638944;
+}
+.intro {
+  margin: 14px 0 34px;
+  color: #4b6258;
+  font-size: 17px;
+}
+.formArea :is(input, select) {
+  background: #fff;
+  border: 1px solid #8a9e90;
+  border-radius: 5px;
+}
+.formArea button[type="submit"],
+.formArea fieldset > button {
+  background: #153e33;
+  color: #fff;
+  justify-content: space-between;
+  padding-inline: 18px;
+  border-radius: 5px;
+}
+.formArea fieldset > button:hover {
+  background: #205545;
+}
+.sampleNotice {
+  padding: 10px 12px;
+  color: #355448;
+  background: #e8eee1;
+  font-size: 13px;
+  border-radius: 4px;
+}
+.demoLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 22px;
+  border-bottom: 1px solid #86a48e;
+  font-weight: 600;
+  font-size: 14px;
+}
+.project {
+  display: grid;
+  align-content: end;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  background: #122d29;
+  color: #f8faf2;
+  overflow: hidden;
+}
+.projectInner {
+  padding: 64px clamp(36px, 5vw, 84px) 26px;
+}
+.project h2 {
+  max-width: 16ch;
+  font-size: clamp(40px, 4.6vw, 78px);
+  font-weight: 550;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  margin: 0;
+}
+.project h2 span,
+.recordHead svg {
+  color: #d8f78b;
+}
+.projectInner > p {
+  color: #d7e4dc;
+  font-size: 15px;
+  margin-top: 14px;
+}
+.record {
+  margin-top: 30px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 20px;
+  align-items: center;
+  padding: 16px 0;
+  border-block: 1px solid #78968a;
+  max-width: 550px;
+}
+.recordHead {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.recordHead strong {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: clamp(24px, 2.4vw, 40px);
+  font-weight: 530;
+  letter-spacing: -0.03em;
+}
+.recordTask {
+  color: #d4dfd8;
+  font-size: 14px;
+}
+.recordMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 9px;
+  color: #d4dfd8;
+  font-size: 13px;
+}
+.recordMeta strong {
+  color: #f5f8ee;
+  font-weight: 600;
+}
+.record:hover .recordHead svg {
+  transform: translate(2px, -2px);
+}
+.credit {
+  padding: 0 clamp(36px, 5vw, 84px) 23px;
+  color: #d4e0d8;
+  font-size: 10px;
+}
+.credit a {
+  text-decoration: underline;
+}
+@media (min-width: 761px) {
+  .project::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(
+        180deg,
+        rgba(13, 36, 32, 0.02) 10%,
+        rgba(12, 40, 33, 0.25) 39%,
+        rgba(12, 35, 29, 0.94) 70%,
+        #102c25 100%
+      ),
+      url("/summit-field.webp") center 35% / cover;
+  }
+}
+@media (max-width: 760px) {
+  .page {
+    grid-template-columns: 1fr;
+  }
+  .entry {
+    padding: 22px max(24px, calc((100vw - 460px) / 2));
+    grid-template-rows: auto auto;
+  }
+  .brand {
+    font-size: 21px;
+  }
+  .formArea {
+    max-width: 100%;
+    margin: 42px 0 14px;
+  }
+  .intro {
+    margin-bottom: 22px;
+  }
+  .projectInner {
+    padding: 24px;
+  }
+  .project h2 {
+    font-size: 31px;
+    max-width: none;
+    line-height: 1.04;
+  }
+  .project h2 br {
+    display: none;
+  }
+  .project h2 br::after {
+    content: " ";
+  }
+  .record {
+    margin-top: 18px;
+  }
+  .credit {
+    display: none;
+  }
+}

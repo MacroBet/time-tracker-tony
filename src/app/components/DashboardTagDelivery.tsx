@@ -22,7 +22,7 @@ import {
 } from "@/lib/dashboard-delivery";
 import { useApp } from "../contexts/AppContext";
 import { InfoPopover } from "./InfoPopover";
-import { TagLevel } from "./TagLevel";
+import { DashboardLevelLabel } from "./DashboardLevelLabel";
 import {
   Dialog,
   DialogContent,
@@ -329,7 +329,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
               {levels.map(([level, counts]) => (
                 <tr key={level}>
                   <th scope="row">
-                    <TagLevel
+                    <DashboardLevelLabel
                       level={level}
                       presentation={state.config.phasePresentation}
                     />
@@ -401,7 +401,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
                 <summary>
                   <span className={styles.mobileSummary}>
                     <span className={styles.mobileLabel}>
-                      <TagLevel
+                      <DashboardLevelLabel
                         level={level}
                         presentation={state.config.phasePresentation}
                       />

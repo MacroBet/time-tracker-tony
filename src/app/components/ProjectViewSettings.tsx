@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, Settings2 } from "lucide-react";
 import { commissioning, type ProjectConfig } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import {
@@ -197,8 +197,12 @@ export function PersonalViewSettings({ project }: { project: Project }) {
   const preference = useProjectView(project);
   return (
     <details className="rounded-lg border bg-white px-3">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
-        <span className="sm:hidden">Edit layout</span>
+      <summary
+        aria-label="Edit layout"
+        title="Edit layout"
+        className="flex min-h-11 cursor-pointer items-center text-sm font-medium"
+      >
+        <Settings2 className="size-4 sm:hidden" aria-hidden="true" />
         <span className="hidden sm:inline">
           Edit layout · {preference.personal ? "Personal" : "Project default"}
         </span>

@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**1 dicembre · Redesign e velocità.** [Interfacce, misure e tour inglese](intake-20261201-design-studio.md). Cruscotto di commissioning, ingresso, registri asset e attività. Prove comparative su build di produzione locali e presentazione commerciale aggiornata.
+
 **1 dicembre · Briefing manageriale e tour commerciale.** [Consegna e prove](intake-20261201-commercial-review.md) · [Copertura dei feedback di Tony](coverage-20261201-product-audit.md). Ritardi per area, briefing con fonti, task collegato alla checklist RACI e tour inglese del prodotto.
 
 **1 dicembre · Nuova vista manageriale.** [Interfaccia, prestazioni e collaudo](intake-20261201-dashboard-ux.md). Curva piano/actual, KPI con accesso ai record, distribuzione tag e timeline. Demo pubblica e guida inglese di 13 pagine.

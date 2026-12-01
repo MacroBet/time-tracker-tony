@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import { Toaster } from "./components/ui/sonner";
 import "@/styles/index.css";
 export const metadata: Metadata = {
   title: {
@@ -18,7 +17,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#2563eb",
+  themeColor: "#14372e",
 };
 export default function RootLayout({
   children,
@@ -27,10 +26,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>
-        {children}
-        <Toaster position="top-center" richColors />
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

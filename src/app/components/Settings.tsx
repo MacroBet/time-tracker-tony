@@ -4,24 +4,18 @@ import { useState } from "react";
 import { Input } from "./ui/input";
 import { apiRequest } from "@/lib/api-client";
 import { toast } from "sonner";
-import { useApp } from "../contexts/AppContext";
+import { useApp, useLastSyncTime } from "../contexts/AppContext";
 import { homeFor } from "@/lib/domain";
 import { AppShell } from "./AppShell";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Button } from "./ui/button";
 export function Settings() {
   const router = useRouter();
+  const lastSyncTime = useLastSyncTime();
   const [changing, setChanging] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const {
-    currentUser,
-    currentCompany,
-    mode,
-    isOnline,
-    lastSyncTime,
-    logout,
-    refreshData,
-  } = useApp();
+  const { currentUser, currentCompany, mode, isOnline, logout, refreshData } =
+    useApp();
   return (
     <AppShell title="Settings" back={homeFor(currentUser)}>
       <div className="max-w-2xl space-y-5">

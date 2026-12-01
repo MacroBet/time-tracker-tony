@@ -12,7 +12,7 @@ import {
   type ProjectLibraryPage,
   type ProjectLibraryResult,
 } from "@/lib/project-library";
-import { useApp } from "../contexts/AppContext";
+import { useApp, useLastSyncTime } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import { InfoPopover } from "./InfoPopover";
 import { Button } from "./ui/button";
@@ -31,6 +31,7 @@ type Draft = {
 
 export function ProjectLibrary() {
   const app = useApp();
+  const lastSyncTime = useLastSyncTime();
   const [search, setSearch] = useState("");
   const [q, setQuery] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -61,7 +62,7 @@ export function ProjectLibrary() {
   const queryString = params.toString();
   const key = JSON.stringify([
     queryString,
-    app.lastSyncTime?.toISOString(),
+    lastSyncTime?.toISOString(),
     retry,
     canRead,
     app.currentUser.role,

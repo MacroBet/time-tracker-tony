@@ -37,15 +37,18 @@ export function DashboardOverdueAreas({
   function item(row: Area) {
     const content = (
       <>
-        <span className={styles.areaReadout}>
-          <span className={styles.areaName} title={row.label}>
-            {row.label}
-          </span>
-          <strong>{number.format(row.count)}</strong>
-          {row.href && <ArrowUpRight size={13} aria-hidden="true" />}
+        <span className={styles.areaName} title={row.label}>
+          {row.label}
         </span>
         <span className={styles.areaTrack} aria-hidden="true">
-          <i style={{ width: (max ? (row.count / max) * 100 : 0) + "%" }} />
+          <i
+            data-empty={!row.count || undefined}
+            style={{ width: (max ? (row.count / max) * 100 : 0) + "%" }}
+          />
+        </span>
+        <span className={styles.areaValue}>
+          <strong>{number.format(row.count)}</strong>
+          {row.href && <ArrowUpRight size={13} aria-hidden="true" />}
         </span>
       </>
     );

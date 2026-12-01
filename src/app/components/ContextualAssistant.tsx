@@ -3,9 +3,12 @@ import { useEffect, useRef, useReducer } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowUpRight, X } from "lucide-react";
-import { canUseCopilot } from "@/lib/copilot";
+import { canUseCopilot } from "@/lib/module-access";
 import {
   ASSISTANT_OPEN_EVENT,
+  DASHBOARD_BRIEFING_ID,
+  dashboardBriefingIntent,
+  readDashboardBriefingFragment,
   type AssistantEntryRequest,
 } from "@/lib/assistant-entry";
 import { useApp } from "../contexts/AppContext";
@@ -43,12 +46,23 @@ export function ContextualAssistant() {
   const voiceIntent = intent.sequence;
   const focus = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const pendingFragment = useRef("");
+  function clearBriefingFragment() {
+    if (pendingFragment.current && location.hash === pendingFragment.current)
+      window.history.replaceState(
+        window.history.state,
+        "",
+        location.pathname + location.search,
+      );
+    pendingFragment.current = "";
+  }
   const allowed =
     canUseCopilot(currentUser) &&
     projects.some((project) => project.id === request?.projectId);
   const visible =
     !!request && allowed && request.projectId === selectedProjectId;
   function close() {
+    clearBriefingFragment();
     dispatchIntent({ type: "close" });
     focus.current?.focus({ preventScroll: true });
   }
@@ -61,6 +75,7 @@ export function ContextualAssistant() {
         !canUseCopilot(currentUser)
       )
         return;
+      clearBriefingFragment();
       focus.current =
         document.activeElement instanceof HTMLElement
           ? document.activeElement
@@ -68,8 +83,37 @@ export function ContextualAssistant() {
       dispatchIntent({ type: "open", scope, request: detail });
     };
     window.addEventListener(ASSISTANT_OPEN_EVENT, open);
-    return () => window.removeEventListener(ASSISTANT_OPEN_EVENT, open);
-  }, [currentUser, selectedProjectId, scope]);
+    // A native fragment survives DOM replacement while a streamed page hydrates.
+    const consumeBriefing = () => {
+      const marker = location.hash;
+      const data = readDashboardBriefingFragment(marker);
+      if (
+        !data ||
+        location.pathname !== "/overview" ||
+        pendingFragment.current === marker
+      )
+        return;
+      const request = dashboardBriefingIntent(
+        data,
+        currentUser,
+        selectedProjectId,
+        projects.map((project) => project.id),
+      );
+      pendingFragment.current = marker;
+      if (!request) {
+        clearBriefingFragment();
+        return;
+      }
+      focus.current = document.getElementById(DASHBOARD_BRIEFING_ID);
+      dispatchIntent({ type: "open", scope, request });
+    };
+    window.addEventListener("hashchange", consumeBriefing);
+    consumeBriefing();
+    return () => {
+      window.removeEventListener(ASSISTANT_OPEN_EVENT, open);
+      window.removeEventListener("hashchange", consumeBriefing);
+    };
+  }, [currentUser, selectedProjectId, projects, scope]);
   useEffect(() => {
     if (visible) heading.current?.focus({ preventScroll: true });
   }, [visible]);
@@ -143,6 +187,7 @@ export function ContextualAssistant() {
           voiceIntent={voiceIntent}
           sourceView={request.sourceView}
           briefingVersion={request.briefingVersion}
+          onBriefingStarted={clearBriefingFragment}
         />
       </div>
     </section>

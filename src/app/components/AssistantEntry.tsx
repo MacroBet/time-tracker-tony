@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { Keyboard, Mic } from "lucide-react";
-import { canUseCopilot } from "@/lib/copilot";
+import { canUseCopilot } from "@/lib/module-access";
 import {
   ASSISTANT_OPEN_EVENT,
   type AssistantEntryRequest,

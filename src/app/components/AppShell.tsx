@@ -1,12 +1,12 @@
 "use client";
+import { FieldMark } from "./FieldMark";
 import { AssistantEntry } from "./AssistantEntry";
 import { ContextualAssistant } from "./ContextualAssistant";
-import { hasModule, type Module } from "@/lib/commissioning";
+import { hasModule, type Module } from "@/lib/module-access";
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
-  HardHat,
   LogOut,
   Settings,
   RefreshCw,
@@ -24,7 +24,6 @@ import {
   FileBarChart,
   GanttChart,
   MoreHorizontal,
-  PanelLeftOpen,
   PanelLeftClose,
   Shield,
   ChartNoAxesCombined,
@@ -127,9 +126,6 @@ export function AppShell({
   const toggleNavigationLabel = expandedNavigation
     ? "Collapse navigation"
     : "Expand navigation";
-  const NavigationToggleIcon = expandedNavigation
-    ? PanelLeftClose
-    : PanelLeftOpen;
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
@@ -160,7 +156,9 @@ export function AppShell({
     : [
         {
           label: "Dashboard",
-          href: "/overview",
+          href: selectedProjectId
+            ? `/overview?projectId=${encodeURIComponent(selectedProjectId)}`
+            : "/overview",
           icon: LayoutDashboard,
           module: "dashboard",
         },
@@ -298,7 +296,7 @@ export function AppShell({
         Skip to main content
       </a>
       <aside
-        className={`workspace-sidebar fixed inset-y-0 left-0 z-30 hidden flex-col text-slate-300 lg:flex ${expandedNavigation ? "w-56" : "w-16"}`}
+        className={`workspace-sidebar fixed inset-y-0 left-0 z-30 hidden flex-col text-slate-300 lg:flex ${expandedNavigation ? "w-56" : "w-[72px]"}`}
       >
         <div
           className={`flex h-[70px] shrink-0 items-center border-b border-white/10 ${expandedNavigation ? "justify-between gap-2 px-3" : "justify-center"}`}
@@ -309,7 +307,7 @@ export function AppShell({
               className="flex min-h-11 min-w-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-blue-300"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/5">
-                <HardHat className="size-5 text-amber-300" aria-hidden="true" />
+                <FieldMark className="size-7 text-[#daf49e]" />
               </span>
               <span className="truncate font-semibold tracking-tight text-white">
                 FieldTrack
@@ -325,14 +323,23 @@ export function AppShell({
             onClick={toggleDesktopNavigation}
             className="grid size-11 shrink-0 place-items-center rounded-lg text-slate-200 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-blue-300"
           >
-            <NavigationToggleIcon className="size-5" aria-hidden="true" />
+            {expandedNavigation ? (
+              <PanelLeftClose className="size-5" aria-hidden="true" />
+            ) : (
+              <FieldMark className="size-8 text-[#daf49e]" />
+            )}
           </button>
         </div>
         <div
           id={sidebarNavigationId}
-          className={`min-h-0 flex-1 overflow-y-auto py-3 ${expandedNavigation ? "px-3" : "px-2"}`}
+          className={`workspace-rail-scroll min-h-0 flex-1 overflow-y-auto py-3 ${expandedNavigation ? "px-3" : "px-2"}`}
         >
-          <nav aria-label="Project navigation" className="space-y-1">
+          <nav
+            aria-label="Project navigation"
+            className={
+              expandedNavigation ? "space-y-1" : "workspace-shortcuts space-y-1"
+            }
+          >
             {primaryNav.map((n) => (
               <Link
                 key={n.href}
@@ -342,7 +349,11 @@ export function AppShell({
                 className={`flex min-h-11 items-center rounded-lg text-sm transition-colors focus-visible:outline-2 focus-visible:outline-blue-300 ${desktopNavItemLayout} ${active(n.href) ? "sidebar-link-active text-white" : "hover:bg-white/5 hover:text-white"}`}
               >
                 <n.icon className="size-[18px] shrink-0" aria-hidden="true" />
-                <span className={expandedNavigation ? undefined : "sr-only"}>
+                <span
+                  className={
+                    expandedNavigation ? undefined : "workspace-shortcut-label"
+                  }
+                >
                   {n.label}
                 </span>
               </Link>
@@ -358,6 +369,7 @@ export function AppShell({
               <nav aria-label="Organization navigation" className="space-y-0.5">
                 {organizationNav.map((item) => (
                   <Link
+                    prefetch={false}
                     key={item.href}
                     href={item.href}
                     aria-current={active(item.href) ? "page" : undefined}
@@ -384,6 +396,7 @@ export function AppShell({
           >
             {utilityNav.map((item) => (
               <Link
+                prefetch={false}
                 key={item.href}
                 href={item.href}
                 aria-current={active(item.href) ? "page" : undefined}
@@ -439,7 +452,7 @@ export function AppShell({
           <span
             title={expandedNavigation ? undefined : currentUser.name}
             aria-hidden="true"
-            className="size-9 shrink-0 rounded-full bg-blue-500/20 text-blue-200 grid place-items-center text-xs font-semibold"
+            className="size-9 shrink-0 rounded-full bg-[#314f48] text-[#def0cb] grid place-items-center text-xs font-semibold"
           >
             {initials}
           </span>
@@ -463,9 +476,9 @@ export function AppShell({
         </div>
       </aside>
       <div
-        className={`pb-28 lg:pb-12 ${expandedNavigation ? "lg:pl-56" : "lg:pl-16"}`}
+        className={`pb-28 lg:pb-12 ${expandedNavigation ? "lg:pl-56" : "lg:pl-[72px]"}`}
       >
-        <header className="sticky top-0 z-20 border-b border-[#e2e9f4] bg-white/95 backdrop-blur-sm">
+        <header className="workspace-masthead sticky top-0 z-20 border-b bg-white">
           <div className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-7 lg:flex lg:gap-4">
             <div className="flex min-w-0 items-center gap-2 max-[359px]:col-span-2 lg:shrink-0">
               {back && (
@@ -502,7 +515,9 @@ export function AppShell({
             </div>
             {projectScoped && projects.length > 0 && (
               <div className="order-3 col-span-2 flex min-w-0 items-center gap-2 text-sm text-slate-600 lg:order-none lg:ml-3 lg:flex-1 lg:max-w-md">
-                <span className="shrink-0">Project</span>
+                <span className="workspace-project-label shrink-0">
+                  Project
+                </span>
                 {back && subtitle && (
                   <span className="contents sm:hidden">
                     <InfoPopover label={`About ${title}`}>
@@ -547,7 +562,14 @@ export function AppShell({
                     aria-label="Active project"
                     className="bg-slate-50 font-medium text-slate-800"
                   >
-                    <SelectValue placeholder="Select project" />
+                    <Building2 size={16} aria-hidden="true" />
+                    <SelectValue placeholder="Select project">
+                      {
+                        projects.find(
+                          (project) => project.id === selectedProjectId,
+                        )?.name
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {projects.map((p) => (
@@ -598,8 +620,9 @@ export function AppShell({
               </Button>
               <Link
                 href="/settings"
+                prefetch={false}
                 aria-label="Profile and settings"
-                className="size-11 shrink-0 grid place-items-center rounded-full bg-blue-50 border border-blue-100 text-blue-600 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-600"
+                className="workspace-profile size-11 shrink-0 grid place-items-center rounded-full border text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-600"
               >
                 {initials}
               </Link>
@@ -607,7 +630,7 @@ export function AppShell({
           </div>
         </header>
         {mode === "demo" && (
-          <div className="bg-amber-50 text-amber-900 text-xs text-center p-2 border-b border-amber-100">
+          <div className="workspace-demo-notice text-xs text-center p-1.5 border-b">
             Demo workspace · sample data · resets with the server
           </div>
         )}
@@ -635,7 +658,7 @@ export function AppShell({
       </div>
       <nav
         aria-label="Mobile navigation"
-        className="fixed inset-x-0 bottom-0 z-30 lg:hidden grid border-t border-[#e2e9f4] bg-white pt-1 pb-[max(.5rem,env(safe-area-inset-bottom))]"
+        className="workspace-mobile-nav fixed inset-x-0 bottom-0 z-30 lg:hidden grid border-t border-[#e2e9f4] bg-white pt-1 pb-[max(.5rem,env(safe-area-inset-bottom))]"
         style={{
           gridTemplateColumns: `repeat(${primaryNav.length + 1}, minmax(0, 1fr))`,
         }}
@@ -655,6 +678,7 @@ export function AppShell({
           <SheetTrigger asChild>
             <button
               className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-blue-600 ${secondaryActive ? "text-blue-700 bg-blue-50" : "text-slate-600"}`}
+              data-current={secondaryActive || undefined}
               aria-label={
                 secondaryActive
                   ? "More navigation, current section"
@@ -683,6 +707,7 @@ export function AppShell({
                   </h3>
                   {organizationNav.map((item) => (
                     <Link
+                      prefetch={false}
                       key={item.href}
                       href={item.href}
                       onClick={() => setMoreOpen(false)}
@@ -698,6 +723,7 @@ export function AppShell({
               <div className="border-t pt-2">
                 {utilityNav.map((item) => (
                   <Link
+                    prefetch={false}
                     key={item.href}
                     href={item.href}
                     onClick={() => setMoreOpen(false)}

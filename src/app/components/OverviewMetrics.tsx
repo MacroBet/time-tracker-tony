@@ -1,6 +1,7 @@
 "use client";
 import {
   createContext,
+  use,
   useContext,
   useEffect,
   useState,
@@ -58,9 +59,16 @@ export function useOverviewMetrics(
   const initialId =
     initial?.requestedId ?? defaultWorkspaceProject(projects, mode)?.id;
   const preload =
-    !retry && viewer === initial?.viewer && projectId === initialId
+    allowed && !retry && viewer === initial?.viewer && projectId === initialId
       ? initial.metrics
       : null;
+  // React streams a matching authorised snapshot into the HTML before the browser hydrates.
+  const resolved = preload ? use(preload) : null;
+  const current =
+    resolved?.projectId === projectId &&
+    currentOverviewMetrics(resolved.data, version, day)
+      ? resolved.data
+      : undefined;
   const [response, setResponse] = useState<{
     key: string;
     data?: OverviewMetrics;
@@ -68,18 +76,9 @@ export function useOverviewMetrics(
   }>();
 
   useEffect(() => {
-    if (!allowed) return;
+    if (!allowed || current) return;
     const controller = new AbortController();
     async function read() {
-      const loaded = await preload;
-      if (controller.signal.aborted) return;
-      if (
-        loaded?.projectId === projectId &&
-        currentOverviewMetrics(loaded.data, version, day)
-      ) {
-        setResponse({ key, data: loaded.data });
-        return;
-      }
       const live = await apiRequest<OverviewMetrics>(
         `/api/projects/${encodeURIComponent(projectId)}/dashboard-metrics`,
         { signal: controller.signal },
@@ -103,6 +102,7 @@ export function useOverviewMetrics(
         });
     });
     return () => controller.abort();
-  }, [allowed, day, key, preload, projectId, refreshData, version]);
+  }, [allowed, current, day, key, projectId, refreshData, version]);
+  if (current) return { key, data: current, error: undefined };
   return allowed && response?.key === key ? response : undefined;
 }

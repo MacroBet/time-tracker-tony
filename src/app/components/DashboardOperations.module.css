@@ -2,11 +2,11 @@
 .issueKpis,
 .chartBoard,
 .records {
-  --ink: #152e42;
-  --teal: #087c73;
-  --open: #996015;
-  --overdue: #b8462f;
-  --rule: #d7e1e5;
+  --ink: #173c34;
+  --teal: #29674f;
+  --open: #765725;
+  --overdue: #985519;
+  --rule: #c9d2c4;
   color: var(--ink);
   background: white;
   border: 1px solid var(--rule);
@@ -147,7 +147,7 @@
 }
 .composition [data-tone="open"],
 .swatch[data-tone="open"] {
-  background: #b87926;
+  background: #a47d41;
 }
 .composition [data-tone="overdue"],
 .swatch[data-tone="overdue"] {
@@ -155,7 +155,7 @@
 }
 .composition [data-tone="other"],
 .swatch[data-tone="other"] {
-  background: #aab9c1;
+  background: #b4c0ac;
 }
 .swatch {
   display: inline-block;
@@ -344,15 +344,6 @@
   background: #fafcfc;
 }
 
-@media (min-width: 64rem) {
-  .summaryPair:has(.summaryPanel + .summaryPanel) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .summaryPanel + .summaryPanel {
-    border-top: 0;
-    border-inline-start: 1px solid var(--rule);
-  }
-}
 @media (max-width: 40rem) {
   .panelHeader {
     padding-inline: 0.75rem;
@@ -383,5 +374,264 @@
   .chartRow,
   .monthButton {
     transition: background-color 150ms ease-out;
+  }
+}
+.reviewSheet {
+  order: -1;
+  display: grid;
+  min-width: 0;
+  gap: 1.15rem;
+}
+.workspaceToolbar,
+.workspaceActions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+}
+.workspaceToolbar {
+  justify-content: space-between;
+  padding: 0 0 0.65rem;
+  border-bottom: 1px solid #d1d6c9;
+}
+.workspaceToolbar button {
+  color: #274c3f;
+  font-size: 0.77rem;
+}
+.workspaceToolbar button[role="combobox"] {
+  min-width: 9.25rem;
+  min-height: 36px;
+  height: 36px;
+  background: #e8edde;
+  border: 1px solid #b5c3ae;
+  color: #173f32;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.workspaceToolbar [aria-label="Brief me on this project"] {
+  height: 36px;
+  border-radius: 4px;
+  background: #204e3f;
+  border-color: #204e3f;
+  color: #f5f8ee;
+}
+.workspaceToolbar button:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.deliveryPair {
+  display: grid;
+  align-items: start;
+  gap: 1.15rem;
+  min-width: 0;
+}
+.summaryPair {
+  container-type: inline-size;
+  border: 0;
+  border-block: 1px solid #b5c3b1;
+  border-radius: 0;
+  background: #fafbf5;
+  overflow: visible;
+}
+.summaryPair .summaryPanel {
+  min-width: 0;
+}
+.summaryPair .summaryPanel + .summaryPanel {
+  border-top: 1px solid var(--rule);
+}
+.summaryPair .panelTitle {
+  font-size: 1.03rem;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+.summaryPair .panelTitle > svg {
+  color: #407459;
+  width: 16px;
+}
+.summaryPair .metric {
+  min-height: 58px;
+  padding-block: 0.32rem;
+  gap: 0.25rem;
+}
+.summaryPair .metric + .metric {
+  border-inline-start: 1px solid #dce1d4;
+}
+.summaryPair .metricLabel {
+  order: -1;
+  color: #4a5d50;
+  font-size: 0.74rem;
+  font-weight: 525;
+}
+.summaryPair .metricLabel svg {
+  color: #55725d;
+}
+.summaryPair .metricNumber {
+  font-size: 1.7rem;
+  font-weight: 575;
+}
+.summaryPair .metric:is(a, button):hover {
+  background: #eaf0e2;
+}
+.summaryPair .stripCaption {
+  color: #4d6053;
+}
+.summaryPair .composition {
+  height: 6px;
+  border-radius: 0;
+  background: #e0e5d7;
+}
+.summaryPair .stripFooter {
+  padding-top: 0.5rem;
+  border: 0;
+}
+.areaSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: #526553;
+  font-size: 0.72rem;
+}
+.scopeSelect {
+  min-height: 34px;
+  max-width: 9rem;
+  background-color: #eff2e8;
+  color: #1b493a;
+  border: 1px solid #c0cbba;
+  border-radius: 3px;
+  padding: 0 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.scopeSelect:focus-visible {
+  outline: 2px solid #21684f;
+  outline-offset: 2px;
+}
+@container (min-width: 53rem) {
+  .summaryPair .summaryPanel {
+    display: grid;
+    grid-template-columns: minmax(10.2rem, 0.65fr) minmax(0, 2.15fr) minmax(
+        10rem,
+        0.74fr
+      );
+    align-items: center;
+    padding: 0.48rem 1rem;
+    gap: 0 1rem;
+  }
+  .summaryPair .panelHeader {
+    padding: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0.08rem;
+  }
+  .summaryPair .panelHeader .action {
+    min-height: 28px;
+  }
+  .summaryPair .metricGrid {
+    min-width: 0;
+  }
+  .summaryPair .metric {
+    margin: 0;
+  }
+  .summaryPair .metricNumber {
+    font-size: 1.8rem;
+  }
+  .summaryPair .stripFooter {
+    padding: 0;
+  }
+  .summaryPair .scopeSelect {
+    min-height: 27px;
+  }
+  .summaryPair .summaryPanel > details {
+    grid-column: 2 / -1;
+    padding-inline: 1rem;
+  }
+}
+@media (min-width: 76rem) {
+  .deliveryPair {
+    grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+    gap: 1.15rem;
+  }
+}
+@media (max-width: 40rem) {
+  .workspaceToolbar {
+    gap: 0.3rem;
+    padding-bottom: 0.55rem;
+  }
+  .workspaceActions {
+    width: 100%;
+    gap: 0.15rem 0.4rem;
+  }
+  .workspaceToolbar button[role="combobox"] {
+    min-width: 7rem;
+  }
+  .reviewSheet,
+  .deliveryPair {
+    gap: 0.9rem;
+  }
+  .summaryPair .metric {
+    min-height: 50px;
+  }
+  .summaryPair .metricNumber {
+    font-size: 1.47rem;
+  }
+  .summaryPair .metricLabel {
+    font-size: 0.72rem;
+  }
+  .summaryPair .metricLabel svg {
+    width: 10px;
+  }
+  .summaryPair .stripFooter {
+    padding-block: 0.45rem 0.6rem;
+  }
+}
+@media (max-width: 40rem) {
+  .scopeSelect,
+  .workspaceToolbar button[role="combobox"],
+  .workspaceToolbar [aria-label="Brief me on this project"] {
+    min-height: 44px;
+  }
+}
+@media (max-width: 40rem) {
+  .workspaceActions {
+    width: auto;
+    flex: 1 1 0;
+  }
+  .workspaceToolbar > details {
+    padding-inline: 0;
+    border-radius: 4px;
+    background: #f5f7ed;
+  }
+  .workspaceToolbar > details > summary {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    color: #2a503a;
+    list-style: none;
+  }
+  .workspaceToolbar > details > summary::-webkit-details-marker {
+    display: none;
+  }
+  .workspaceToolbar > details[open] {
+    flex: 0 0 100%;
+    padding-inline: 0.65rem;
+  }
+  .workspaceToolbar > details[open] > summary {
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 23rem) {
+  .workspaceActions {
+    flex-wrap: nowrap;
+  }
+  .workspaceToolbar button[role="combobox"] {
+    width: 7rem;
+    gap: 0.3rem;
+    padding-inline: 0.45rem;
+  }
+  .workspaceToolbar [aria-label="Brief me on this project"] {
+    padding-inline: 0.55rem;
+    gap: 0.35rem;
   }
 }

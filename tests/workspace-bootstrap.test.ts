@@ -5,6 +5,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { scopeData } from "../src/lib/permissions";
 import type { AppData, User } from "../src/lib/domain";
+import { workspaceResponse } from "../src/server/workspace-validator";
+import { workspaceAccessChange } from "../src/lib/workspace-refresh";
 import { workspaceBootstrapQuery } from "../src/server/db/workspace-bootstrap";
 
 test("workspace snapshot scopes each collection to the same membership and retains public field names", async () => {
@@ -128,6 +130,23 @@ test("workspace snapshot scopes each collection to the same membership and retai
 
     await pg.exec("DELETE FROM project_memberships WHERE user_id='a'");
     const revoked = await snapshot(actor);
+    const before = workspaceResponse(
+      { ...admin, currentUser: actor, mode: "neon" },
+      null,
+    );
+    const after = workspaceResponse(
+      { ...revoked, currentUser: actor, mode: "neon" },
+      before.headers.get("etag"),
+    );
+    assert.equal(after.status, 200);
+    assert.notEqual(after.headers.get("etag"), before.headers.get("etag"));
+    assert.equal(
+      workspaceAccessChange(
+        { ...admin, currentUser: actor, mode: "neon" },
+        { ...revoked, currentUser: actor, mode: "neon" },
+      ),
+      "access",
+    );
     assert.deepEqual(
       [revoked.projects, revoked.tasks, revoked.feedback],
       [[], [], []],

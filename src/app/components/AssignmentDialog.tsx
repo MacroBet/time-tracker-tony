@@ -30,15 +30,17 @@ export function AssignmentDialog({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const needsReason = tasks.some((t) => !!t.assignedTo);
-  const candidates = users.filter(
-    (u) =>
-      u.role === "worker" &&
-      tasks.every((t) =>
-        memberships.some(
-          (m) => m.userId === u.id && m.projectId === t.projectId,
-        ),
-      ),
-  );
+  const candidates = open
+    ? users.filter(
+        (u) =>
+          u.role === "worker" &&
+          tasks.every((t) =>
+            memberships.some(
+              (m) => m.userId === u.id && m.projectId === t.projectId,
+            ),
+          ),
+      )
+    : [];
   async function save() {
     setBusy(true);
     try {

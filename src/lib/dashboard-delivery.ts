@@ -1,4 +1,4 @@
-import { checksheetSummaries } from "./checksheets";
+import { checksheetSummaries } from "./checksheet-summaries";
 import {
   commissioning,
   tagRows,

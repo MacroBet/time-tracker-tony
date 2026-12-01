@@ -17,15 +17,15 @@ html {
   scroll-padding-top: 10rem;
 }
 ::selection {
-  background: #dbeafe;
-  color: #172554;
+  background: #cce8b3;
+  color: #122e21;
 }
 input,
 textarea {
-  caret-color: #1d4ed8;
+  caret-color: var(--primary);
 }
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #1d4ed8;
+  outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 :where(a, button, input, select, textarea, summary, [tabindex]) {
@@ -58,7 +58,7 @@ select:not(:disabled) {
   font-size: 14px;
 }
 .field-select:focus-visible {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 .field-select:disabled {
@@ -72,44 +72,131 @@ select:not(:disabled) {
   }
 }
 
-/* Shared visual language: light work surfaces, blue actions, dark navigation. */
 .workspace-sidebar {
-  background: linear-gradient(165deg, #202b39, #141e2b);
+  background: #112e29;
+  color: #ccdbd2;
 }
-.sidebar-link-active {
-  background: #254577;
-  color: #ffffff;
+.workspace-sidebar nav [aria-current="page"] {
+  background: #d7eda5;
+  color: #173a2b;
+}
+.workspace-sidebar nav a:not([aria-current]):hover {
+  background: #29473e;
+  color: white;
+}
+.workspace-sidebar :focus-visible {
+  outline-color: #d7eda5;
+}
+.workspace-rail-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #466356 #112e29;
+}
+.workspace-shortcuts a {
+  flex-direction: column;
+  gap: 4px;
+  min-height: 54px;
+  padding: 5px 0;
+}
+.workspace-shortcut-label {
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  text-align: center;
 }
 .app-workspace {
-  background: #f5f8fd;
+  background: var(--background);
+}
+.workspace-masthead {
+  border-color: var(--border);
+}
+.workspace-masthead .workspace-page-title {
+  color: #17372c;
+  letter-spacing: -0.035em;
+  font-weight: 650;
+}
+.workspace-project-label {
+  font-size: 12px;
+  font-weight: 550;
+  color: #587064;
+}
+.workspace-masthead [aria-label="Active project"] {
+  background: #f3f6ef;
+  color: #224037;
+  border-color: #bacabb;
+}
+.workspace-masthead nav[aria-label="Project assistant"] {
+  background: #1c4538;
+  border: 1px solid #1c4538;
+  border-radius: 6px;
+}
+.workspace-masthead nav[aria-label="Project assistant"] button {
+  color: #f5f8ec;
+  border-color: #526f5f;
+}
+.workspace-masthead nav[aria-label="Project assistant"] button:hover {
+  background: #305746;
+}
+.workspace-masthead nav[aria-label="Project assistant"] button:focus-visible {
+  outline-color: #d7eda5;
+}
+.workspace-profile {
+  color: #254934;
+  background: #e4eedb;
+  border-color: #c4d2bb;
+}
+.workspace-demo-notice {
+  background: #eef1de;
+  color: #475634;
+  border-color: #dce1c8;
+}
+.workspace-mobile-nav {
+  background: #12352c;
+  color: #d4dfd5;
+  border-color: #23473b;
+  padding-inline: 4px;
+}
+.workspace-mobile-nav > :is(a, button) {
+  color: #dbe5d9;
+  background: transparent;
+  border-radius: 5px;
+}
+.workspace-mobile-nav > :is([aria-current="page"], [data-current="true"]) {
+  color: #e1f4b0;
+  background: #305043;
+}
+.workspace-mobile-nav :focus-visible {
+  outline-offset: -3px;
+  outline-color: #ddedae;
 }
 [data-slot="card"] {
   box-shadow: none;
 }
 [data-slot="tabs-list"] {
-  border: 1px solid #e0e8f4;
-  background: #f4f7fd;
+  border: 1px solid var(--border);
+  background: var(--muted);
   border-radius: 7px;
 }
 [data-slot="tabs-trigger"] {
   border-radius: 5px;
 }
 [data-slot="tabs-trigger"][data-state="active"] {
-  background: #1e5bff;
+  background: var(--primary);
   color: white;
   box-shadow: none;
 }
 input[type="checkbox"] {
-  accent-color: #1e5bff;
+  accent-color: var(--primary);
 }
 .app-workspace table thead {
-  background: #f1f5fc;
+  background: #edf2eb;
 }
 .app-workspace table tbody tr:hover {
-  background: #f6f9ff;
+  background: #f3f7ef;
 }
 .app-workspace details {
-  border-color: #e0e8f4;
+  border-color: var(--border);
 }
 .app-workspace :where(table) {
   font-variant-numeric: tabular-nums;
@@ -123,7 +210,7 @@ input[type="checkbox"] {
   word-break: normal;
 }
 .app-workspace :where([role="region"][tabindex="0"]) {
-  scrollbar-color: #64748b #f0f4fb;
+  scrollbar-color: #758b7c #eef2ea;
   scrollbar-width: thin;
 }
 @media (min-width: 1024px) {

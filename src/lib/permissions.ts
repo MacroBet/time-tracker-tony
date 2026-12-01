@@ -2,7 +2,8 @@ import { type AppData, type Task, type User, type Shift } from "./domain";
 import { commissioning, hasModule } from "./commissioning";
 import { raciParticipant } from "./equipment-raci";
 import { scopeChecksheetState } from "./checksheets";
-export const canManage = (user: User) => user.role !== "worker";
+import { canManage } from "./module-access";
+export { canManage } from "./module-access";
 export const canReadScheduleRecords = (user: User) =>
   canManage(user) &&
   (hasModule(user, "commissioning") || hasModule(user, "reports"));

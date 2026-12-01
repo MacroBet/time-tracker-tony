@@ -23,7 +23,7 @@ export function DashboardProgrammeBriefing({
   result?: ProjectProgress;
   summary?: OverviewMetrics["summary"];
   error?: string;
-  onRetry: () => void;
+  onRetry?: () => void;
 }) {
   const { currentUser } = useApp();
   const search = useSearchParams();
@@ -60,6 +60,7 @@ export function DashboardProgrammeBriefing({
     <CommissioningBrief
       key={`${project.id}:${result?.revision.register}:${result?.asOf}`}
       title={project.name}
+      plotScope="Whole project"
       location={project.location}
       asOf={result?.asOf ?? projectDate()}
       revision={state.version}

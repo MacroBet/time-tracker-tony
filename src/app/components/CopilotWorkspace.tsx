@@ -152,6 +152,7 @@ export function CopilotSession({
   voiceIntent = 0,
   sourceView = false,
   briefingVersion,
+  onBriefingStarted,
 }: {
   projectId: string;
   embedded?: boolean;
@@ -159,6 +160,7 @@ export function CopilotSession({
   voiceIntent?: number;
   sourceView?: boolean;
   briefingVersion?: number;
+  onBriefingStarted?: () => void;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -885,6 +887,7 @@ export function CopilotSession({
   }
   const consumedBriefing = useRef<number | null>(null);
   const sendBriefing = useEffectEvent((revision: number) => {
+    onBriefingStarted?.();
     void sendMessage("Brief me on this project", undefined, revision);
   });
   useEffect(() => {

@@ -38,7 +38,7 @@ import { EquipmentStatusMatrix } from "./EquipmentStatusMatrix";
 import { ProjectAudit } from "./ProjectAudit";
 import { ProjectSetup } from "./ProjectSetup";
 import { ProjectDefaultSettings } from "./ProjectViewSettings";
-import { ProjectGettingStarted } from "./Overview";
+import { ProjectGettingStarted } from "./ProjectGettingStarted";
 import { TagLevel } from "./TagLevel";
 import { DocumentRequirementsEditor } from "./DocumentRequirements";
 import { InventoryBatchControls } from "./InventoryBatchControls";
@@ -616,11 +616,8 @@ function ProjectWorkspace({
     });
     setTagsAssetId(null);
   }
-  function duplicateAsset(
-    row: Asset,
-    event: React.MouseEvent<HTMLButtonElement>,
-  ) {
-    assetTrigger.current = event.currentTarget;
+  function duplicateAsset(row: Asset, trigger: HTMLButtonElement) {
+    assetTrigger.current = trigger;
     setNewAssetId(`asset-${crypto.randomUUID()}`);
     openAsset(duplicateAssetDraft(row));
     setTagsAssetId(null);

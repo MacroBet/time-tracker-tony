@@ -9,7 +9,7 @@ import {
 import { projectDate, isClosed, type AppData, type Task } from "./domain";
 import type { SourceProgrammeIndex } from "./programme-source";
 import { csvCell } from "./csv";
-import { checksheetSummaries, linkedWorks } from "./checksheets";
+import { checksheetSummaries, linkedWorks } from "./checksheet-summaries";
 
 export const REPORT_TYPES = [
   "tagging",

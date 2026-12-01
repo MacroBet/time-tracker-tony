@@ -1,5 +1,5 @@
 "use client";
-import { hasModule } from "@/lib/commissioning";
+import { hasModule } from "@/lib/module-access";
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { Camera, X } from "lucide-react";

@@ -1,16 +1,17 @@
 .panel {
-  --ink: #152e42;
-  --muted: #445e6f;
-  --teal: #087c73;
-  --line: #d7e1e5;
-  --wash: #f2f6f7;
+  --ink: #173e32;
+  --muted: #4b6052;
+  --teal: #2e6c52;
+  --line: #cbd3c4;
+  --wash: #eff2e6;
   min-width: 0;
   align-self: start;
   container-type: inline-size;
   color: var(--ink);
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  background: #fcfcf7;
+  border: 0;
+  border-block: 1px solid var(--line);
+  border-radius: 0;
   overflow: clip;
   font-variant-numeric: tabular-nums;
 }
@@ -31,10 +32,10 @@
 }
 .heading {
   border-bottom: 1px solid var(--line);
-  min-height: 45px;
+  min-height: 46px;
 }
 .heading h2 {
-  font-size: 0.96rem;
+  font-size: 1.13rem;
   font-weight: 650;
   letter-spacing: -0.015em;
 }
@@ -89,20 +90,20 @@ a.date:hover time {
   border-radius: 2px;
 }
 :is(.swatch, .segment)[data-state="approved"] {
-  background-color: #087c73;
+  background-color: #2e6c52;
   color: white;
 }
 :is(.swatch, .segment)[data-state="underway"] {
-  background-color: #efb449;
-  color: #403015;
+  background-color: #d9b469;
+  color: #332b18;
 }
 :is(.swatch, .segment)[data-state="notStarted"] {
-  background-color: #748e9e;
-  color: #05131c;
+  background-color: #aabbab;
+  color: #23392c;
 }
 :is(.swatch, .segment)[data-state="unrecorded"] {
-  background: repeating-linear-gradient(130deg, #d8e2e7 0 3px, #b9cad3 3px 4px);
-  color: #233c4a;
+  background: repeating-linear-gradient(130deg, #eff0e5 0 3px, #bdc9b8 3px 4px);
+  color: #2f4434;
 }
 .switch {
   display: inline-flex;
@@ -123,11 +124,11 @@ a.date:hover time {
   font-weight: 560;
 }
 .switch button[aria-pressed="true"] {
-  background: #1c3b4c;
+  background: #285341;
   color: #fff;
 }
 .switch button:hover:not([aria-pressed="true"]) {
-  background: #dee9ea;
+  background: #e6eddf;
 }
 .switch button[aria-pressed="true"]:focus-visible {
   outline-color: #a4eadb;
@@ -145,7 +146,7 @@ a.date:hover time {
 .matrix thead th,
 .dates thead th {
   padding: 0.4rem 0.3rem;
-  border-block: 1px solid #dfe7ea;
+  border-block: 1px solid #dce2d2;
   font-size: 0.73rem;
   line-height: 1.25;
   font-weight: 590;
@@ -178,17 +179,17 @@ a.date:hover time {
 .dates tbody tr:not(:last-child),
 .mobileMatrix details + details {
   border-block-start: 0;
-  border-block-end: 1px solid #e1e8eb;
+  border-block-end: 1px solid #d9dfd1;
 }
 .matrix tbody tr:hover,
 .dates tbody tr:hover {
-  background-color: #f5f9fa;
+  background-color: #f1f5ea;
 }
 .matrix[data-view="distribution"] {
   table-layout: fixed;
 }
 .matrix[data-view="distribution"] th:first-child {
-  width: 24%;
+  width: 27%;
 }
 .matrix[data-view="distribution"] th:nth-child(2) {
   width: 10%;
@@ -208,7 +209,7 @@ a.date:hover time {
 .bar {
   display: flex;
   width: 100%;
-  height: 19px;
+  height: 18px;
   container-type: inline-size;
   align-items: stretch;
   font-variant-numeric: tabular-nums;
@@ -246,7 +247,7 @@ button.segment:focus-visible {
   z-index: 1;
 }
 .barValue {
-  font-size: 0.66rem;
+  font-size: 0.72rem;
   font-weight: 700;
 }
 @container (max-width: 1.65rem) {
@@ -273,7 +274,7 @@ button.segment:focus-visible {
 }
 .metric strong {
   font-size: 0.94rem;
-  font-weight: 650;
+  font-weight: 620;
 }
 .metric small {
   color: var(--muted);
@@ -288,7 +289,7 @@ button.metric:hover {
   justify-content: flex-start;
   border-top: 1px solid var(--line);
   padding-block: 0.16rem;
-  background: #f7f9fa;
+  background: #f3f5ea;
   color: var(--muted);
   font-size: 0.75rem;
 }
@@ -373,7 +374,7 @@ button.metric:hover {
   content: "";
   position: absolute;
   inset: 8px 0 auto;
-  border-top: 1px solid #c9d8de;
+  border-top: 1px solid #c6cfba;
 }
 .snapshotLine {
   position: absolute;
@@ -385,7 +386,7 @@ button.metric:hover {
   position: absolute;
   top: 6px;
   height: 5px;
-  background: #4a9791;
+  background: #719374;
   border-radius: 3px;
 }
 .marker {
@@ -394,7 +395,7 @@ button.metric:hover {
   width: 7px;
   height: 7px;
   margin-left: -3.5px;
-  border: 1.5px solid #077970;
+  border: 1.5px solid #416f4e;
   border-radius: 50%;
   background: #fff;
 }
@@ -475,7 +476,7 @@ a.date {
     display: none;
   }
   .mobileMatrix details + details {
-    border-top: 1px solid #e1e8eb;
+    border-top: 1px solid #d9dfd1;
     border-bottom: 0;
   }
   .mobileSummary {
@@ -508,7 +509,7 @@ a.date {
     transform: rotate(180deg);
   }
   .mobileMatrix details[open] summary {
-    background: #f5f9f9;
+    background: #f0f3e7;
   }
   .mobileMatrix .bar {
     height: 7px;
@@ -521,7 +522,7 @@ a.date {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 0.85rem;
     padding: 0.18rem 0.85rem;
-    border-top: 1px solid #e1e8eb;
+    border-top: 1px solid #d9dfd1;
   }
   .mobileMatrix dl > div {
     display: flex;
@@ -577,5 +578,103 @@ a.date {
       color 140ms ease-out,
       filter 140ms ease-out,
       transform 140ms ease-out;
+  }
+}
+.heading {
+  border-top: 2px solid #355c46;
+}
+.stageLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  line-height: 1.2;
+}
+.stageCode {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 0.28rem;
+  min-height: 1.35rem;
+  padding: 0.18rem 0.31rem;
+  background: #eef0e7;
+  color: #214435;
+  border: 1px solid #d3dacd;
+  border-radius: 2px;
+  font-size: 0.69rem;
+  letter-spacing: 0.025em;
+  font-weight: 660;
+  line-height: 1;
+}
+.stageCode i {
+  display: inline-block;
+  flex: none;
+  width: 0.47rem;
+  height: 0.47rem;
+  border-radius: 1px;
+  border: 1px solid #31473352;
+  background: var(--stage);
+}
+.dates tbody th .stageLabel {
+  column-gap: 0.38rem;
+}
+.dates tbody th .stageCode i {
+  width: 0.47rem;
+  height: 0.47rem;
+}
+.nextFinish {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.4rem 1rem;
+  color: #465e4d;
+  font-size: 0.75rem;
+}
+.nextDates {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 0.23rem 0.5rem;
+  flex-wrap: wrap;
+}
+.nextDates :is(a, b) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: #245c40;
+  font-weight: 640;
+}
+.nextDates a {
+  min-height: 28px;
+}
+.nextDates a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.nextDates time {
+  border-inline-start: 1px solid #c6d1bc;
+  padding-inline-start: 0.55rem;
+  font-weight: 580;
+  color: #354e3e;
+}
+.dates .scaleHead {
+  color: var(--muted);
+}
+.interval {
+  height: 6px;
+  border-radius: 1px;
+}
+.lane::before {
+  border-color: #c1ccba;
+}
+.marker {
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+}
+@container (max-width: 35rem) {
+  .nextFinish {
+    padding-inline: 0.85rem;
   }
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Link2 } from "lucide-react";
+import { ArrowUpRight, Link2 } from "lucide-react";
 import { commissioning, type Level } from "@/lib/commissioning";
 import {
   daysToMilestone,
@@ -23,7 +23,7 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { TagLevel } from "./TagLevel";
+import { DashboardLevelLabel } from "./DashboardLevelLabel";
 import styles from "./DashboardDelivery.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
@@ -200,6 +200,24 @@ export function DashboardLevelDates({
       state.assets.some((asset) => asset.levels.includes(level)),
   );
   const axis = timelineAxis(dates, levels, asOf);
+  const finishDates = levels
+    .flatMap((level) => {
+      const finish = dates?.[level]?.finish;
+      if (
+        !asOf ||
+        !finish?.date ||
+        finish.missingActivity ||
+        finish.date < asOf ||
+        stamp(finish.date) === undefined
+      )
+        return [];
+      return [{ level, date: finish.date, activity: finish.activity }];
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const nextFinish = finishDates[0]?.date;
+  const nextLevels = nextFinish
+    ? finishDates.filter(({ date }) => date === nextFinish)
+    : [];
   return (
     <section aria-label="Programme dates by tag level" className={styles.panel}>
       <div className={styles.heading}>
@@ -231,6 +249,33 @@ export function DashboardLevelDates({
       </div>
       {dates && asOf && levels.length ? (
         <>
+          {nextFinish && (
+            <div className={styles.nextFinish}>
+              <span>
+                {nextLevels.length === 1 ? "Next finish" : "Next finishes"}
+              </span>
+              <div className={styles.nextDates}>
+                {nextLevels.map(({ level, activity }) =>
+                  activity ? (
+                    <Link
+                      key={level}
+                      href={activity.href}
+                      aria-label={`View ${level} finish in Schedule`}
+                      title={`${activity.code} · ${activity.name}`}
+                    >
+                      {level}
+                      <ArrowUpRight size={12} aria-hidden />
+                    </Link>
+                  ) : (
+                    <b key={level}>{level}</b>
+                  ),
+                )}
+                <time dateTime={nextFinish}>
+                  {dateFormat.format(stamp(nextFinish))}
+                </time>
+              </div>
+            </div>
+          )}
           <table className={styles.dates} data-dated={!!axis}>
             <caption className="sr-only">
               Current start and finish by tag level for the whole project
@@ -264,7 +309,7 @@ export function DashboardLevelDates({
               {levels.map((level) => (
                 <tr key={level}>
                   <th scope="row">
-                    <TagLevel
+                    <DashboardLevelLabel
                       level={level}
                       presentation={state.config.phasePresentation}
                       compact

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { ChartGantt, Download } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import { hasModule, commissioning } from "@/lib/commissioning";
@@ -110,31 +110,56 @@ function useScheduleRead<T>(url: string | null, version: number, retry = 0) {
   return response?.key === key ? response : undefined;
 }
 
-export function DashboardScheduleOverview({
-  project,
-  showTags,
-  showIssues,
-}: {
+type OverviewProps = {
   project: Project;
   showTags: boolean;
   showIssues: boolean;
-}) {
-  const { currentUser } = useApp();
-  const includeIssues = showIssues && hasModule(currentUser, "tasks");
+};
+
+export function DashboardScheduleOverview(props: OverviewProps) {
+  return (
+    <Suspense fallback={<ScheduleOverviewContent {...props} />}>
+      <ScheduleOverviewRead {...props} />
+    </Suspense>
+  );
+}
+
+function ScheduleOverviewRead(props: OverviewProps) {
   const [retry, setRetry] = useState(0);
   const snapshot = useOverviewMetrics(
-    project.id,
-    commissioning(project).version,
+    props.project.id,
+    commissioning(props.project).version,
     retry,
   );
   return (
-    <div className="order-[-1] space-y-3">
+    <ScheduleOverviewContent
+      {...props}
+      snapshot={snapshot}
+      onRetry={() => setRetry((v) => v + 1)}
+    />
+  );
+}
+
+function ScheduleOverviewContent({
+  project,
+  showTags,
+  showIssues,
+  snapshot,
+  onRetry,
+}: OverviewProps & {
+  snapshot?: ReturnType<typeof useOverviewMetrics>;
+  onRetry?: () => void;
+}) {
+  const { currentUser } = useApp();
+  const includeIssues = showIssues && hasModule(currentUser, "tasks");
+  return (
+    <div className={styles.reviewSheet}>
       <DashboardProgrammeBriefing
         project={project}
         result={snapshot?.data?.progress}
         summary={snapshot?.data?.summary}
         error={snapshot?.error}
-        onRetry={() => setRetry((v) => v + 1)}
+        onRetry={onRetry}
       />
       <div className={styles.summaryPair}>
         <ScheduleActivitySummary
@@ -145,7 +170,7 @@ export function DashboardScheduleOverview({
         {includeIssues && <DashboardIssueSummary projectId={project.id} />}
       </div>
       {showTags && (
-        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.75fr)_minmax(18rem,1fr)]">
+        <div className={styles.deliveryPair}>
           <DashboardTagDelivery project={project} />
           <DashboardLevelDates
             project={project}
@@ -266,13 +291,13 @@ function ScheduleActivitySummary({
           <ChartGantt aria-hidden="true" size={18} />
           Schedule activities
         </h2>
-        <label className="flex items-center gap-1.5 text-xs text-slate-600">
+        <label className={styles.areaSelect}>
           Area
           <select
             aria-label="Schedule activity area"
             value={scheduleAreaOption(area)}
             onChange={(e) => setArea(e.target.value)}
-            className="min-h-11 max-w-32 rounded-md bg-transparent px-1 text-xs font-semibold text-teal-900 focus-visible:outline-2"
+            className={styles.scopeSelect}
           >
             <AreaOptions
               names={data?.areas ?? summary?.areas}

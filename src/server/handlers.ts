@@ -4,6 +4,7 @@ import { currentUser, requireUser, signIn, signOut, digest } from "./auth";
 import { dataMode } from "./config";
 import * as repo from "./repository";
 import { json, readBody, readJson } from "./http";
+import { workspaceResponse } from "./workspace-validator";
 import { requireCondition, HttpError } from "./errors";
 import {
   maybeMp4Evidence,
@@ -98,13 +99,16 @@ export async function logout() {
   await signOut();
   return json({ ok: true });
 }
-export async function bootstrap() {
+export async function bootstrap(request: Request) {
   const user = await requireUser();
-  return json({
-    ...(await repo.loadData(user)),
-    currentUser: user,
-    mode: dataMode(),
-  });
+  return workspaceResponse(
+    {
+      ...(await repo.loadData(user)),
+      currentUser: user,
+      mode: dataMode() === "neon" ? "neon" : "demo",
+    },
+    request.headers.get("if-none-match"),
+  );
 }
 export async function createTask(request: Request) {
   const user = await requireUser();
