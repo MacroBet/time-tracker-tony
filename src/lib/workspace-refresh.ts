@@ -23,8 +23,11 @@ export function workspaceAccessChange(previous: Bootstrap, next: Bootstrap) {
 }
 
 /** The validator lives alongside the displayed data in one mounted, authenticated workspace. */
-export async function readWorkspaceUpdate(validator: string | null) {
-  const response = await fetch("/api/bootstrap", {
+export async function readWorkspaceUpdate(
+  validator: string | null,
+  endpoint = "/api/bootstrap",
+) {
+  const response = await fetch(endpoint, {
     cache: "no-store",
     headers: validator ? { "If-None-Match": validator } : {},
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowUpRight } from "lucide-react";
 import { Curve } from "recharts";
 import { apiRequest } from "@/lib/api-client";

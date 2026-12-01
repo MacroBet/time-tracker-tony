@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { FieldSelect } from "./ui/field-select";
+import Link from "./WorkspaceLink";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUpRight, CircleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -384,26 +385,24 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
               className="grid min-w-0 max-w-full grow basis-36 gap-1 text-xs font-medium text-slate-600 sm:flex-none"
             >
               {label}
-              <select
+              <FieldSelect
                 aria-label={label}
                 value={filters[key] === undefined ? "" : `v:${filters[key]}`}
-                onChange={(event) =>
+                onValueChange={(selectedValue) =>
                   setFilter(
                     key,
-                    event.target.value
-                      ? event.target.value.slice(2)
-                      : undefined,
+                    selectedValue ? selectedValue.slice(2) : undefined,
                   )
                 }
                 className="h-10 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900 focus-visible:outline-blue-600 sm:w-40"
-              >
-                <option value="">{all}</option>
-                {options[key].map((value) => (
-                  <option key={value} value={`v:${value}`}>
-                    {value || "Not recorded"}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: all },
+                  ...options[key].map((value) => ({
+                    value: `v:${value}`,
+                    label: value || "Not recorded",
+                  })),
+                ]}
+              />
             </label>
           ))}
         {filters.month !== undefined && (
@@ -496,6 +495,7 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
               .map(({ task, company, owner, created, status: issueStatus }) => (
                 <li key={task.id}>
                   <Link
+                    prefetch={false}
                     href={`/tasks/${encodeURIComponent(task.id)}`}
                     className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 sm:grid-cols-[minmax(0,1fr)_9rem_6rem_auto]"
                   >

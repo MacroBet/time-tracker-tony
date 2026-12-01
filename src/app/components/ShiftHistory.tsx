@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import Link from "next/link";
 import { useState } from "react";
 import { useApp } from "../contexts/AppContext";
@@ -41,24 +42,24 @@ export function ShiftHistory() {
       </Card>
       <label className="block space-y-2 text-sm">
         Status
-        <select
-          className="field-select"
+        <FieldSelect
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="all">All timesheets</option>
-          {[
-            "active",
-            "completed",
-            "pending-approval",
-            "approved",
-            "rejected",
-          ].map((s) => (
-            <option key={s} value={s}>
-              {s === "completed" ? "Not submitted" : s.replaceAll("-", " ")}
-            </option>
-          ))}
-        </select>
+          onValueChange={setFilter}
+          options={[
+            { value: "all", label: "All timesheets" },
+            ...[
+              "active",
+              "completed",
+              "pending-approval",
+              "approved",
+              "rejected",
+            ].map((s) => ({
+              value: s,
+              label:
+                s === "completed" ? "Not submitted" : s.replaceAll("-", " "),
+            })),
+          ]}
+        />
       </label>
       {mine.length === 0 && (
         <div className="space-y-3 rounded-xl border bg-white p-6 text-center">

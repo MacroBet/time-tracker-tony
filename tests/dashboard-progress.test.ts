@@ -520,3 +520,32 @@ test("late work uses the existing project calendar date, including around UTC mi
     filterTasks(tasks, project(), { attention: "overdue" }, localToday).length,
   );
 });
+
+test("the tag timeline accumulates coincident dated events and retains undated obligations", () => {
+  const p = project();
+  const state = p.commissioning!;
+  state.assets[0].levelActivities = { L1: "A", L2: "A" };
+  state.assets[1].levelActivities = { L1: "B" };
+  state.schedule = [
+    {
+      activityId: "A",
+      name: "Pump",
+      baselineFinish: "2026-10-10",
+      finish: "2026-10-12",
+    },
+    { activityId: "B", name: "Excluded", finish: "2026-10-13" },
+  ];
+  const rows = [
+    tag("client", { status: "completed", completedAt: "2026-10-12T10:00:00Z" }),
+    tag("other", { status: "not-applicable" }),
+  ];
+  assert.deepEqual(tagTimeline(p, rows), {
+    total: 3,
+    scheduled: 2,
+    baselineRecorded: 2,
+    points: [
+      { date: "2026-10-10", baseline: 2, forecast: 0, achieved: 0 },
+      { date: "2026-10-12", baseline: 2, forecast: 2, achieved: 1 },
+    ],
+  });
+});

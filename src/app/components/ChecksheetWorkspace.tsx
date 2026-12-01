@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { FileCheck2, Upload, Plus, Trash2 } from "lucide-react";
@@ -29,7 +30,7 @@ import {
 } from "@/lib/equipment-raci";
 import { TagDates } from "./TagDates";
 
-const selectClass = "field-select mt-1 min-h-11 min-w-0 w-full";
+const selectClass = "mt-1 min-h-11 min-w-0 w-full";
 export type ChecksheetWorkspaceProps = {
   projectId: string;
   state?: ProjectChecksheetState;
@@ -303,19 +304,19 @@ export function ChecksheetWorkspace({
                     </label>
                     <label className="text-sm">
                       Project user
-                      <select
+                      <FieldSelect
                         className={selectClass}
                         required={slot.roles.length === 0}
                         value={slot.userIds[0] ?? ""}
                         disabled={disabled}
-                        onChange={(e) =>
+                        onValueChange={(selectedValue) =>
                           setSlots(
                             editableSlots.map((s) =>
                               s.id === slot.id
                                 ? {
                                     ...s,
-                                    userIds: e.target.value
-                                      ? [e.target.value]
+                                    userIds: selectedValue
+                                      ? [selectedValue]
                                       : [],
                                     roles: [],
                                   }
@@ -323,14 +324,14 @@ export function ChecksheetWorkspace({
                             ),
                           )
                         }
-                      >
-                        <option value="">Choose a user</option>
-                        {users.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name} · {u.role}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "Choose a user" },
+                          ...users.map((u) => ({
+                            value: u.id,
+                            label: `${u.name} · ${u.role}`,
+                          })),
+                        ]}
+                      />
                       {slot.roles.length > 0 && (
                         <span className="mt-1 block text-xs text-slate-600">
                           Existing role policy: {slot.roles.join(", ")}.
@@ -340,31 +341,29 @@ export function ChecksheetWorkspace({
                     </label>
                     <label className="text-sm">
                       Tag level
-                      <select
+                      <FieldSelect
                         className={selectClass}
                         value={slot.level ?? ""}
                         disabled={disabled}
-                        onChange={(e) =>
+                        onValueChange={(selectedValue) =>
                           setSlots(
                             editableSlots.map((s) =>
                               s.id === slot.id
                                 ? {
                                     ...s,
                                     level:
-                                      (e.target
-                                        .value as SignatorySlot["level"]) ||
+                                      (selectedValue as SignatorySlot["level"]) ||
                                       undefined,
                                   }
                                 : s,
                             ),
                           )
                         }
-                      >
-                        <option value="">All levels</option>
-                        {LEVELS.map((l) => (
-                          <option key={l}>{l}</option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "All levels" },
+                          ...LEVELS.map((l) => ({ value: l, label: l })),
+                        ]}
+                      />
                     </label>
                     <Button
                       type="button"
@@ -450,64 +449,62 @@ export function ChecksheetWorkspace({
           >
             <label className="min-w-0 text-sm">
               Equipment
-              <select
+              <FieldSelect
                 aria-label="Equipment"
                 required
                 className={selectClass}
                 value={assetId}
                 disabled={disabled}
-                onChange={(e) => setAssetId(e.target.value)}
-              >
-                <option value="">Choose equipment</option>
-                {assignableAssets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} · {a.equipmentType} · {a.phase || "No phase"} ·{" "}
-                    {a.id}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setAssetId}
+                options={[
+                  { value: "", label: "Choose equipment" },
+                  ...assignableAssets.map((a) => ({
+                    value: a.id,
+                    label: `${a.name} · ${a.equipmentType} · ${a.phase || "No phase"} · ${a.id}`,
+                  })),
+                ]}
+              />
             </label>
             <label className="min-w-0 text-sm">
               Requirement template
-              <select
+              <FieldSelect
                 aria-label="Requirement template"
                 required
                 className={selectClass}
                 value={templateId}
                 disabled={disabled}
-                onChange={(e) => {
+                onValueChange={(selectedValue) => {
                   const template = data.templates.find(
-                    (t) => t.id === e.target.value,
+                    (t) => t.id === selectedValue,
                   );
-                  setTemplateId(e.target.value);
+                  setTemplateId(selectedValue);
                   if (template?.tagLevel) {
                     setTagLevel(template.tagLevel);
                     setAssetId("");
                   }
                 }}
-              >
-                <option value="">Choose a template</option>
-                {data.templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · {t.revision}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Choose a template" },
+                  ...data.templates.map((t) => ({
+                    value: t.id,
+                    label: `${t.name} · ${t.revision}`,
+                  })),
+                ]}
+              />
             </label>
             <label className="text-sm">
               Tag level
-              <select
+              <FieldSelect
                 aria-label="Tag level"
                 className={selectClass}
                 value={tagLevel}
                 disabled={disabled || !!nativeLevel}
-                onChange={(e) => setTagLevel(e.target.value)}
-              >
-                <option value="">No tag</option>
-                {LEVELS.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
+                onValueChange={setTagLevel}
+                options={[
+                  { value: "", label: "No tag" },
+                  ...LEVELS.map((l) => ({ value: l, label: l })),
+                ]}
+              />
             </label>
             <Button
               className="min-h-11"
@@ -546,29 +543,27 @@ export function ChecksheetWorkspace({
           <div className="flex flex-wrap gap-3">
             <label className="text-sm">
               Filter by tag level
-              <select
+              <FieldSelect
                 className={selectClass}
                 value={levelFilter}
-                onChange={(e) => setLevelFilter(e.target.value)}
-              >
-                <option value="">All levels</option>
-                {LEVELS.map((l) => (
-                  <option key={l}>{l}</option>
-                ))}
-              </select>
+                onValueChange={setLevelFilter}
+                options={[
+                  { value: "", label: "All levels" },
+                  ...LEVELS.map((l) => ({ value: l, label: l })),
+                ]}
+              />
             </label>
             <label className="text-sm">
               Filter by process role
-              <select
+              <FieldSelect
                 className={selectClass}
                 value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-              >
-                <option value="">All roles</option>
-                {availableRoles.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
+                onValueChange={setRoleFilter}
+                options={[
+                  { value: "", label: "All roles" },
+                  ...availableRoles.map((r) => ({ value: r, label: r })),
+                ]}
+              />
             </label>
           </div>
         )}
@@ -890,17 +885,18 @@ function SheetDetail({
                   <div className="flex flex-wrap items-end gap-3">
                     <label className="min-w-48 text-sm">
                       Recorded result
-                      <select
+                      <FieldSelect
                         name="result"
                         defaultValue={saved?.result ?? ""}
                         disabled={!canAnswer}
                         className={selectClass}
-                      >
-                        <option value="">No result recorded</option>
-                        <option value="passed">Passed</option>
-                        <option value="failed">Failed</option>
-                        <option value="not-applicable">Not applicable</option>
-                      </select>
+                        options={[
+                          { value: "", label: "No result recorded" },
+                          { value: "passed", label: "Passed" },
+                          { value: "failed", label: "Failed" },
+                          { value: "not-applicable", label: "Not applicable" },
+                        ]}
+                      />
                     </label>
                     {(native || step.evidenceRequired || saved?.evidenceId) && (
                       <label className="min-w-0 text-sm">
@@ -908,19 +904,19 @@ function SheetDetail({
                         {step.evidenceRequired
                           ? " (required for applicable answers)"
                           : ""}
-                        <select
+                        <FieldSelect
                           name="evidenceId"
                           className={selectClass}
                           defaultValue={file?.id ?? ""}
                           disabled={!canAnswer}
-                        >
-                          <option value="">Choose evidence</option>
-                          {evidence.map((a) => (
-                            <option key={a.id} value={a.id}>
-                              {a.name}
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            { value: "", label: "Choose evidence" },
+                            ...evidence.map((a) => ({
+                              value: a.id,
+                              label: a.name,
+                            })),
+                          ]}
+                        />
                       </label>
                     )}
                     <Button
@@ -996,20 +992,23 @@ function SheetDetail({
                       >
                         <label>
                           Review decision
-                          <select
+                          <FieldSelect
                             name="decision"
                             className={selectClass}
                             required
                             defaultValue=""
-                          >
-                            <option value="">Choose decision</option>
-                            <option value="accepted">
-                              Accept step evidence / answer
-                            </option>
-                            <option value="returned">
-                              Return for correction
-                            </option>
-                          </select>
+                            options={[
+                              { value: "", label: "Choose decision" },
+                              {
+                                value: "accepted",
+                                label: "Accept step evidence / answer",
+                              },
+                              {
+                                value: "returned",
+                                label: "Return for correction",
+                              },
+                            ]}
+                          />
                         </label>
                         <label>
                           Review note

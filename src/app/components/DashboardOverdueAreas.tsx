@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { DashboardPanelLink } from "./DashboardMetricStrip";

@@ -141,3 +141,7 @@ ripresa: i quattro messaggi annunciati; documenti locali da accorpare al lotto.
 **T.** Una verifica di primo utilizzo deve ricaricare il link a un progetto appena creato dopo aver aperto un altro progetto. In Chrome questo passaggio ha riprodotto un cambio di destinazione durante l’inizializzazione. La scelta esplicita nell’URL ha ora precedenza sulla preferenza del dispositivo. La prova percorre creazione, ripresa e primo report sullo stesso ID.
 
 **T.** Per riconciliare due viste del programma confrontare tutti gli ID dopo il download dei rispettivi CSV, includendo le pagine successive. La prova L4 confronta 38, 30 e 8 ID. La fixture mista aggiunge codici omonimi e attività storiche indipendenti. [Consegna e prove](intake-20261130-guided-workflows.md).
+
+## 2 dicembre · Misurare il vero ingresso del manager
+
+**T.** Per collaudare un cruscotto multiprogetto, aprire la pagina con il progetto più grande ricordato e un secondo progetto di dimensioni simili. Misurare dal clic su Accedi ai KPI corretti e alla prima interazione verificata. Ispezionare anche i corpi delle risposte di prefetch durante sei secondi di inattività. In questo caso il solo HTML risultava già leggero mentre un link visibile scaricava ancora 6,3 MB di dati. [Misure e collaudo](intake-20261202-select-dashboard.md).

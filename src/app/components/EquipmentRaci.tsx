@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Copy, Plus } from "lucide-react";
@@ -215,7 +216,7 @@ export function EquipmentRaciAdmin({
       <div className="flex flex-wrap items-end gap-3">
         <label className="block min-w-0 flex-1 text-sm font-medium">
           Published equipment standards
-          <select
+          <FieldSelect
             className={raciSelect}
             value={
               editing && profiles.some((p) => p.id === editing.id)
@@ -223,22 +224,23 @@ export function EquipmentRaciAdmin({
                 : ""
             }
             disabled={busy}
-            onChange={(e) => {
-              const p = profiles.find((i) => i.id === e.target.value);
+            onValueChange={(selectedValue) => {
+              const p = profiles.find((i) => i.id === selectedValue);
               if (p) edit(p, p);
             }}
-          >
-            <option value="">
-              {profiles.length
-                ? "Choose a standard to edit"
-                : "No published standards"}
-            </option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.equipmentType} · r{p.revision}
-              </option>
-            ))}
-          </select>
+            options={[
+              {
+                value: "",
+                label: profiles.length
+                  ? "Choose a standard to edit"
+                  : "No published standards",
+              },
+              ...profiles.map((p) => ({
+                value: p.id,
+                label: `${p.equipmentType} · r${p.revision}`,
+              })),
+            ]}
+          />
         </label>
         <Button
           type="button"
@@ -290,13 +292,13 @@ export function EquipmentRaciAdmin({
           {imported.length > 0 && (
             <label className="block max-w-2xl">
               Equipment to review
-              <select
+              <FieldSelect
                 className={raciSelect}
                 value={importChoice}
-                onChange={(e) => {
-                  setImportChoice(e.target.value);
-                  if (e.target.value === "") return;
-                  const candidate = imported[Number(e.target.value)];
+                onValueChange={(selectedValue) => {
+                  setImportChoice(selectedValue);
+                  if (selectedValue === "") return;
+                  const candidate = imported[Number(selectedValue)];
                   edit(
                     candidate,
                     profiles.find(
@@ -306,14 +308,14 @@ export function EquipmentRaciAdmin({
                     ),
                   );
                 }}
-              >
-                <option value="">Choose equipment from the workbook</option>
-                {imported.map((p, i) => (
-                  <option key={i} value={i}>
-                    {p.equipmentType}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Choose equipment from the workbook" },
+                  ...imported.map((p, i) => ({
+                    value: String(i),
+                    label: p.equipmentType,
+                  })),
+                ]}
+              />
             </label>
           )}
           {warnings.length > 0 && (
@@ -603,24 +605,26 @@ export function AssetRaciPanel({
           {!preview && (
             <label className="block max-w-xl text-sm">
               {mode === "standard" ? "Equipment standard" : "Start from"}
-              <select
+              <FieldSelect
                 className={raciSelect}
                 value={selected}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">
-                  {mode === "standard"
-                    ? "Choose a published standard"
-                    : assigned.length
-                      ? "Current asset RACI"
-                      : "Empty custom plan"}
-                </option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.equipmentType} · r{p.revision}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(selectedValue) => choose(selectedValue)}
+                options={[
+                  {
+                    value: "",
+                    label:
+                      mode === "standard"
+                        ? "Choose a published standard"
+                        : assigned.length
+                          ? "Current asset RACI"
+                          : "Empty custom plan",
+                  },
+                  ...profiles.map((p) => ({
+                    value: p.id,
+                    label: `${p.equipmentType} · r${p.revision}`,
+                  })),
+                ]}
+              />
             </label>
           )}
           {!preview && mode === "standard" && !profiles.length && (

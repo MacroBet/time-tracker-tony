@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import {
   useCallback,
   useEffect,
@@ -8,7 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CopilotVoiceInput } from "./CopilotVoiceInput";
 import {
@@ -2186,19 +2187,19 @@ function TaskChangeEditor({
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           <label className="block text-sm font-medium">
             Task
-            <select
-              className="field-select mt-2 min-h-11"
+            <FieldSelect
+              className="mt-2 min-h-11"
               value={taskId}
-              onChange={(event) => selectTask(event.target.value)}
+              onValueChange={(selectedValue) => selectTask(selectedValue)}
               required
-            >
-              <option value="">Choose a task in this project</option>
-              {context.tasks.map((task) => (
-                <option key={task.id} value={task.id}>
-                  {task.title} · {statusLabels[task.status]}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Choose a task in this project" },
+                ...context.tasks.map((task) => ({
+                  value: task.id,
+                  label: `${task.title} · ${statusLabels[task.status]}`,
+                })),
+              ]}
+            />
           </label>
           {selected && (
             <>
@@ -2237,33 +2238,31 @@ function TaskChangeEditor({
               </label>
               <label className="block text-sm font-medium">
                 Priority
-                <select
-                  className="field-select mt-2 min-h-11"
+                <FieldSelect
+                  className="mt-2 min-h-11"
                   value={priority}
-                  onChange={(event) => {
-                    setPriority(event.target.value as typeof priority);
+                  onValueChange={(selectedValue) => {
+                    setPriority(selectedValue as typeof priority);
                     clearPreview();
                   }}
-                >
-                  <option value="">Keep current priority</option>
-                  {[
-                    ...new Set([
-                      ...context.project.priorities,
-                      ...(selected.priority ? [selected.priority] : []),
-                    ]),
-                  ].map((value) => (
-                    <option
-                      key={value}
-                      value={value}
-                      disabled={!context.project.priorities.includes(value)}
-                    >
-                      {value}
-                      {!context.project.priorities.includes(value)
-                        ? " (current · disabled in project)"
-                        : ""}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Keep current priority" },
+                    ...[
+                      ...new Set([
+                        ...context.project.priorities,
+                        ...(selected.priority ? [selected.priority] : []),
+                      ]),
+                    ].map((value) => ({
+                      value: value,
+                      label: `${value}${
+                        !context.project.priorities.includes(value)
+                          ? " (current · disabled in project)"
+                          : ""
+                      }`,
+                      disabled: !context.project.priorities.includes(value),
+                    })),
+                  ]}
+                />
               </label>
               <label className="block text-sm font-medium">
                 Reason for this change

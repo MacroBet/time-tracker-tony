@@ -101,6 +101,16 @@ export async function logout() {
 }
 export async function bootstrap(request: Request) {
   const user = await requireUser();
+  const query = new URL(request.url).searchParams;
+  if (query.get("scope") === "overview") {
+    const projectId = query.get("projectId") || undefined;
+    const { data } = await repo.loadOverviewWorkspace(
+      user,
+      { projectId, resolveRecent: !projectId },
+      query.get("detail") === "1",
+    );
+    return workspaceResponse(data, request.headers.get("if-none-match"));
+  }
   return workspaceResponse(
     {
       ...(await repo.loadData(user)),

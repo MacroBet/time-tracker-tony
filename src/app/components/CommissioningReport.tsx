@@ -1,7 +1,8 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { csvCell } from "@/lib/csv";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { useApp } from "../contexts/AppContext";
 import {
   commissioning,
@@ -300,21 +301,22 @@ export function CommissioningReport({
     return (
       <label className="min-w-0 text-sm text-slate-600">
         {label}
-        <select
+        <FieldSelect
           aria-label={label}
-          className="field-select mt-1"
+          className="mt-1"
           value={filters[field] ?? ""}
-          onChange={(e) => set(field, e.target.value)}
-        >
-          <option value="">All</option>
-          {options.map((o) => (
-            <option key={o} value={o}>
-              {field === "status"
-                ? statusLabels[o as keyof typeof statusLabels]
-                : o}
-            </option>
-          ))}
-        </select>
+          onValueChange={(selectedValue) => set(field, selectedValue)}
+          options={[
+            { value: "", label: "All" },
+            ...options.map((o) => ({
+              value: o,
+              label:
+                field === "status"
+                  ? statusLabels[o as keyof typeof statusLabels]
+                  : o,
+            })),
+          ]}
+        />
       </label>
     );
   }
@@ -350,21 +352,21 @@ export function CommissioningReport({
               {request.view === "tags" && (
                 <label className="min-w-0 text-sm text-slate-600">
                   Tag review
-                  <select
-                    className="field-select mt-1"
+                  <FieldSelect
+                    className="mt-1"
                     value={filters.tagReview ?? ""}
-                    onChange={(event) => {
+                    onValueChange={(selectedValue) => {
                       setPage(0);
-                      setFilters({ ...filters, tagReview: event.target.value });
+                      setFilters({ ...filters, tagReview: selectedValue });
                     }}
-                  >
-                    <option value="">All review states</option>
-                    {TAG_REVIEWS.map((review) => (
-                      <option key={review} value={review}>
-                        {tagReviewLabels[review]}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "All review states" },
+                      ...TAG_REVIEWS.map((review) => ({
+                        value: review,
+                        label: tagReviewLabels[review],
+                      })),
+                    ]}
+                  />
                 </label>
               )}
             </>
@@ -496,6 +498,7 @@ export function CommissioningReport({
                       >
                         {j === 0 && links[i] ? (
                           <Link
+                            prefetch={false}
                             className="inline-flex min-h-11 items-center text-blue-700 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
                             href={links[i]!}
                           >

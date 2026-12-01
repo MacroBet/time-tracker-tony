@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { CommissioningFields, cxFromForm } from "./CommissioningFields";
 import { commissioning } from "@/lib/commissioning";
 import { useState } from "react";
@@ -94,40 +95,32 @@ export function CreateTask() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="project">Project</Label>
-              <select
+              <FieldSelect
                 id="project"
-                className="field-select"
                 value={projectId}
-                onChange={(e) => {
-                  setProjectId(e.target.value);
+                onValueChange={(selectedValue) => {
+                  setProjectId(selectedValue);
                   setAssignedTo("");
                 }}
                 required
-              >
-                <option value="">Choose project</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Choose project" },
+                  ...projects.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
             </div>
             <div className="space-y-2">
               <Label htmlFor="assignee">Responsible person</Label>
-              <select
+              <FieldSelect
                 id="assignee"
-                className="field-select"
                 value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
+                onValueChange={setAssignedTo}
                 required
-              >
-                <option value="">Choose a team member</option>
-                {workers.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "Choose a team member" },
+                  ...workers.map((u) => ({ value: u.id, label: u.name })),
+                ]}
+              />
               {!workers.length && (
                 <p className="text-sm text-slate-600" role="status">
                   No workers are available for this project. A project
@@ -139,7 +132,7 @@ export function CreateTask() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="priority">Priority</Label>
-                <select
+                <FieldSelect
                   id="priority"
                   name="priority"
                   key={projectId}
@@ -147,34 +140,26 @@ export function CreateTask() {
                     commissioning(projects.find((p) => p.id === projectId))
                       .config.priorities[0]
                   }
-                  className="field-select"
-                >
-                  {commissioning(
+                  options={commissioning(
                     projects.find((p) => p.id === projectId),
-                  ).config.priorities.map((p) => (
-                    <option key={p}>{p}</option>
-                  ))}
-                </select>
+                  ).config.priorities.map((p) => ({ value: p, label: p }))}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="discipline">Discipline</Label>
-                <select
+                <FieldSelect
                   id="discipline"
                   name="discipline"
-                  className="field-select"
                   required
-                >
-                  {[
+                  options={[
                     "Commissioning",
                     "Electrical",
                     "Mechanical",
                     "Controls",
                     "Safety",
                     "Construction",
-                  ].map((d) => (
-                    <option key={d}>{d}</option>
-                  ))}
-                </select>
+                  ].map((d) => ({ value: d, label: d }))}
+                />
               </div>
             </div>
             <div className="space-y-2">

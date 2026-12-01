@@ -18,13 +18,13 @@ async (page) => {
   });
   const dialog = page.getByRole("dialog");
   const scroll = page.getByRole("region", {
-    name: "Scrollable programme table and timeline",
+    name: "Scrollable schedule table and timeline",
   });
   const position = () =>
     page.evaluate(() => ({
       y: window.scrollY,
       x: document.querySelector(
-        '[aria-label="Scrollable programme table and timeline"]',
+        '[aria-label="Scrollable schedule table and timeline"]',
       ).scrollLeft,
     }));
   async function unchanged(before) {
@@ -51,7 +51,11 @@ async (page) => {
     );
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByLabel("Gantt scale").selectOption("day");
+  await page.getByRole("button", {name:/^Timeline (Days|Weeks|Months)/}).click();
+  await page.getByRole("combobox", {name:"Timeline time units"}).click();
+  await page.getByRole("option", {name:"Days", exact:true}).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", {name:"Activity dates",exact:true}).click();
   const row = scroll.locator("tbody tr").nth(5).locator("button").first();
   await row.scrollIntoViewIfNeeded();
   const before = await position();
@@ -117,7 +121,7 @@ async (page) => {
   await scroll.evaluate((el) => {
     el.scrollLeft = 480;
   });
-  const bar = scroll.getByRole("button", { name: /^Edit DEMO/ }).nth(5);
+  const bar = scroll.getByRole("button", { name: /^Edit DEMO/ }).first();
   await bar.scrollIntoViewIfNeeded();
   const barBefore = await position();
   await bar.click();
@@ -132,7 +136,7 @@ async (page) => {
   const duration = dialog.locator('input[name="durationDays"]');
   await duration.fill("0");
   await dialog
-    .getByRole("button", { name: "Preview programme change" })
+    .getByRole("button", { name: "Preview schedule change" })
     .click();
   check(
     await duration.evaluate((el) => !el.checkValidity()),
@@ -148,9 +152,9 @@ async (page) => {
   await note.fill("Isolated modal browser verification");
   await dialog.locator('input[name="name"]').fill(originalName + " · modal QA");
   await dialog
-    .getByRole("button", { name: "Preview programme change" })
+    .getByRole("button", { name: "Preview schedule change" })
     .click();
-  const save = dialog.getByRole("button", { name: "Save programme revision" });
+  const save = dialog.getByRole("button", { name: "Save schedule revision" });
   await save.waitFor();
   check(
     requests.length === 1 && requests[0].action === "schedule" && requests[0].preview === true,
@@ -175,7 +179,7 @@ async (page) => {
 
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = page
-    .getByRole("list", { name: "Programme activities" })
+    .getByRole("list", { name: "Schedule activities" })
     .locator("button")
     .nth(5);
   await mobile.scrollIntoViewIfNeeded();

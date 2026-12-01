@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import { FieldSelect } from "./ui/field-select";
+import Link from "./WorkspaceLink";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ChartGantt, Download } from "lucide-react";
@@ -9,6 +10,8 @@ import type { Project } from "@/lib/domain";
 import { l3Labels, type L3Filter } from "@/lib/schedule-register";
 import {
   areaFromOption,
+  emptyAreaCounts,
+  type ScheduleAreaCounts,
   missingScheduleArea,
   readScheduleArea,
   scheduleAreaOption,
@@ -35,6 +38,7 @@ type Counts = {
   completed: number;
   late: number;
   areas: string[];
+  areaCounts?: ScheduleAreaCounts[];
   asOf: string;
   total: number;
   matching: number;
@@ -185,25 +189,20 @@ function ScheduleOverviewContent({
   );
 }
 
-function AreaOptions({
-  names,
-  selected,
-}: {
-  names?: string[];
-  selected: ScheduleArea;
-}) {
-  const options = names ?? (typeof selected === "string" ? [selected] : []);
-  return (
-    <>
-      <option value="">All areas</option>
-      {options.map((name) => (
-        <option key={name} value={scheduleAreaOption(name)}>
-          {name}
-        </option>
-      ))}
-      <option value={missingScheduleArea}>Not recorded</option>
-    </>
-  );
+function areaOptions(names: string[] | undefined, selected: ScheduleArea) {
+  const values = names ?? [];
+  const extra =
+    typeof selected === "string" && !values.includes(selected)
+      ? [selected]
+      : [];
+  return [
+    { value: "", label: "All areas" },
+    ...[...values, ...extra].map((name) => ({
+      value: scheduleAreaOption(name),
+      label: name,
+    })),
+    { value: missingScheduleArea, label: "Not recorded" },
+  ];
 }
 
 function ScheduleActivitySummary({
@@ -226,14 +225,24 @@ function ScheduleActivitySummary({
     mode: "summary",
     ...scheduleAreaQuery(area),
   });
+  const grouping = summary?.areaCounts;
+  const localCounts =
+    area !== undefined && grouping
+      ? (grouping.find((group) => group.area === area) ?? emptyAreaCounts(area))
+      : undefined;
   const result = useScheduleRead<Counts>(
-    area !== undefined
+    area !== undefined && !localCounts && (summary || summaryError)
       ? `/api/projects/${encodeURIComponent(project.id)}/schedule-records?${query}`
       : null,
     commissioning(project).version,
   );
-  const data = area !== undefined ? result?.data : summary;
-  const error = area !== undefined ? result?.error : summaryError;
+  const data =
+    area === undefined
+      ? summary
+      : localCounts && summary
+        ? { ...summary, ...localCounts }
+        : result?.data;
+  const error = area === undefined ? summaryError : result?.error;
   function setArea(value: string) {
     const url = new URL(window.location.href);
     const selection = scheduleAreaQuery(areaFromOption(value));
@@ -293,17 +302,14 @@ function ScheduleActivitySummary({
         </h2>
         <label className={styles.areaSelect}>
           Area
-          <select
+          <FieldSelect
             aria-label="Schedule activity area"
             value={scheduleAreaOption(area)}
-            onChange={(e) => setArea(e.target.value)}
+            onValueChange={(selectedValue) => setArea(selectedValue)}
+            size="sm"
             className={styles.scopeSelect}
-          >
-            <AreaOptions
-              names={data?.areas ?? summary?.areas}
-              selected={area}
-            />
-          </select>
+            options={areaOptions(data?.areas ?? summary?.areas, area)}
+          />
         </label>
       </div>
       {data ? (
@@ -406,16 +412,17 @@ export function L3Select({
   return (
     <label className="block text-sm text-slate-700">
       Assets L3 signed off
-      <select
-        className="field-select mt-1 min-h-11"
+      <FieldSelect
+        className="mt-1 min-h-11"
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">All activities</option>
-        <option value="yes">Yes</option>
-        <option value="no">No</option>
-        <option value="unknown">Not recorded</option>
-      </select>
+        onValueChange={(selectedValue) => onChange(selectedValue)}
+        options={[
+          { value: "", label: "All activities" },
+          { value: "yes", label: "Yes" },
+          { value: "no", label: "No" },
+          { value: "unknown", label: "Not recorded" },
+        ]}
+      />
     </label>
   );
 }
@@ -497,7 +504,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
         <label className="text-sm text-slate-700">
           Activity ID or name
           <input
-            className="field-select mt-1 min-h-11"
+            className="mt-1 min-h-11"
             type="search"
             value={q}
             onChange={(e) => update({ q: e.target.value })}
@@ -506,36 +513,38 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
         <L3Select value={l3} onChange={(value) => update({ l3: value })} />
         <label className="text-sm text-slate-700">
           Activity status
-          <select
-            className="field-select mt-1 min-h-11"
+          <FieldSelect
+            className="mt-1 min-h-11"
             value={attention}
-            onChange={(e) => update({ attention: e.target.value })}
-          >
-            <option value="">All statuses</option>
-            <option value="completed">Completed</option>
-            <option value="late">Open overdue</option>
-          </select>
+            onValueChange={(selectedValue) =>
+              update({ attention: selectedValue })
+            }
+            options={[
+              { value: "", label: "All statuses" },
+              { value: "completed", label: "Completed" },
+              { value: "late", label: "Open overdue" },
+            ]}
+          />
         </label>
         <label className="text-sm text-slate-700">
           Area
-          <select
-            className="field-select mt-1 min-h-11"
+          <FieldSelect
+            className="mt-1 min-h-11"
             value={scheduleAreaOption(area)}
-            onChange={(e) =>
+            onValueChange={(selectedValue) =>
               update({
                 area: "",
                 areaMatch: "",
-                ...scheduleAreaQuery(areaFromOption(e.target.value)),
+                ...scheduleAreaQuery(areaFromOption(selectedValue)),
               })
             }
-          >
-            <AreaOptions names={data?.areas} selected={area} />
-          </select>
+            options={areaOptions(data?.areas, area)}
+          />
         </label>
         <label className="text-sm text-slate-700">
           Finish from
           <input
-            className="field-select mt-1 min-h-11"
+            className="mt-1 min-h-11"
             type="date"
             value={dueFrom}
             onChange={(e) => update({ dueFrom: e.target.value })}
@@ -544,7 +553,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
         <label className="text-sm text-slate-700">
           Finish through
           <input
-            className="field-select mt-1 min-h-11"
+            className="mt-1 min-h-11"
             type="date"
             value={dueTo}
             onChange={(e) => update({ dueTo: e.target.value })}
@@ -553,14 +562,17 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
         {commissioning(project).sourceProgrammeSummary && (
           <label className="text-sm text-slate-700">
             Programme
-            <select
-              className="field-select mt-1 min-h-11"
+            <FieldSelect
+              className="mt-1 min-h-11"
               value={projection}
-              onChange={(e) => update({ projection: e.target.value })}
-            >
-              <option value="working">Working schedule</option>
-              <option value="source">Original P6</option>
-            </select>
+              onValueChange={(selectedValue) =>
+                update({ projection: selectedValue })
+              }
+              options={[
+                { value: "working", label: "Working schedule" },
+                { value: "source", label: "Original P6" },
+              ]}
+            />
           </label>
         )}
         {(l3 || q || dueFrom || dueTo || attention || area !== undefined) && (
@@ -634,6 +646,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
                     </span>
                     {row.href ? (
                       <Link
+                        prefetch={false}
                         className="font-medium text-teal-900 underline decoration-teal-200 underline-offset-2 hover:decoration-teal-800"
                         href={row.href}
                       >

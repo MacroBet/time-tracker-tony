@@ -1,5 +1,10 @@
 import "server-only";
-import { readScheduleArea, type ScheduleArea } from "@/lib/schedule-area";
+import {
+  emptyAreaCounts,
+  readScheduleArea,
+  type ScheduleAreaCounts,
+  type ScheduleArea,
+} from "@/lib/schedule-area";
 import { z } from "zod";
 import { loadScheduleData, snapshotProgress } from "./project-progress";
 import { json } from "./http";
@@ -211,7 +216,7 @@ function scheduleTotals(
   selectedArea?: ScheduleArea,
 ) {
   const counted = filteredSummary ? matching : index.activities;
-  const overdueByArea = new Map<string | null, number>();
+  const byArea = new Map<string | null, ScheduleAreaCounts>();
   let overdueInMultipleAreas = 0;
   let completed = 0,
     late = 0;
@@ -227,11 +232,17 @@ function scheduleTotals(
             ? row.areas
             : [null];
       if (status === "late" && areas.length > 1) overdueInMultipleAreas++;
-      for (const area of areas)
-        overdueByArea.set(
-          area,
-          (overdueByArea.get(area) ?? 0) + Number(status === "late"),
-        );
+      for (const area of areas) {
+        let group = byArea.get(area);
+        if (!group) {
+          group = emptyAreaCounts(area);
+          byArea.set(area, group);
+        }
+        group.matching++;
+        if (status === "late") group.late++;
+        if (status === "completed") group.completed++;
+        group.l3[row.l3SignedOff ?? "unknown"]++;
+      }
     }
   }
   // The unfiltered Overview already visited every area in its authorised working register.
@@ -239,15 +250,20 @@ function scheduleTotals(
     filteredSummary &&
     selectedArea === undefined &&
     counted.length === index.activities.length
-      ? [...overdueByArea.keys()].filter((area) => area !== null)
+      ? [...byArea.keys()].filter((area) => area !== null)
       : [...new Set(index.activities.flatMap((row) => row.areas ?? []))]
   ).sort();
   return {
     completed,
     late,
     ...(filteredSummary && {
-      overdueByArea: [...overdueByArea]
-        .map(([area, count]) => ({ area, count }))
+      // Large area directories continue to use a scoped read on selection.
+      ...(selectedArea === undefined &&
+        byArea.size <= 128 && {
+          areaCounts: [...byArea.values()],
+        }),
+      overdueByArea: [...byArea.values()]
+        .map(({ area, late: count }) => ({ area, count }))
         .sort(
           (a, b) =>
             b.count - a.count ||
@@ -278,6 +294,13 @@ export async function readDashboardMetrics(projectId: string, pageUser?: User) {
     true,
     pageUser,
   );
+  return dashboardMetricsFromSnapshot(projectId, snapshot);
+}
+
+export function dashboardMetricsFromSnapshot(
+  projectId: string,
+  snapshot: Awaited<ReturnType<typeof loadScheduleData>>,
+) {
   const asOf = projectDate();
   const index = scheduleRegister(snapshot.state, snapshot.source);
   return {

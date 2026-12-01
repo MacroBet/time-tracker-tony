@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
@@ -81,44 +82,38 @@ export function DocumentRequirementsEditor({
             >
               <label className="text-sm">
                 Tag
-                <select
+                <FieldSelect
                   aria-label={`Document ${index + 1} tag`}
-                  className="mt-1 h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  className="mt-1"
                   value={row.level}
-                  onChange={(event) =>
-                    edit(row.id, { level: event.target.value as Level })
+                  onValueChange={(selectedValue) =>
+                    edit(row.id, { level: selectedValue as Level })
                   }
-                >
-                  {LEVELS.map((level) => (
-                    <option
-                      key={level}
-                      disabled={
-                        level !== row.level &&
-                        (values[level]?.length ?? 0) >= 50
-                      }
-                    >
-                      {level}
-                    </option>
-                  ))}
-                </select>
+                  options={LEVELS.map((level) => ({
+                    value: level,
+                    label: level,
+                    disabled:
+                      level !== row.level && (values[level]?.length ?? 0) >= 50,
+                  }))}
+                />
               </label>
               <label className="min-w-0 text-sm">
                 Phase
-                <select
+                <FieldSelect
                   aria-label={`Document ${index + 1} phase`}
-                  className="mt-1 h-11 w-full rounded-md border border-slate-300 bg-white px-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
+                  className="mt-1"
                   value={row.phase ?? ""}
-                  onChange={(event) =>
-                    edit(row.id, { phase: event.target.value || undefined })
+                  onValueChange={(selectedValue) =>
+                    edit(row.id, { phase: selectedValue || undefined })
                   }
-                >
-                  <option value="">All phases</option>
-                  {phaseOptions.map((phase) => (
-                    <option key={phase} value={phase}>
-                      {phase}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "All phases" },
+                    ...phaseOptions.map((phase) => ({
+                      value: phase,
+                      label: phase,
+                    })),
+                  ]}
+                />
               </label>
               <label className="min-w-0 text-sm">
                 Document name

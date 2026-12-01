@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { homeFor, type User, type Role } from "../src/lib/domain";
+import { projectEntryPath } from "../src/lib/recent-project";
 import { hasModule, MODULES, type Module } from "../src/lib/commissioning";
 
 const user = (role: Role, modules?: Module[]): User => ({
@@ -78,4 +79,27 @@ test("every module combination resolves to a role-permitted route that passes it
       assert.deepEqual(profile, before);
     }
   }
+});
+
+test("returning managers open the saved project without changing first-use, setup, or worker destinations", () => {
+  const recent = "Area B/&=1";
+  const target = new URL(
+    projectEntryPath("/overview", "manager", recent, false),
+    "https://example.test",
+  );
+  assert.equal(target.pathname, "/overview");
+  assert.equal(target.searchParams.get("recentProject"), recent);
+  assert.equal(
+    projectEntryPath("/overview", "manager", null, false),
+    "/overview",
+  );
+  assert.equal(
+    projectEntryPath("/overview", "admin", null, false),
+    "/projects",
+  );
+  assert.equal(projectEntryPath("/overview", "admin", recent, true), "/setup");
+  assert.equal(
+    projectEntryPath("/my-tasks", "worker", recent, true),
+    "/my-tasks",
+  );
 });

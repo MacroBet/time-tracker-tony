@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -517,19 +518,20 @@ function Schedule({ project }: { project: Project }) {
                 </Button>
                 <label className="block text-xs">
                   Group assets by
-                  <select
+                  <FieldSelect
                     aria-label="Group assets by"
-                    className="field-select mt-1"
+                    className="mt-1"
                     value={groupBy}
-                    onChange={(e) =>
-                      setGroupBy(e.target.value as typeof groupBy)
+                    onValueChange={(selectedValue) =>
+                      setGroupBy(selectedValue as typeof groupBy)
                     }
-                  >
-                    <option value="location">Location</option>
-                    <option value="phase">Phase</option>
-                    <option value="floor">Floor</option>
-                    <option value="area">Area</option>
-                  </select>
+                    options={[
+                      { value: "location", label: "Location" },
+                      { value: "phase", label: "Phase" },
+                      { value: "floor", label: "Floor" },
+                      { value: "area", label: "Area" },
+                    ]}
+                  />
                 </label>
                 <div className="max-h-96 overflow-y-auto grid gap-2 sm:col-span-2 sm:grid-cols-2 xl:grid-cols-3">
                   {[...new Set(state.assets.map((a) => a.equipmentType))]
@@ -1029,31 +1031,31 @@ function ActivityEditor({
                   <div key={index} className="flex flex-wrap items-end gap-2">
                     <label className="text-sm grow min-w-48">
                       Predecessor
-                      <select
+                      <FieldSelect
                         aria-label={`Predecessor ${index + 1}`}
-                        className="field-select mt-1"
+                        className="mt-1"
                         required
                         value={link.activityId}
-                        onChange={(e) => {
+                        onValueChange={(selectedValue) => {
                           invalidate();
                           setLinks(
                             links.map((p, i) =>
                               i === index
-                                ? { ...p, activityId: e.target.value }
+                                ? { ...p, activityId: selectedValue }
                                 : p,
                             ),
                           );
                         }}
-                      >
-                        <option value="">Choose activity</option>
-                        {state.schedule
-                          .filter((r) => r.activityId !== activity.activityId)
-                          .map((r) => (
-                            <option key={r.activityId} value={r.activityId}>
-                              {r.activityId} · {r.name}
-                            </option>
-                          ))}
-                      </select>
+                        options={[
+                          { value: "", label: "Choose activity" },
+                          ...state.schedule
+                            .filter((r) => r.activityId !== activity.activityId)
+                            .map((r) => ({
+                              value: r.activityId,
+                              label: `${r.activityId} · ${r.name}`,
+                            })),
+                        ]}
+                      />
                     </label>
                     <label className="text-sm w-32">
                       Lag (workdays)

@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { ProjectAccess } from "./ProjectAccess";
 import { useState } from "react";
 import Link from "next/link";
@@ -121,19 +122,16 @@ export function TeamPanel() {
             </p>
           </InfoPopover>
         </div>
-        <select
+        <FieldSelect
           aria-label="Team project"
-          className="field-select sm:max-w-xs"
+          className="sm:max-w-xs"
           value={project}
-          onChange={(e) => setProject(e.target.value)}
-        >
-          <option value="all">All supervised projects</option>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
+          onValueChange={setProject}
+          options={[
+            { value: "all", label: "All supervised projects" },
+            ...projects.map((p) => ({ value: p.id, label: p.name })),
+          ]}
+        />
       </div>
       <div className="rounded-xl border bg-white p-4 space-y-3">
         <div className="flex flex-wrap items-end gap-3">
@@ -171,61 +169,63 @@ export function TeamPanel() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <label className="text-xs text-slate-600">
             Company
-            <select
-              className="field-select mt-1"
+            <FieldSelect
+              className="mt-1"
               value={company}
-              onChange={(event) => setCompany(event.target.value)}
-            >
-              <option value="all">All companies</option>
-              {companies.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              onValueChange={setCompany}
+              options={[
+                { value: "all", label: "All companies" },
+                ...companies.map((item) => ({
+                  value: item.id,
+                  label: item.name,
+                })),
+              ]}
+            />
           </label>
           <label className="text-xs text-slate-600">
             Role
-            <select
-              className="field-select mt-1"
+            <FieldSelect
+              className="mt-1"
               value={role}
-              onChange={(event) => setRole(event.target.value)}
-            >
-              <option value="all">All roles</option>
-              {["worker", "supervisor", "manager", "admin"].map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
+              onValueChange={setRole}
+              options={[
+                { value: "all", label: "All roles" },
+                ...["worker", "supervisor", "manager", "admin"].map((item) => ({
+                  value: item,
+                  label: item,
+                })),
+              ]}
+            />
           </label>
           <label className="text-xs text-slate-600">
             Work type
-            <select
-              className="field-select mt-1"
+            <FieldSelect
+              className="mt-1"
               value={workKind}
-              onChange={(event) =>
-                setWorkKind(event.target.value as typeof workKind)
+              onValueChange={(selectedValue) =>
+                setWorkKind(selectedValue as typeof workKind)
               }
-            >
-              <option value="all">All work</option>
-              <option value="tasks">Activities (excluding issues)</option>
-              <option value="issues">Issues only</option>
-            </select>
+              options={[
+                { value: "all", label: "All work" },
+                { value: "tasks", label: "Activities (excluding issues)" },
+                { value: "issues", label: "Issues only" },
+              ]}
+            />
           </label>
           <label className="text-xs text-slate-600">
             Work status
-            <select
-              className="field-select mt-1"
+            <FieldSelect
+              className="mt-1"
               value={workState}
-              onChange={(event) =>
-                setWorkState(event.target.value as typeof workState)
+              onValueChange={(selectedValue) =>
+                setWorkState(selectedValue as typeof workState)
               }
-            >
-              <option value="all">Open and closed</option>
-              <option value="open">Open work</option>
-              <option value="closed">Closed work</option>
-            </select>
+              options={[
+                { value: "all", label: "Open and closed" },
+                { value: "open", label: "Open work" },
+                { value: "closed", label: "Closed work" },
+              ]}
+            />
           </label>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -410,31 +410,26 @@ export function TeamPanel() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="team-account-role">Role</Label>
-                <select
+                <FieldSelect
                   id="team-account-role"
                   name="role"
                   aria-label="Account role"
-                  className="field-select"
-                >
-                  {["worker", "supervisor", "manager", "admin"].map((r) => (
-                    <option key={r}>{r}</option>
-                  ))}
-                </select>
+                  options={["worker", "supervisor", "manager", "admin"].map(
+                    (r) => ({ value: r, label: r }),
+                  )}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="team-account-company">Company</Label>
-                <select
+                <FieldSelect
                   id="team-account-company"
                   name="companyId"
                   aria-label="Account company"
-                  className="field-select"
-                >
-                  {companies.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                  options={companies.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                  }))}
+                />
               </div>
               <fieldset className="space-y-2">
                 <legend className="text-sm mb-2">

@@ -3,7 +3,7 @@ import { FieldMark } from "./FieldMark";
 import { AssistantEntry } from "./AssistantEntry";
 import { ContextualAssistant } from "./ContextualAssistant";
 import { hasModule, type Module } from "@/lib/module-access";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -29,21 +29,12 @@ import {
   ChartNoAxesCombined,
   type LucideIcon,
 } from "lucide-react";
-import { useId, useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore, useTransition } from "react";
 import { toast } from "sonner";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { InfoPopover } from "./InfoPopover";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
+import { FieldSelect } from "./ui/field-select";
 import {
   Sheet,
   SheetTrigger,
@@ -113,6 +104,8 @@ export function AppShell({
     selectProject,
   } = useApp();
   const [refreshing, setRefreshing] = useState(false);
+  const [openingProject, startProjectNavigation] = useTransition();
+  const [nextProject, setNextProject] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const expandedNavigation = useSyncExternalStore(
     subscribeToDesktopNavigation,
@@ -344,6 +337,7 @@ export function AppShell({
               <Link
                 key={n.href}
                 href={n.href}
+                pendingLabel={n.label}
                 aria-current={active(n.href) ? "page" : undefined}
                 title={expandedNavigation ? undefined : n.label}
                 className={`flex min-h-11 items-center rounded-lg text-sm transition-colors focus-visible:outline-2 focus-visible:outline-blue-300 ${desktopNavItemLayout} ${active(n.href) ? "sidebar-link-active text-white" : "hover:bg-white/5 hover:text-white"}`}
@@ -372,6 +366,7 @@ export function AppShell({
                     prefetch={false}
                     key={item.href}
                     href={item.href}
+                    pendingLabel={item.label}
                     aria-current={active(item.href) ? "page" : undefined}
                     title={expandedNavigation ? undefined : item.label}
                     className={`flex min-h-11 items-center rounded-lg text-[13px] focus-visible:outline-2 focus-visible:outline-blue-300 ${desktopNavItemLayout} ${active(item.href) ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
@@ -399,6 +394,7 @@ export function AppShell({
                 prefetch={false}
                 key={item.href}
                 href={item.href}
+                pendingLabel={item.label}
                 aria-current={active(item.href) ? "page" : undefined}
                 title={expandedNavigation ? undefined : item.label}
                 className={`flex min-h-11 items-center rounded-lg text-xs focus-visible:outline-2 focus-visible:outline-blue-300 ${desktopNavItemLayout} ${active(item.href) ? "bg-white/10 text-white" : "text-slate-400 hover:bg-white/5 hover:text-white"}`}
@@ -525,8 +521,43 @@ export function AppShell({
                     </InfoPopover>
                   </span>
                 )}
-                <Select
+                <FieldSelect
+                  aria-label="Active project"
+                  className="font-medium"
+                  leadingIcon={
+                    <Building2
+                      size={16}
+                      aria-hidden="true"
+                      className="shrink-0 text-muted-foreground"
+                    />
+                  }
+                  placeholder="Select project"
                   value={selectedProjectId}
+                  options={[
+                    ...projects.map((project) => ({
+                      value: project.id,
+                      label: project.name,
+                    })),
+                    {
+                      value: "action:demo",
+                      label: "Explore the demo",
+                      group: "Project actions",
+                    },
+                    ...(currentUser.role === "admin"
+                      ? [
+                          {
+                            value: "action:setup",
+                            label: "Create a project",
+                            group: "Project actions",
+                          },
+                          {
+                            value: "action:resume",
+                            label: "Continue project setup",
+                            group: "Project actions",
+                          },
+                        ]
+                      : []),
+                  ]}
                   onValueChange={(value) => {
                     if (!projects.some((project) => project.id === value)) {
                       if (value === "action:demo") router.push("/demo");
@@ -544,6 +575,22 @@ export function AppShell({
                         );
                       return;
                     }
+                    if (pathname === "/overview") {
+                      if (value === selectedProjectId) return;
+                      setNextProject(
+                        projects.find((project) => project.id === value)
+                          ?.name ?? "",
+                      );
+                      selectProject(value);
+                      startProjectNavigation(() =>
+                        router.replace(
+                          "/overview?" +
+                            new URLSearchParams({ projectId: value }),
+                          { scroll: false },
+                        ),
+                      );
+                      return;
+                    }
                     if (
                       params.has("projectId") &&
                       params.get("projectId") !== value
@@ -557,45 +604,7 @@ export function AppShell({
                       );
                     selectProject(value);
                   }}
-                >
-                  <SelectTrigger
-                    aria-label="Active project"
-                    className="bg-slate-50 font-medium text-slate-800"
-                  >
-                    <Building2 size={16} aria-hidden="true" />
-                    <SelectValue placeholder="Select project">
-                      {
-                        projects.find(
-                          (project) => project.id === selectedProjectId,
-                        )?.name
-                      }
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {projects.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                    <SelectSeparator />
-                    <SelectGroup>
-                      <SelectLabel>Project actions</SelectLabel>
-                      <SelectItem value="action:demo">
-                        Explore the demo
-                      </SelectItem>
-                      {currentUser.role === "admin" && (
-                        <>
-                          <SelectItem value="action:setup">
-                            Create a project
-                          </SelectItem>
-                          <SelectItem value="action:resume">
-                            Continue project setup
-                          </SelectItem>
-                        </>
-                      )}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
+                />
               </div>
             )}
             <div className="flex shrink-0 items-center gap-1 max-[359px]:col-span-2 max-[359px]:row-start-2 max-[359px]:justify-self-end sm:gap-2 lg:ml-auto">
@@ -642,8 +651,17 @@ export function AppShell({
             You are offline. Reconnect before saving updates.
           </div>
         )}
+        {openingProject && nextProject && (
+          <p
+            role="status"
+            className="border-b bg-slate-50 px-4 py-2 text-sm text-slate-700 sm:px-7"
+          >
+            Opening {nextProject}…
+          </p>
+        )}
         <main
           id="main-content"
+          aria-busy={openingProject || undefined}
           tabIndex={-1}
           className={`${wide ? "max-w-[1440px]" : "max-w-3xl"} mx-auto p-4 sm:p-7 space-y-5`}
         >
@@ -667,6 +685,7 @@ export function AppShell({
           <Link
             key={n.href}
             href={n.href}
+            pendingLabel={n.label}
             aria-current={active(n.href) ? "page" : undefined}
             className={`flex min-h-14 min-w-0 flex-col justify-center items-center gap-1 px-1 py-2 text-xs font-medium focus-visible:outline-2 focus-visible:outline-blue-600 ${active(n.href) ? "text-blue-700 bg-blue-50" : "text-slate-600"}`}
           >
@@ -710,7 +729,13 @@ export function AppShell({
                       prefetch={false}
                       key={item.href}
                       href={item.href}
-                      onClick={() => setMoreOpen(false)}
+                      pendingLabel={item.label}
+                      onClick={
+                        pathname === "/overview" &&
+                        !item.href.startsWith("/overview")
+                          ? undefined
+                          : () => setMoreOpen(false)
+                      }
                       aria-current={active(item.href) ? "page" : undefined}
                       className={`flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600 ${active(item.href) ? "bg-blue-50 text-blue-700" : "text-slate-800 hover:bg-slate-50"}`}
                     >
@@ -726,7 +751,12 @@ export function AppShell({
                     prefetch={false}
                     key={item.href}
                     href={item.href}
-                    onClick={() => setMoreOpen(false)}
+                    pendingLabel={item.label}
+                    onClick={
+                      pathname === "/overview"
+                        ? undefined
+                        : () => setMoreOpen(false)
+                    }
                     aria-current={active(item.href) ? "page" : undefined}
                     className={`flex min-h-12 items-center gap-3 rounded-lg px-3 text-sm focus-visible:outline-2 focus-visible:outline-blue-600 ${active(item.href) ? "bg-blue-50 text-blue-700" : "text-slate-800 hover:bg-slate-50"}`}
                   >

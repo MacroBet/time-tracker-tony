@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowRight, FolderPlus } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";

@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -244,18 +245,16 @@ export function CreateProjectForm({
             </label>
             <label className="text-sm">
               Company
-              <select
+              <FieldSelect
                 name="companyId"
                 required
                 defaultValue={currentUser.companyId}
-                className="field-select mt-1"
-              >
-                {companies.map((company) => (
-                  <option key={company.id} value={company.id}>
-                    {company.name}
-                  </option>
-                ))}
-              </select>
+                className="mt-1"
+                options={companies.map((company) => ({
+                  value: company.id,
+                  label: company.name,
+                }))}
+              />
             </label>
           </fieldset>
           <p className="max-w-prose text-xs text-slate-600">

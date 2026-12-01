@@ -21,6 +21,7 @@ import {
   defaultWorkspaceProject,
   readRecentProject,
   recentProjectKey,
+  recentProjectCookie,
 } from "@/lib/recent-project";
 function workspaceProjectSelection(userId: string, mode: Bootstrap["mode"]) {
   let selected: string | null = null;
@@ -43,6 +44,7 @@ function workspaceProjectSelection(userId: string, mode: Bootstrap["mode"]) {
       } catch {
         /* The selected project remains available in this tab. */
       }
+      document.cookie = `${recentProjectCookie(userId, mode)}=${encodeURIComponent(id)}; Path=/overview; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
       listeners.forEach((listener) => listener());
     },
   };
@@ -54,6 +56,7 @@ interface AppContextType extends Bootstrap {
   isOnline: boolean;
   syncTime: ReturnType<typeof workspaceSyncTime>;
   refreshData: () => Promise<void>;
+  readOverviewDetails: () => Promise<void>;
   logout: () => Promise<void>;
   mutate: <T>(url: string, options: RequestInit) => Promise<T>;
 }
@@ -102,23 +105,26 @@ export function AppProvider({
     (project) => project.id === requested,
   )?.id;
   const defaultId = defaultWorkspaceProject(data.projects, data.mode)?.id ?? "";
+  const servedId = data.overview ? (data.overview.projectId ?? "") : undefined;
   // Persisting an already-rendered deep link must not interrupt hydration.
   const projectId = useSyncExternalStore(
     selection.subscribe,
     () => {
+      if (servedId !== undefined) return servedId;
       if (linkedId) return linkedId;
       const recent = selection.read();
       return (
         data.projects.find((project) => project.id === recent)?.id ?? defaultId
       );
     },
-    () => linkedId ?? defaultId,
+    () => servedId ?? linkedId ?? defaultId,
   );
   const selectProject = selection.select;
   // Apply authorised deep links during server render, then retain that choice for other routes.
   useEffect(() => {
-    if (linkedId) selectProject(linkedId);
-  }, [linkedId, selectProject]);
+    const current = servedId ?? linkedId;
+    if (current) selectProject(current);
+  }, [linkedId, servedId, selectProject]);
   const [syncTime] = useState(workspaceSyncTime);
   const isOnline = useSyncExternalStore(
     subscribeOnline,
@@ -130,15 +136,35 @@ export function AppProvider({
   const validator = useRef<string | null>(initialValidator);
   const displayed = useRef(initialData);
   const leaving = useRef(false);
+  useEffect(() => {
+    leaving.current = false;
+    return () => {
+      leaving.current = true;
+    };
+  }, []);
+  const detailed = useRef(initialData.overview?.detailed ?? false);
+  const detailRequest = useRef<Promise<void> | null>(null);
   const [recheckingAccess, setRecheckingAccess] = useState(false);
   const refreshData = useCallback(async () => {
     const order = ++syncOrder.current.started;
     try {
-      let next = await readWorkspaceUpdate(validator.current);
+      const projection = displayed.current.overview;
+      const params = new URLSearchParams({ scope: "overview" });
+      const active =
+        projection?.projectId ??
+        (projection
+          ? new URLSearchParams(location.search).get("projectId")
+          : null);
+      if (active) params.set("projectId", active);
+      if (detailed.current) params.set("detail", "1");
+      const endpoint = projection
+        ? "/api/bootstrap?" + params
+        : "/api/bootstrap";
+      let next = await readWorkspaceUpdate(validator.current, endpoint);
       if (leaving.current || order < syncOrder.current.applied) return;
       // Another refresh may have applied changed data while this conditional read was in flight.
       if (!next.data && validator.current !== next.validator)
-        next = await readWorkspaceUpdate(null);
+        next = await readWorkspaceUpdate(null, endpoint);
       if (leaving.current || order < syncOrder.current.applied) return;
       syncOrder.current.applied = order;
       const change =
@@ -161,7 +187,8 @@ export function AppProvider({
         !leaving.current &&
         order >= syncOrder.current.applied &&
         error instanceof ApiRequestError &&
-        error.status === 401
+        (error.status === 401 ||
+          (error.status === 403 && displayed.current.overview))
       ) {
         leaving.current = true;
         setRecheckingAccess(true);
@@ -170,6 +197,14 @@ export function AppProvider({
       throw error;
     }
   }, [syncTime]);
+  const readOverviewDetails = useCallback(() => {
+    if (!displayed.current.overview || displayed.current.overview.detailed)
+      return Promise.resolve();
+    detailed.current = true;
+    return (detailRequest.current ??= refreshData().finally(() => {
+      detailRequest.current = null;
+    }));
+  }, [refreshData]);
   useEffect(() => {
     let refreshing = false;
     const refresh = () => {
@@ -237,6 +272,7 @@ export function AppProvider({
         isOnline,
         syncTime,
         refreshData,
+        readOverviewDetails,
         logout,
         mutate,
       }}

@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { hasModule } from "@/lib/module-access";
 import { useState, useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
@@ -133,19 +134,16 @@ export function FeedbackButton() {
             <fieldset disabled={busy} className="min-w-0 space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="feedback-project">Project</Label>
-                <select
+                <FieldSelect
                   id="feedback-project"
                   value={projectId}
-                  onChange={(e) => setProjectId(e.target.value)}
-                  className="field-select"
+                  onValueChange={setProjectId}
                   required
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+                  options={projects.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                  }))}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="feedback-description">What happened?</Label>

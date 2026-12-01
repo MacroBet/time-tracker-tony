@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { apiRequest } from "@/lib/api-client";
 import type { ReportReadiness } from "@/lib/report-readiness";
 import { useApp } from "../contexts/AppContext";

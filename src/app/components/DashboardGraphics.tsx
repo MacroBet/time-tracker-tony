@@ -1,7 +1,8 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowUpRight } from "lucide-react";
 import {
   statusLabels,
@@ -54,7 +55,7 @@ export function DashboardTaskGraphics({
   tasks: Task[];
   onOpen: OpenReport;
 }) {
-  const { currentUser } = useApp();
+  const { currentUser, overview } = useApp();
   if (!hasModule(currentUser, "tasks")) return null;
   const summary = taskProgress(tasks);
   const state = commissioning(project);
@@ -270,7 +271,7 @@ export function DashboardTaskGraphics({
           ? `${number(state.sourceProgrammeSummary.activities)} imported source activities · `
           : ""}
         {canReadScheduleRecords(currentUser) &&
-          `${number(state.schedule.length)} managed activities · `}
+          `${number(overview?.managedActivities ?? state.schedule.length)} managed activities · `}
         {number(state.assets.length)} assets. Schedule activities are separate
         from task counts.
       </p>
@@ -363,66 +364,72 @@ function DashboardTagSession({
       <div className="grid gap-3 border-b bg-slate-50 px-4 py-3 sm:grid-cols-3 sm:px-5">
         <label className="min-w-0 text-xs font-medium text-slate-700">
           Group tags by
-          <select
-            className="field-select mt-1 w-full"
+          <FieldSelect
+            className="mt-1 w-full"
             value={groupBy}
-            onChange={(event) => {
-              setGroupBy(event.target.value as DashboardTagGroupBy);
+            onValueChange={(selectedValue) => {
+              setGroupBy(selectedValue as DashboardTagGroupBy);
               setShowAllGroups(false);
             }}
-          >
-            <option value="level">Tag level</option>
-            <option value="vendor">Vendor</option>
-            <option value="discipline">Discipline</option>
-          </select>
+            options={[
+              { value: "level", label: "Tag level" },
+              { value: "vendor", label: "Vendor" },
+              { value: "discipline", label: "Discipline" },
+            ]}
+          />
         </label>
         <label className="min-w-0 text-xs font-medium text-slate-700">
           Vendor · equipment supplier
-          <select
-            className="field-select mt-1 w-full"
+          <FieldSelect
+            className="mt-1 w-full"
             value={filters.vendor ?? ""}
-            onChange={(event) => {
+            onValueChange={(selectedValue) => {
               setFilters({
                 ...filters,
-                vendor: event.target.value || undefined,
+                vendor: selectedValue || undefined,
               });
               setShowAllGroups(false);
             }}
-          >
-            <option value="">All vendors</option>
-            {scoped.vendors.map((vendor) => (
-              <option key={vendor} value={vendor}>
-                {vendor}
-              </option>
-            ))}
-            {scoped.missingVendor && (
-              <option value={MISSING_TAG_VALUE}>Vendor not recorded</option>
-            )}
-          </select>
+            options={[
+              { value: "", label: "All vendors" },
+              ...scoped.vendors.map((vendor) => ({
+                value: vendor,
+                label: vendor,
+              })),
+              ...(scoped.missingVendor
+                ? [{ value: MISSING_TAG_VALUE, label: "Vendor not recorded" }]
+                : []),
+            ]}
+          />
         </label>
         <label className="min-w-0 text-xs font-medium text-slate-700">
           Discipline
-          <select
-            className="field-select mt-1 w-full"
+          <FieldSelect
+            className="mt-1 w-full"
             value={filters.discipline ?? ""}
-            onChange={(event) => {
+            onValueChange={(selectedValue) => {
               setFilters({
                 ...filters,
-                discipline: event.target.value || undefined,
+                discipline: selectedValue || undefined,
               });
               setShowAllGroups(false);
             }}
-          >
-            <option value="">All disciplines</option>
-            {scoped.disciplines.map((discipline) => (
-              <option key={discipline} value={discipline}>
-                {discipline}
-              </option>
-            ))}
-            {scoped.missingDiscipline && (
-              <option value={MISSING_TAG_VALUE}>Discipline not recorded</option>
-            )}
-          </select>
+            options={[
+              { value: "", label: "All disciplines" },
+              ...scoped.disciplines.map((discipline) => ({
+                value: discipline,
+                label: discipline,
+              })),
+              ...(scoped.missingDiscipline
+                ? [
+                    {
+                      value: MISSING_TAG_VALUE,
+                      label: "Discipline not recorded",
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </label>
       </div>
       <div className="grid divide-y lg:grid-cols-2 lg:divide-x lg:divide-y-0">
@@ -721,6 +728,7 @@ function BlockerList({
           {(showAll ? records : records.slice(0, 3)).map((record) => (
             <li key={record.id}>
               <Link
+                prefetch={false}
                 href={record.href}
                 className="flex min-h-11 items-center gap-2 break-words py-2 text-sm text-blue-700 underline underline-offset-4"
               >

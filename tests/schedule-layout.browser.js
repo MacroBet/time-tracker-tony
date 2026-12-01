@@ -8,8 +8,14 @@ async (page) => {
   check(session.mode === "demo", "Demo mode required");
   await page.reload();
   await page.setViewportSize({width:1440, height:1000});
-  const scale = page.getByLabel("Gantt scale");
-  check(await scale.inputValue() === "day", "Initial scale is not Days");
+  const timeline = page.getByRole("button", {name:/^Timeline (Days|Weeks|Months)/});
+  async function setScale(label) {
+    await timeline.click();
+    await page.getByRole("combobox", {name:"Timeline time units"}).click();
+    await page.getByRole("option", {name:label, exact:true}).click();
+    await page.keyboard.press("Escape");
+  }
+  check((await timeline.textContent()).includes("Days"), "Initial scale is not Days");
   const panel = page.locator("main aside");
   const browser = panel.locator("details").first();
   const summary = browser.locator("summary").first();
@@ -24,10 +30,11 @@ async (page) => {
   await panel.evaluate(el => el.scrollIntoView({block:"start"}));
   await page.evaluate(() => window.scrollBy(0,-160));
   await page.screenshot({path:"/private/tmp/tony-schedule-layout-desktop.png", animations:"disabled"});
-  await scale.selectOption("month");
+  await setScale("Months");
   await summary.click();
-  await page.getByLabel("Group assets by").selectOption("phase");
-  check(await scale.inputValue() === "month", "Rerender reset chosen scale");
+  await page.getByRole("combobox", {name:"Group assets by"}).click();
+  await page.getByRole("option", {name:"Phase", exact:true}).click();
+  check((await timeline.textContent()).includes("Months"), "Rerender reset chosen scale");
   const type = browser.locator("details").first();
   await type.locator("summary").first().click();
   const group = type.locator("details").first();
@@ -40,10 +47,10 @@ async (page) => {
   await summary.click();
   check((await summary.textContent()).includes(selectedName), "Closed summary loses selection label");
   check(await gantt.locator("tbody tr").count() === filtered, "Closing discarded filter");
-  await scale.selectOption("week");
+  await setScale("Weeks");
   await summary.click();
-  check(await scale.inputValue() === "week", "Opening panel reset Weeks");
-  await scale.selectOption("day");
+  check((await timeline.textContent()).includes("Weeks"), "Opening panel reset Weeks");
+  await setScale("Days");
   const times = gantt.locator("time");
   check(await times.count() === 35, "Daily columns changed");
   check(await times.first().evaluate(el => el.parentElement.getBoundingClientRect().width) === 48, "Day width changed");

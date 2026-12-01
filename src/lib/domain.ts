@@ -119,6 +119,11 @@ export interface AppData {
 export interface Bootstrap extends AppData {
   currentUser: User;
   mode: "demo" | "neon";
+  overview?: {
+    projectId: string | null;
+    detailed: boolean;
+    managedActivities: number;
+  };
 }
 export const emptyData: AppData = {
   companies: [],

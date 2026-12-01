@@ -117,7 +117,7 @@
   color: #405849;
   font-size: 13px;
 }
-.filters select {
+.filters [data-slot="select-trigger"] {
   margin: 0;
   min-width: 100px;
   border-color: #a1b3a5;
@@ -226,7 +226,7 @@
     min-width: 0;
     display: block;
   }
-  .filters select {
+  .filters [data-slot="select-trigger"] {
     min-width: 0;
     padding: 7px;
     margin-top: 3px;

@@ -24,13 +24,7 @@ import {
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
+import { FieldSelect } from "./ui/field-select";
 
 const changed = "fieldtrack:view-preference";
 export function useProjectView(project?: Project) {
@@ -149,45 +143,44 @@ function ViewEditor({
       </ul>
       <label className="block text-sm font-medium">
         Schedule calendar scale
-        <Select
+        <FieldSelect
+          className="mt-1"
+          aria-label="Default schedule calendar scale"
           value={value.calendarScale}
-          onValueChange={(
-            calendarScale: ProjectViewDefaults["calendarScale"],
-          ) => onChange({ ...value, calendarScale }, "calendarScale")}
-        >
-          <SelectTrigger
-            className="mt-1"
-            aria-label="Default schedule calendar scale"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="day">DAY · Days</SelectItem>
-            <SelectItem value="week">WK · Weeks</SelectItem>
-            <SelectItem value="month">MTH · Months</SelectItem>
-          </SelectContent>
-        </Select>
+          onValueChange={(scale) =>
+            onChange(
+              {
+                ...value,
+                calendarScale: scale as ProjectViewDefaults["calendarScale"],
+              },
+              "calendarScale",
+            )
+          }
+          options={[
+            { value: "day", label: "DAY · Days" },
+            { value: "week", label: "WK · Weeks" },
+            { value: "month", label: "MTH · Months" },
+          ]}
+        />
       </label>
       <label className="block text-sm font-medium">
         Schedule duration
-        <Select
+        <FieldSelect
+          className="mt-1"
+          aria-label="Default schedule duration"
           value={value.durationMode}
-          onValueChange={(durationMode: ProjectViewDefaults["durationMode"]) =>
-            onChange({ ...value, durationMode })
+          onValueChange={(mode) =>
+            onChange({
+              ...value,
+              durationMode: mode as ProjectViewDefaults["durationMode"],
+            })
           }
-        >
-          <SelectTrigger
-            className="mt-1"
-            aria-label="Default schedule duration"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="days">Days</SelectItem>
-            <SelectItem value="hours">Hours</SelectItem>
-            <SelectItem value="hidden">Hidden</SelectItem>
-          </SelectContent>
-        </Select>
+          options={[
+            { value: "days", label: "Days" },
+            { value: "hours", label: "Hours" },
+            { value: "hidden", label: "Hidden" },
+          ]}
+        />
       </label>
     </div>
   );

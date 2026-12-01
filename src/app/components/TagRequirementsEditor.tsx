@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from "lucide-react";
@@ -28,7 +29,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { TagStepSuggestions } from "./TagStepSuggestions";
 
-const select = "field-select mt-1 min-h-11 w-full";
+const select = "mt-1 min-h-11 w-full";
 type Props = {
   projectId: string;
   state: ProjectChecksheetState;
@@ -47,20 +48,17 @@ export function TagRequirementsEditor(props: Props) {
     <section className="space-y-5">
       <label className="block max-w-xs text-sm font-medium">
         Tag level
-        <select
+        <FieldSelect
           className={select}
           aria-label="Tag level"
           value={level}
-          onChange={(e) => {
-            const next = e.target.value as Level;
+          onValueChange={(selectedValue) => {
+            const next = selectedValue as Level;
             setLevel(next);
             if (!opened.includes(next)) setOpened([...opened, next]);
           }}
-        >
-          {LEVELS.map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </select>
+          options={LEVELS.map((l) => ({ value: l, label: l }))}
+        />
       </label>
       {opened.map((item) => (
         <div key={item} hidden={item !== level}>
@@ -536,7 +534,7 @@ function LevelEditor({
                         {key === "responsibleRole"
                           ? "Responsible role"
                           : "Verification role"}
-                        <select
+                        <FieldSelect
                           className={select}
                           aria-label={
                             key === "responsibleRole"
@@ -544,24 +542,27 @@ function LevelEditor({
                               : "Verification role"
                           }
                           value={selectedStep[key] ?? ""}
-                          onChange={(e) =>
-                            edit({ [key]: e.target.value || undefined })
+                          onValueChange={(selectedValue) =>
+                            edit({ [key]: selectedValue || undefined })
                           }
-                        >
-                          <option value="">
-                            {key === "responsibleRole"
-                              ? "Assign role"
-                              : "No verifier"}
-                          </option>
-                          {[
-                            ...new Set([
-                              ...roles,
-                              ...(selectedStep[key] ? [selectedStep[key]] : []),
-                            ]),
-                          ].map((r) => (
-                            <option key={r}>{r}</option>
-                          ))}
-                        </select>
+                          options={[
+                            {
+                              value: "",
+                              label:
+                                key === "responsibleRole"
+                                  ? "Assign role"
+                                  : "No verifier",
+                            },
+                            ...[
+                              ...new Set([
+                                ...roles,
+                                ...(selectedStep[key]
+                                  ? [selectedStep[key]]
+                                  : []),
+                              ]),
+                            ].map((r) => ({ value: r, label: r })),
+                          ]}
+                        />
                       </label>
                     ),
                   )}
@@ -570,7 +571,7 @@ function LevelEditor({
                       {field === "assigneeId"
                         ? "Assigned member"
                         : "Verifying member"}
-                      <select
+                      <FieldSelect
                         className={select}
                         aria-label={
                           field === "assigneeId"
@@ -578,36 +579,33 @@ function LevelEditor({
                             : "Verifying member"
                         }
                         value={selectedStep[field] ?? ""}
-                        onChange={(e) =>
-                          edit({ [field]: e.target.value || undefined })
+                        onValueChange={(selectedValue) =>
+                          edit({ [field]: selectedValue || undefined })
                         }
-                      >
-                        <option value="">Select a member (optional)</option>
-                        {users.map((u) => (
-                          <option value={u.id} key={u.id}>
-                            {u.name}
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: "", label: "Select a member (optional)" },
+                          ...users.map((u) => ({ value: u.id, label: u.name })),
+                        ]}
+                      />
                     </label>
                   ))}
                   <label className="text-sm">
                     Linked managed activity
-                    <select
+                    <FieldSelect
                       className={select}
                       aria-label="Linked managed activity"
                       value={selectedStep.linkedActivityId ?? ""}
-                      onChange={(e) =>
-                        edit({ linkedActivityId: e.target.value || undefined })
+                      onValueChange={(selectedValue) =>
+                        edit({ linkedActivityId: selectedValue || undefined })
                       }
-                    >
-                      <option value="">Select an activity (optional)</option>
-                      {schedule.map((s) => (
-                        <option key={s.activityId} value={s.activityId}>
-                          {s.activityId} · {s.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "Select an activity (optional)" },
+                        ...schedule.map((s) => ({
+                          value: s.activityId,
+                          label: `${s.activityId} · ${s.name}`,
+                        })),
+                      ]}
+                    />
                   </label>
                 </div>
                 {(selectedStep.assigneeId || selectedStep.verifierId) && (

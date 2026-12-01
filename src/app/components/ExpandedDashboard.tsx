@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import {
   isClosed,

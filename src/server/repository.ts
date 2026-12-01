@@ -1,5 +1,12 @@
 import { workspaceBootstrapQuery } from "./db/workspace-bootstrap";
 import {
+  overviewWorkspaceQuery,
+  type OverviewSelection,
+} from "./db/overview-workspace";
+import { defaultWorkspaceProject } from "@/lib/recent-project";
+import { checksheetSummaries } from "@/lib/checksheet-summaries";
+import { emptyChecksheetState } from "@/lib/checksheets";
+import {
   programmeSourceMetadataQuery,
   programmeSourceProjectionQuery,
 } from "./db/programme-source-read";
@@ -33,10 +40,11 @@ import { db } from "./db/client";
 import * as tables from "./db/schema";
 import { dataMode } from "./config";
 import { createDemoData } from "@/lib/demo-data";
-import { scopeData } from "@/lib/permissions";
+import { canReadScheduleRecords, scopeData } from "@/lib/permissions";
 import {
   emptyData,
   type AppData,
+  type Bootstrap,
   type User,
   type Task,
   type Shift,
@@ -357,6 +365,146 @@ export async function loadData(user: User): Promise<AppData> {
   const data = clean<AppData>(snapshot.rows[0]);
   if (!data.memberships.length) return { ...data, users: [user] };
   return scopeData(user, data);
+}
+/** A directory for navigation and the one authorised project used by the dashboard. */
+export async function loadOverviewWorkspace(
+  user: User,
+  selection: OverviewSelection,
+  detailed = false,
+  includeMetrics = false,
+) {
+  requireCondition(
+    user.role !== "worker" &&
+      (hasModule(user, "dashboard") || hasModule(user, "reports")),
+    403,
+    "Dashboard access is required.",
+  );
+  let raw: AppData;
+  let projectId: string | null;
+  let managed: number;
+  let demoSource: SourceProgramme | undefined;
+  const mode = usingDemo() ? "demo" : "neon";
+  if (mode === "demo") {
+    const data = demo().data;
+    const mine = new Set(
+      data.memberships
+        .filter((m) => m.userId === user.id)
+        .map((m) => m.projectId),
+    );
+    const directory = data.projects.filter((p) => mine.has(p.id));
+    const selected = selection.resolveRecent
+      ? directory.length === 1
+        ? directory[0]
+        : undefined
+      : selection.projectId
+        ? directory.find((p) => p.id === selection.projectId)
+        : (directory.find((p) => p.id === selection.recentProject) ??
+          defaultWorkspaceProject(directory, mode));
+    projectId = selected?.id ?? null;
+    managed = selected?.commissioning?.schedule.length ?? 0;
+    demoSource = includeMetrics
+      ? selected?.commissioning?.sourceProgramme
+      : undefined;
+    raw = {
+      ...emptyData,
+      companies: data.companies,
+      users: data.users,
+      memberships: data.memberships.filter(
+        (m) => m.userId === user.id || m.projectId === projectId,
+      ),
+      projects: directory.map((p) =>
+        p.id === projectId
+          ? withoutProgrammeSource(withoutProjectAudit(p))
+          : {
+              id: p.id,
+              name: p.name,
+              location: p.location,
+              companyId: p.companyId,
+            },
+      ),
+      tasks: data.tasks.filter((t) => t.projectId === projectId),
+    };
+  } else {
+    const result = await db().execute(
+      overviewWorkspaceQuery(user, selection, detailed, includeMetrics),
+    );
+    const row = clean<
+      Pick<
+        AppData,
+        "projects" | "memberships" | "users" | "tasks" | "companies"
+      > & { projectId?: string; managed: number }
+    >(result.rows[0]);
+    projectId = row.projectId ?? null;
+    managed = row.managed;
+    raw = {
+      ...emptyData,
+      projects: row.projects,
+      memberships: row.memberships,
+      users: row.users,
+      tasks: row.tasks,
+      companies: row.companies,
+    };
+  }
+  const selected = raw.projects.find((p) => p.id === projectId);
+  const original = commissioning(selected);
+  const scoped = scopeData(user, raw);
+  if (!scoped.users.length) scoped.users = [user];
+  if (!detailed) {
+    scoped.projects = scoped.projects.map((p) => {
+      if (!p.commissioning) return p;
+      const state = p.commissioning;
+      return {
+        ...p,
+        commissioning: {
+          version: state.version,
+          config: state.config,
+          assets: state.assets,
+          schedule: [],
+          revisions: [],
+          sourceProgrammeSummary: state.sourceProgrammeSummary,
+          bimProgress: state.bimProgress,
+          ...(state.checksheets
+            ? {
+                checksheets: {
+                  ...emptyChecksheetState(),
+                  summaries: checksheetSummaries(state.checksheets),
+                },
+              }
+            : {}),
+        },
+      };
+    });
+  }
+  const data: Bootstrap = {
+    ...scoped,
+    currentUser: user,
+    mode,
+    overview: {
+      projectId,
+      detailed,
+      managedActivities: canReadScheduleRecords(user) ? managed : 0,
+    },
+  };
+  // The same MVCC row feeds the management metrics, including for a server-selected default.
+  const schedule =
+    includeMetrics && hasModule(user, "dashboard") && projectId
+      ? scheduleAtRevision(
+          projectId,
+          user.id,
+          {
+            version: original.version,
+            programmeId: original.programmeId,
+            levelMilestones: original.config.levelMilestones,
+            workingSchedule: original.workingSchedule,
+            schedule: original.schedule,
+            assets: original.assets,
+            sourceProgrammeSummary: original.sourceProgrammeSummary,
+            sourceProgrammeContentHash: original.sourceProgrammeContentHash,
+          },
+          demoSource,
+        )
+      : undefined;
+  return { data, schedule };
 }
 /** Fresh, project-scoped assistant/report read; never reuse the full workspace bootstrap for each tool. */
 export async function loadCopilotData(
@@ -1054,6 +1202,15 @@ export async function loadDashboardSchedule(
     // Columns map to the persisted register. SQL NULL is an absent optional field.
     state = result.rows[0] as ScheduleSnapshot;
   }
+  return scheduleAtRevision(projectId, userId, state, demoSource);
+}
+
+async function scheduleAtRevision(
+  projectId: string,
+  userId: string,
+  state: ScheduleSnapshot,
+  demoSource?: SourceProgramme,
+) {
   const source = await sourceIndexAtRevision(
     projectId,
     userId,

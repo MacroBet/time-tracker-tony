@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { dueDateFor, commissioning, hasModule } from "@/lib/commissioning";
 import { Fragment, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -290,22 +291,19 @@ function ProjectTaskList({ currentProject }: { currentProject: Project }) {
     return (
       <label className="text-xs text-slate-600 space-y-1">
         {label}
-        <select
+        <FieldSelect
           aria-label={label}
-          className="field-select bg-white"
+          className="bg-white"
           value={value}
-          onChange={(e) => {
-            set(e.target.value);
+          onValueChange={(selectedValue) => {
+            set(selectedValue);
             resetSelection();
           }}
-        >
-          <option value="all">All {label.toLowerCase()}</option>
-          {options.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.name}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: "all", label: `All ${label.toLowerCase()}` },
+            ...options.map((o) => ({ value: o.id, label: o.name })),
+          ]}
+        />
       </label>
     );
   }
@@ -645,37 +643,39 @@ function ProjectTaskList({ currentProject }: { currentProject: Project }) {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <label className="flex min-h-11 items-center gap-2 text-xs text-slate-600">
               Group by
-              <select
+              <FieldSelect
                 aria-label="Group tasks by"
                 value={groupBy}
                 className="min-h-11 rounded border bg-white px-2 text-sm"
-                onChange={(event) => {
-                  setGroupBy(event.target.value);
+                onValueChange={(selectedValue) => {
+                  setGroupBy(selectedValue);
                   resetSelection();
                 }}
-              >
-                <option value="none">None</option>
-                <option value="owner">Owner</option>
-                <option value="trade">Trade / discipline</option>
-                <option value="type">Task type</option>
-                <option value="status">Status</option>
-              </select>
+                options={[
+                  { value: "none", label: "None" },
+                  { value: "owner", label: "Owner" },
+                  { value: "trade", label: "Trade / discipline" },
+                  { value: "type", label: "Task type" },
+                  { value: "status", label: "Status" },
+                ]}
+              />
             </label>
             <label className="flex items-center gap-2 text-xs text-slate-600">
               Sort
-              <select
+              <FieldSelect
                 aria-label="Sort activities"
                 className="min-h-11 rounded border bg-white px-2 text-sm"
                 value={sort}
-                onChange={(e) => {
-                  setSort(e.target.value);
+                onValueChange={(selectedValue) => {
+                  setSort(selectedValue);
                   resetSelection();
                 }}
-              >
-                <option value="priority">Priority first</option>
-                <option value="due">Earliest deadline</option>
-                <option value="updated">Recently updated</option>
-              </select>
+                options={[
+                  { value: "priority", label: "Priority first" },
+                  { value: "due", label: "Earliest deadline" },
+                  { value: "updated", label: "Recently updated" },
+                ]}
+              />
             </label>
             <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-600">
               <input

@@ -401,37 +401,46 @@ export function isTagApproved(task?: Task) {
 export function tagTimeline(project: Project, tasks: Task[]) {
   const state = commissioning(project),
     schedule = new Map(state.schedule.map((s) => [s.activityId, s]));
-  const rows = tagRows(project, tasks)
-    .filter((r) => r.applicable)
-    .map((r) => {
-      const activity = schedule.get(
-        r.task?.cx?.activityId ?? r.asset.levelActivities?.[r.level] ?? "",
+  type Counts = { baseline: number; forecast: number; achieved: number };
+  const events = new Map<string, Counts>();
+  function record(date: string | undefined, series: keyof Counts) {
+    if (!date) return;
+    let counts = events.get(date);
+    if (!counts) {
+      counts = { baseline: 0, forecast: 0, achieved: 0 };
+      events.set(date, counts);
+    }
+    counts[series]++;
+  }
+  let total = 0;
+  for (const row of tagRows(project, tasks)) {
+    if (!row.applicable) continue;
+    total++;
+    const activity = schedule.get(
+      row.task?.cx?.activityId ?? row.asset.levelActivities?.[row.level] ?? "",
+    );
+    record(activity?.baselineFinish, "baseline");
+    record(activity?.finish, "forecast");
+    if (row.approved) {
+      record(
+        (row.raci?.approvedAt ?? row.task?.completedAt)?.slice(0, 10),
+        "achieved",
       );
-      return {
-        baseline: activity?.baselineFinish,
-        forecast: activity?.finish,
-        achieved: r.approved
-          ? (r.raci?.approvedAt ?? r.task?.completedAt)?.slice(0, 10)
-          : undefined,
-      };
-    });
-  const dates = [
-    ...new Set(
-      rows.flatMap((r) =>
-        [r.baseline, r.forecast, r.achieved].filter((d): d is string => !!d),
-      ),
-    ),
-  ].sort();
+    }
+  }
+  const cumulative: Counts = { baseline: 0, forecast: 0, achieved: 0 };
+  const points = [...events.keys()].sort().map((date) => {
+    const changes = events.get(date)!;
+    cumulative.baseline += changes.baseline;
+    cumulative.forecast += changes.forecast;
+    cumulative.achieved += changes.achieved;
+    return { date, ...cumulative };
+  });
   return {
-    total: rows.length,
-    scheduled: rows.filter((r) => r.forecast).length,
-    baselineRecorded: rows.filter((r) => r.baseline).length,
-    points: dates.map((date) => ({
-      date,
-      baseline: rows.filter((r) => r.baseline && r.baseline <= date).length,
-      forecast: rows.filter((r) => r.forecast && r.forecast <= date).length,
-      achieved: rows.filter((r) => r.achieved && r.achieved <= date).length,
-    })),
+    total,
+    scheduled: cumulative.forecast,
+    baselineRecorded: cumulative.baseline,
+    points,
   };
 }
 export function tagSummary(project: Project, tasks: Task[], level?: Level) {

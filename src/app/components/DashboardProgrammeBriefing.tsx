@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { useSearchParams } from "next/navigation";
 import { readScheduleArea, scheduleAreaQuery } from "@/lib/schedule-area";
 import { ArrowUpRight, ListTodo } from "lucide-react";
@@ -25,7 +25,7 @@ export function DashboardProgrammeBriefing({
   error?: string;
   onRetry?: () => void;
 }) {
-  const { currentUser } = useApp();
+  const { currentUser, overview } = useApp();
   const search = useSearchParams();
   const selectedArea = readScheduleArea(
     search.get("scheduleArea"),
@@ -54,7 +54,7 @@ export function DashboardProgrammeBriefing({
   const qs = new URLSearchParams({ projectId: project.id });
   const needsSetup =
     currentUser.role === "admin" &&
-    !state.schedule.length &&
+    !(overview?.managedActivities ?? state.schedule.length) &&
     !state.sourceProgrammeSummary;
   return (
     <CommissioningBrief

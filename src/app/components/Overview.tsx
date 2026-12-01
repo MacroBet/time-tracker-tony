@@ -11,6 +11,7 @@ import {
 } from "./ProjectViewSettings";
 import { useLinkedProject } from "./useLinkedProject";
 import { DashboardWorkspace } from "./DashboardWorkspace";
+import { OverviewDetailsData } from "./OverviewDetailsData";
 import { ProjectStart } from "./ProjectStart";
 import { DashboardScheduleOverview } from "./ScheduleActivityReport";
 import { DashboardTaskGraphics } from "./DashboardGraphics";
@@ -71,22 +72,26 @@ export function Overview() {
             </DashboardPanel>
           </DashboardLayout>
           <MoreProjectDetails>
-            <ExpandedDashboard
-              project={project}
-              tasks={tasks}
-              panels={preferences.value.dashboardPanels}
-              setReport={setReport}
-            />
+            <OverviewDetailsData>
+              <ExpandedDashboard
+                project={project}
+                tasks={tasks}
+                panels={preferences.value.dashboardPanels}
+                setReport={setReport}
+              />
+            </OverviewDetailsData>
           </MoreProjectDetails>
         </div>
       </DashboardWorkspace>
       {report && (
-        <ReportDialog
-          key={project.id}
-          project={project}
-          request={report}
-          onClose={() => setReport(null)}
-        />
+        <OverviewDetailsData>
+          <ReportDialog
+            key={project.id}
+            project={project}
+            request={report}
+            onClose={() => setReport(null)}
+          />
+        </OverviewDetailsData>
       )}
     </AppShell>
   );

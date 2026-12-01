@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -165,16 +166,17 @@ export function TagProgressMatrix({
         </div>
         <label className="text-sm text-slate-600">
           Group by
-          <select
-            className="field-select mt-1"
+          <FieldSelect
+            className="mt-1"
             value={groupBy}
-            onChange={(event) =>
-              setGroupBy(event.target.value as typeof groupBy)
+            onValueChange={(selectedValue) =>
+              setGroupBy(selectedValue as typeof groupBy)
             }
-          >
-            <option value="equipmentType">Asset category</option>
-            <option value="location">Location / building</option>
-          </select>
+            options={[
+              { value: "equipmentType", label: "Asset category" },
+              { value: "location", label: "Location / building" },
+            ]}
+          />
         </label>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">

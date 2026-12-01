@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { FieldSelect } from "./ui/field-select";
+import Link from "./WorkspaceLink";
 import { useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -232,12 +233,12 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
               className="grid grow basis-28 gap-1 text-xs text-slate-700"
             >
               {label}
-              <select
+              <FieldSelect
                 aria-label={label}
-                className="field-select min-h-10 max-w-full"
+                className="min-h-10 max-w-full"
                 value={filters[key] === undefined ? "" : "v:" + filters[key]}
-                onChange={(event) => {
-                  const value = event.target.value;
+                onValueChange={(selectedValue) => {
+                  const value = selectedValue;
                   setFilters((previous) => {
                     const next = { ...previous };
                     if (value) next[key] = value.slice(2);
@@ -245,14 +246,14 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
                     return next;
                   });
                 }}
-              >
-                <option value="">All</option>
-                {values.map((v) => (
-                  <option key={v} value={"v:" + v}>
-                    {v || "Not recorded"}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "All" },
+                  ...values.map((v) => ({
+                    value: "v:" + v,
+                    label: v || "Not recorded",
+                  })),
+                ]}
+              />
             </label>
           ))}
           {filterCount > 0 && (
@@ -574,6 +575,7 @@ function TagRecordDialog({
               <div className="flex flex-wrap items-center gap-x-3 text-xs font-medium text-blue-800">
                 {canAssets && (
                   <Link
+                    prefetch={false}
                     className="py-2 hover:underline"
                     href={
                       "/commissioning?" +
@@ -586,6 +588,7 @@ function TagRecordDialog({
                 {canAssets &&
                   row.sheetIds?.map((id, i) => (
                     <Link
+                      prefetch={false}
                       key={id}
                       className="py-2 hover:underline"
                       href={
@@ -599,6 +602,7 @@ function TagRecordDialog({
                   ))}
                 {row.task && (
                   <Link
+                    prefetch={false}
                     className="py-2 hover:underline"
                     href={"/tasks/" + encodeURIComponent(row.task.id)}
                   >

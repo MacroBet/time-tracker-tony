@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { useState, useEffect } from "react";
 import { Plus, RotateCcw, Check } from "lucide-react";
 import type { Asset } from "@/lib/commissioning";
@@ -15,7 +16,7 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { InfoPopover } from "./InfoPopover";
 
-const selectClass = "field-select mt-1 min-h-11 min-w-0 w-full";
+const selectClass = "mt-1 min-h-11 min-w-0 w-full";
 export function WorksToGoWorkspace({
   state,
   assets,
@@ -161,43 +162,43 @@ export function WorksToGoWorkspace({
           <div className="grid gap-4 md:grid-cols-2">
             <label className="min-w-0 text-sm">
               Equipment
-              <select
+              <FieldSelect
                 className={selectClass}
                 value={assetId}
                 disabled={disabled}
-                onChange={(e) => {
-                  setAssetId(e.target.value);
+                onValueChange={(selectedValue) => {
+                  setAssetId(selectedValue);
                   setTaskId("");
                 }}
-              >
-                <option value="">
-                  {manage
-                    ? "Project-level work or choose equipment"
-                    : "Choose assigned equipment or a task below"}
-                </option>
-                {availableAssets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name} · {a.equipmentType} · {a.phase || "No phase"} ·{" "}
-                    {a.id}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  {
+                    value: "",
+                    label: manage
+                      ? "Project-level work or choose equipment"
+                      : "Choose assigned equipment or a task below",
+                  },
+                  ...availableAssets.map((a) => ({
+                    value: a.id,
+                    label: `${a.name} · ${a.equipmentType} · ${a.phase || "No phase"} · ${a.id}`,
+                  })),
+                ]}
+              />
             </label>
             <label className="min-w-0 text-sm">
               Existing task
-              <select
+              <FieldSelect
                 className={selectClass}
                 value={taskId}
                 disabled={disabled}
-                onChange={(e) => setTaskId(e.target.value)}
-              >
-                <option value="">No task link</option>
-                {availableTasks.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setTaskId}
+                options={[
+                  { value: "", label: "No task link" },
+                  ...availableTasks.map((t) => ({
+                    value: t.id,
+                    label: t.title,
+                  })),
+                ]}
+              />
             </label>
           </div>
           {!manage && (
@@ -227,15 +228,16 @@ export function WorksToGoWorkspace({
         </label>
         <label className="min-w-36 text-sm">
           Status
-          <select
+          <FieldSelect
             className={selectClass}
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
-          >
-            <option value="open">Open</option>
-            <option value="done">Completed</option>
-            <option value="all">All</option>
-          </select>
+            onValueChange={setStatus}
+            options={[
+              { value: "open", label: "Open" },
+              { value: "done", label: "Completed" },
+              { value: "all", label: "All" },
+            ]}
+          />
         </label>
       </div>
       {linkedWorkId &&

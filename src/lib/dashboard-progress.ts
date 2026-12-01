@@ -1,5 +1,5 @@
 import { dueDateFor } from "./commissioning";
-import { isClosed, isOverdue, type Task } from "./domain";
+import { isClosed, projectDate, type Task } from "./domain";
 
 export type TaskProgress = {
   total: number;
@@ -22,12 +22,16 @@ export function taskProgress(
     late = 0,
     undated = 0,
     scheduled = 0;
+  let today: string | undefined;
   for (const task of tasks) {
     if (task.status === "completed") completed++;
     if (task.status === "not-applicable") notApplicable++;
     if (task.scheduleDueDate) scheduled++;
-    if (!isClosed(task) && !dueDateFor(task)) undated++;
-    if (isOverdue(task, now)) late++;
+    if (!isClosed(task)) {
+      const due = dueDateFor(task);
+      if (!due) undated++;
+      else if (due < (today ??= projectDate(now))) late++;
+    }
   }
   const applicable = tasks.length - notApplicable;
   return {

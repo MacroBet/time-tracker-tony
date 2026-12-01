@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, BookOpen, Search } from "lucide-react";
@@ -19,8 +20,6 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
-const selectClass =
-  "min-h-11 w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
 const kindLabels = { asset: "Asset", issue: "Issue", lesson: "Lesson" };
 type Draft = {
   result: ProjectLibraryResult;
@@ -205,37 +204,36 @@ export function ProjectLibrary() {
             </label>
             <label className="space-y-1 text-sm font-medium">
               Project
-              <select
-                className={selectClass}
+              <FieldSelect
                 value={projectId}
-                onChange={(event) => {
-                  setProjectId(event.target.value);
+                onValueChange={(selectedValue) => {
+                  setProjectId(selectedValue);
                   setOffset(0);
                 }}
-              >
-                <option value="">All assigned projects</option>
-                {app.projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: "", label: "All assigned projects" },
+                  ...app.projects.map((project) => ({
+                    value: project.id,
+                    label: project.name,
+                  })),
+                ]}
+              />
             </label>
             <label className="space-y-1 text-sm font-medium">
               Record type
-              <select
-                className={selectClass}
+              <FieldSelect
                 value={kind}
-                onChange={(event) => {
-                  setKind(event.target.value);
+                onValueChange={(selectedValue) => {
+                  setKind(selectedValue);
                   setOffset(0);
                 }}
-              >
-                <option value="all">All types</option>
-                <option value="asset">Assets</option>
-                <option value="issue">Issues</option>
-                <option value="lesson">Lessons</option>
-              </select>
+                options={[
+                  { value: "all", label: "All types" },
+                  { value: "asset", label: "Assets" },
+                  { value: "issue", label: "Issues" },
+                  { value: "lesson", label: "Lessons" },
+                ]}
+              />
             </label>
             <Button type="submit" disabled={!app.isOnline}>
               <Search className="size-4" aria-hidden="true" />

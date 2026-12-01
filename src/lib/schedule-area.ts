@@ -2,6 +2,17 @@
 export type ScheduleArea = string | null | undefined;
 export const missingScheduleArea = "__missing__";
 
+export function emptyAreaCounts(area: string | null) {
+  return {
+    area,
+    matching: 0,
+    completed: 0,
+    late: 0,
+    l3: { yes: 0, no: 0, unknown: 0 },
+  };
+}
+export type ScheduleAreaCounts = ReturnType<typeof emptyAreaCounts>;
+
 export function readScheduleArea(
   value?: string | null,
   match?: string | null,

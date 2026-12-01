@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { ChevronDown } from "lucide-react";
 import {
   sourceGanttColumns,
@@ -65,64 +66,68 @@ export function ScheduleViewControls({
           <div className="grid min-w-0 grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
             <label className="min-w-0 text-xs font-medium text-slate-700">
               Time units
-              <select
+              <FieldSelect
                 aria-label="Timeline time units"
                 value={view.scale}
-                onChange={(event) =>
+                onValueChange={(selectedValue) =>
                   onCommand({
                     type: "scale",
-                    scale: event.target.value as SourceGanttViewState["scale"],
+                    scale: selectedValue as SourceGanttViewState["scale"],
                   })
                 }
-                className="field-select mt-1 min-h-11 w-full text-sm sm:w-32"
-              >
-                <option value="day">Days</option>
-                <option value="week">Weeks</option>
-                <option value="month">Months</option>
-              </select>
+                className="mt-1 min-h-11 w-full text-sm sm:w-32"
+                options={[
+                  { value: "day", label: "Days" },
+                  { value: "week", label: "Weeks" },
+                  { value: "month", label: "Months" },
+                ]}
+              />
             </label>
             <label className="min-w-0 text-xs font-medium text-slate-700">
               Visible range
-              <select
+              <FieldSelect
                 aria-label="Timeline visible range"
-                value={view.horizon ?? "auto"}
-                onChange={(event) =>
+                value={String(view.horizon ?? "auto")}
+                onValueChange={(selectedValue) =>
                   onCommand({
                     type: "horizon",
                     horizon:
-                      event.target.value === "auto"
+                      selectedValue === "auto"
                         ? null
-                        : (Number(event.target.value) as 14 | 28 | 42),
+                        : (Number(selectedValue) as 14 | 28 | 42),
                   })
                 }
-                className="field-select mt-1 min-h-11 w-full text-sm sm:w-36"
-              >
-                <option value="auto">Automatic</option>
-                <option value="14">2 weeks</option>
-                <option value="28">4 weeks</option>
-                <option value="42">6 weeks</option>
-              </select>
+                className="mt-1 min-h-11 w-full text-sm sm:w-36"
+                options={[
+                  { value: "auto", label: "Automatic" },
+                  { value: "14", label: "2 weeks" },
+                  { value: "28", label: "4 weeks" },
+                  { value: "42", label: "6 weeks" },
+                ]}
+              />
             </label>
             <label className="min-w-0 text-xs font-medium text-slate-700">
               Duration
-              <select
+              <FieldSelect
                 aria-label="Duration display"
                 value={view.durationMode}
-                onChange={(event) =>
+                onValueChange={(selectedValue) =>
                   onCommand({
                     type: "duration",
-                    mode: event.target
-                      .value as SourceGanttViewState["durationMode"],
+                    mode: selectedValue as SourceGanttViewState["durationMode"],
                   })
                 }
-                className="field-select mt-1 min-h-11 w-full text-sm sm:w-32"
-              >
-                <option value="days">Days</option>
-                <option value="hours" disabled={managed}>
-                  {managed ? "Hours unavailable" : "Hours"}
-                </option>
-                <option value="hidden">Hidden</option>
-              </select>
+                className="mt-1 min-h-11 w-full text-sm sm:w-32"
+                options={[
+                  { value: "days", label: "Days" },
+                  {
+                    value: "hours",
+                    label: managed ? "Hours unavailable" : "Hours",
+                    disabled: managed,
+                  },
+                  { value: "hidden", label: "Hidden" },
+                ]}
+              />
             </label>
             <Button
               variant="ghost"

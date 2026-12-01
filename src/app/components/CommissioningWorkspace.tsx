@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -838,21 +839,18 @@ function ProjectWorkspace({
               <label className="text-sm font-medium sm:col-span-2">
                 Schedule Activity ID{" "}
                 <span className="font-normal text-slate-600">· optional</span>
-                <select
+                <FieldSelect
                   name="programmeActivityId"
-                  className="field-select mt-1 min-h-11"
+                  className="mt-1 min-h-11"
                   defaultValue={asset.programmeActivityId ?? ""}
-                >
-                  <option value="">No reference</option>
-                  {state.schedule.map((activity) => (
-                    <option
-                      key={activity.activityId}
-                      value={activity.activityId}
-                    >
-                      {activity.activityId} · {activity.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "No reference" },
+                    ...state.schedule.map((activity) => ({
+                      value: activity.activityId,
+                      label: `${activity.activityId} · ${activity.name}`,
+                    })),
+                  ]}
+                />
                 <span className="mt-1 block text-xs font-normal text-slate-600">
                   Primary schedule reference for this asset. Delivery and
                   individual tag links are configured separately below.
@@ -885,36 +883,37 @@ function ProjectWorkspace({
               ))}
               <label className="text-sm">
                 Parent asset · hierarchy
-                <select
+                <FieldSelect
                   name="parentAssetId"
-                  className="field-select min-h-11 mt-1"
+                  className="min-h-11 mt-1"
                   defaultValue={asset.parentAssetId ?? ""}
-                >
-                  <option value="">No parent</option>
-                  {state.assets
-                    .filter((row) => row.id !== asset.id)
-                    .map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.id} · {row.name}
-                      </option>
-                    ))}
-                </select>
+                  options={[
+                    { value: "", label: "No parent" },
+                    ...state.assets
+                      .filter((row) => row.id !== asset.id)
+                      .map((row) => ({
+                        value: row.id,
+                        label: `${row.id} · ${row.name}`,
+                      })),
+                  ]}
+                />
               </label>
               <label className="text-sm">
                 Supply classification
-                <select
+                <FieldSelect
                   name="clientSupplied"
-                  className="field-select min-h-11 mt-1"
+                  className="min-h-11 mt-1"
                   defaultValue={
                     asset.clientSupplied == null
                       ? ""
                       : String(asset.clientSupplied)
                   }
-                >
-                  <option value="">Not classified</option>
-                  <option value="true">Client supplied</option>
-                  <option value="false">Contractor supplied</option>
-                </select>
+                  options={[
+                    { value: "", label: "Not classified" },
+                    { value: "true", label: "Client supplied" },
+                    { value: "false", label: "Contractor supplied" },
+                  ]}
+                />
               </label>
             </div>
           </details>
@@ -925,21 +924,18 @@ function ProjectWorkspace({
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label className="text-sm">
                 Delivery Activity ID
-                <select
+                <FieldSelect
                   name="deliveryActivityId"
-                  className="field-select min-h-11 mt-1"
+                  className="min-h-11 mt-1"
                   defaultValue={asset.deliveryActivityId ?? ""}
-                >
-                  <option value="">No link</option>
-                  {state.schedule.map((activity) => (
-                    <option
-                      key={activity.activityId}
-                      value={activity.activityId}
-                    >
-                      {activity.activityId} · {activity.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "No link" },
+                    ...state.schedule.map((activity) => ({
+                      value: activity.activityId,
+                      label: `${activity.activityId} · ${activity.name}`,
+                    })),
+                  ]}
+                />
               </label>
               <label className="text-sm">
                 Expected delivery
@@ -954,21 +950,18 @@ function ProjectWorkspace({
                 (level) => (
                   <label className="text-sm" key={level}>
                     {level} schedule activity
-                    <select
+                    <FieldSelect
                       name={`activity-${level}`}
-                      className="field-select min-h-11 mt-1"
+                      className="min-h-11 mt-1"
                       defaultValue={asset.levelActivities?.[level] ?? ""}
-                    >
-                      <option value="">Unlinked</option>
-                      {state.schedule.map((activity) => (
-                        <option
-                          key={activity.activityId}
-                          value={activity.activityId}
-                        >
-                          {activity.activityId} · {activity.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { value: "", label: "Unlinked" },
+                        ...state.schedule.map((activity) => ({
+                          value: activity.activityId,
+                          label: `${activity.activityId} · ${activity.name}`,
+                        })),
+                      ]}
+                    />
                   </label>
                 ),
               )}
@@ -1668,28 +1661,24 @@ function ProjectWorkspace({
               </Button>
               <label className="text-sm">
                 Edit schedule activity
-                <select
-                  className="field-select mt-1"
+                <FieldSelect
+                  className="mt-1"
                   value={schedule?.activityId ?? ""}
-                  onChange={(event) => {
+                  onValueChange={(selectedValue) => {
                     openSchedule(
                       state.schedule.find(
-                        (activity) =>
-                          activity.activityId === event.target.value,
+                        (activity) => activity.activityId === selectedValue,
                       ) ?? null,
                     );
                   }}
-                >
-                  <option value="">Select Activity ID</option>
-                  {state.schedule.map((activity) => (
-                    <option
-                      key={activity.activityId}
-                      value={activity.activityId}
-                    >
-                      {activity.activityId} · {activity.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Select Activity ID" },
+                    ...state.schedule.map((activity) => ({
+                      value: activity.activityId,
+                      label: `${activity.activityId} · ${activity.name}`,
+                    })),
+                  ]}
+                />
               </label>
             </div>
           </div>
@@ -1978,41 +1967,43 @@ function ScopedEquipmentStatus({
         {(["area", "phase"] as const).map((field) => (
           <label className="text-sm" key={field}>
             {field === "area" ? "Area" : "Phase"}
-            <select
-              className="field-select mt-1"
+            <FieldSelect
+              className="mt-1"
               value={field === "area" ? area : phase}
-              onChange={(event) => {
-                (field === "area" ? setArea : setPhase)(event.target.value);
+              onValueChange={(selectedValue) => {
+                (field === "area" ? setArea : setPhase)(selectedValue);
                 setPage(0);
               }}
-            >
-              <option value="all">
-                All {field === "area" ? "areas" : "phases"}
-              </option>
-              <option value="missing">Not recorded</option>
-              {assetFieldOptions(state.assets, field).map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              options={[
+                {
+                  value: "all",
+                  label: `All ${field === "area" ? "areas" : "phases"}`,
+                },
+                { value: "missing", label: "Not recorded" },
+                ...assetFieldOptions(state.assets, field).map((option) => ({
+                  value: option.value,
+                  label: option.label,
+                })),
+              ]}
+            />
           </label>
         ))}
         <label className="text-sm">
           Supply
-          <select
-            className="field-select mt-1"
+          <FieldSelect
+            className="mt-1"
             value={supply}
-            onChange={(event) => {
-              setSupply(event.target.value);
+            onValueChange={(selectedValue) => {
+              setSupply(selectedValue);
               setPage(0);
             }}
-          >
-            <option value="all">All supply</option>
-            <option value="true">Client supplied</option>
-            <option value="false">Contractor supplied</option>
-            <option value="unknown">Not classified</option>
-          </select>
+            options={[
+              { value: "all", label: "All supply" },
+              { value: "true", label: "Client supplied" },
+              { value: "false", label: "Contractor supplied" },
+              { value: "unknown", label: "Not classified" },
+            ]}
+          />
         </label>
       </div>
       <p className="text-sm tabular-nums text-slate-600" aria-live="polite">

@@ -29,19 +29,12 @@ import {
   dashboardReportLabels,
 } from "@/lib/dashboard-views";
 import { useApp } from "../contexts/AppContext";
+import { OverviewDetailsData } from "./OverviewDetailsData";
 import { PersonalViewSettings } from "./ProjectViewSettings";
 import { DashboardTagGraphics } from "./DashboardGraphics";
 import type { ReportRequest, ReportView } from "./CommissioningReport";
 import { Button } from "./ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "./ui/select";
+import { FieldSelect } from "./ui/field-select";
 
 function LoadingView() {
   return (
@@ -366,74 +359,65 @@ export function DashboardWorkspace({
     <div className="min-w-0 space-y-3">
       <div className={reviewStyles.workspaceToolbar}>
         <div className={reviewStyles.workspaceActions}>
-          <Select
+          <FieldSelect
+            aria-label="Dashboard view"
+            className="w-auto min-w-36 max-w-full gap-3 font-semibold sm:min-w-44"
+            leadingIcon={
+              <LayoutDashboard
+                aria-hidden="true"
+                className="size-4 shrink-0 text-primary"
+              />
+            }
+            placeholder="Choose a view"
             value={parsed.success ? viewKey(view) : ""}
             onValueChange={(value) => {
               const choice = choices.find((item) => item.value === value);
               if (choice) navigate(choice.view);
             }}
-          >
-            <SelectTrigger
-              aria-label="Dashboard view"
-              className="w-auto min-w-36 max-w-full gap-3 rounded-lg border-slate-300 bg-white font-semibold sm:min-w-44"
-            >
-              <LayoutDashboard aria-hidden className="size-4 text-teal-800" />
-              <SelectValue placeholder="Choose a view" />
-            </SelectTrigger>
-            <SelectContent>
-              {[
-                {
-                  label: "Programme",
-                  values: [
-                    "overview",
-                    "progress:overall",
-                    "progress:current",
-                    "progress:critical",
-                    "report:schedule",
-                    "lookahead",
-                  ],
-                },
-                {
-                  label: "Equipment and sign-off",
-                  values: [
-                    "report:tags",
-                    "report:tagging",
-                    "report:equipment",
-                    "report:trend",
-                    "report:handover",
-                    "report:vendors",
-                    "vendor-progress",
-                  ],
-                },
-                {
-                  label: "Work and issues",
-                  values: [
-                    "report:tasks",
-                    "issues",
-                    "report:conformance",
-                    "report:works-to-go",
-                  ],
-                },
-                { label: "Project data", values: ["readiness"] },
-              ].map((group) => {
-                const options = choices.filter((choice) =>
-                  group.values.includes(choice.value),
-                );
-                return (
-                  options.length > 0 && (
-                    <SelectGroup key={group.label}>
-                      <SelectLabel>{group.label}</SelectLabel>
-                      {options.map((choice) => (
-                        <SelectItem key={choice.value} value={choice.value}>
-                          {choice.label}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  )
-                );
-              })}
-            </SelectContent>
-          </Select>
+            options={[
+              {
+                label: "Programme",
+                values: [
+                  "overview",
+                  "progress:overall",
+                  "progress:current",
+                  "progress:critical",
+                  "report:schedule",
+                  "lookahead",
+                ],
+              },
+              {
+                label: "Equipment and sign-off",
+                values: [
+                  "report:tags",
+                  "report:tagging",
+                  "report:equipment",
+                  "report:trend",
+                  "report:handover",
+                  "report:vendors",
+                  "vendor-progress",
+                ],
+              },
+              {
+                label: "Work and issues",
+                values: [
+                  "report:tasks",
+                  "issues",
+                  "report:conformance",
+                  "report:works-to-go",
+                ],
+              },
+              { label: "Project data", values: ["readiness"] },
+            ].flatMap((group) =>
+              choices
+                .filter((choice) => group.values.includes(choice.value))
+                .map((choice) => ({
+                  value: choice.value,
+                  label: choice.label,
+                  group: group.label,
+                })),
+            )}
+          />
           {view.kind === "overview" &&
             canDashboard &&
             canUseCopilot(currentUser) && (
@@ -483,7 +467,12 @@ export function DashboardWorkspace({
         aria-label="Dashboard canvas"
         aria-live="polite"
       >
-        {content}
+        {view.kind === "vendor-progress" ||
+        (view.kind === "report" && legacy.has(view.report)) ? (
+          <OverviewDetailsData>{content}</OverviewDetailsData>
+        ) : (
+          content
+        )}
       </div>
     </div>
   );

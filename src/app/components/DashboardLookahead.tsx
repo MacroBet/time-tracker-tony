@@ -1,6 +1,7 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { apiRequest } from "@/lib/api-client";
 import {
   LOOKAHEAD_WEEKS,
@@ -68,20 +69,18 @@ function LookaheadSession({ projectId }: { projectId: string }) {
         </div>
         <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
           Window
-          <select
+          <FieldSelect
             aria-label="Lookahead window"
-            className="field-select min-h-11"
-            value={weeks}
-            onChange={(event) =>
-              setWeeks(Number(event.target.value) as 2 | 4 | 6)
+            className="min-h-11"
+            value={String(weeks)}
+            onValueChange={(selectedValue) =>
+              setWeeks(Number(selectedValue) as 2 | 4 | 6)
             }
-          >
-            {LOOKAHEAD_WEEKS.map((value) => (
-              <option key={value} value={value}>
-                {value} weeks
-              </option>
-            ))}
-          </select>
+            options={LOOKAHEAD_WEEKS.map((value) => ({
+              value: String(value),
+              label: `${value} weeks`,
+            }))}
+          />
         </label>
       </div>
       {result && (
@@ -125,6 +124,7 @@ function LookaheadSession({ projectId }: { projectId: string }) {
               .map((row) => (
                 <li key={row.id}>
                   <Link
+                    prefetch={false}
                     className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm hover:text-blue-800 focus-visible:outline-blue-700"
                     href={row.href}
                   >

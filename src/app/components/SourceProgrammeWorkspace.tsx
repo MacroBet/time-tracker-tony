@@ -1,5 +1,6 @@
 "use client";
 
+import { FieldSelect } from "./ui/field-select";
 import { readScheduleArea, scheduleAreaQuery } from "@/lib/schedule-area";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -1011,24 +1012,24 @@ function SourceProgrammeView({
                   className="min-w-0 text-xs font-medium text-slate-600"
                 >
                   Status
-                  <select
+                  <FieldSelect
                     id={`${id}-status`}
-                    className="field-select mt-1 min-h-11 min-w-0 w-full text-sm font-normal"
+                    className="mt-1 min-h-11 min-w-0 w-full text-sm font-normal"
                     value={status}
-                    onChange={(event) => {
+                    onValueChange={(selectedValue) => {
                       setPendingDateChange(null);
-                      setStatus(event.target.value);
-                      setUrlFilters({ status: event.target.value });
+                      setStatus(selectedValue);
+                      setUrlFilters({ status: selectedValue });
                       setPage(0);
                     }}
-                  >
-                    <option value="">All statuses</option>
-                    {data?.filters.statuses.map((item) => (
-                      <option key={item} value={item}>
-                        {statusLabel(item)}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "All statuses" },
+                      ...(data?.filters.statuses.map((item) => ({
+                        value: item,
+                        label: statusLabel(item),
+                      })) ?? []),
+                    ]}
+                  />
                 </label>
                 <div className="min-w-0 text-xs font-medium text-slate-600">
                   <label
@@ -1038,23 +1039,24 @@ function SourceProgrammeView({
                     Priority
                   </label>
                   <div className="mt-1 flex min-w-0 items-center gap-1">
-                    <select
+                    <FieldSelect
                       id={`${id}-critical`}
-                      className="field-select min-h-11 min-w-0 flex-1 text-sm font-normal"
+                      className="min-h-11 min-w-0 flex-1 text-sm font-normal"
                       value={critical}
-                      onChange={(event) =>
+                      onValueChange={(selectedValue) =>
                         applyViewCommand({
                           type: "critical",
-                          filter: event.target
-                            .value as SourceGanttViewState["critical"],
+                          filter:
+                            selectedValue as SourceGanttViewState["critical"],
                         })
                       }
-                    >
-                      <option value="all">All activities</option>
-                      <option value="yes">Critical</option>
-                      <option value="no">Non-critical</option>
-                      <option value="unknown">Unknown</option>
-                    </select>
+                      options={[
+                        { value: "all", label: "All activities" },
+                        { value: "yes", label: "Critical" },
+                        { value: "no", label: "Non-critical" },
+                        { value: "unknown", label: "Unknown" },
+                      ]}
+                    />
                     <SourceCriticalityInfo
                       metadata={loading ? undefined : data?.criticality}
                       loading={loading}
@@ -1084,24 +1086,24 @@ function SourceProgrammeView({
                   className="min-w-0 text-xs font-medium text-slate-600"
                 >
                   Calendar
-                  <select
+                  <FieldSelect
                     id={`${id}-calendar`}
-                    className="field-select mt-1 min-h-11 min-w-0 w-full text-sm font-normal"
+                    className="mt-1 min-h-11 min-w-0 w-full text-sm font-normal"
                     value={calendar}
-                    onChange={(event) => {
+                    onValueChange={(selectedValue) => {
                       setPendingDateChange(null);
-                      setCalendar(event.target.value);
-                      setUrlFilters({ calendar: event.target.value });
+                      setCalendar(selectedValue);
+                      setUrlFilters({ calendar: selectedValue });
                       setPage(0);
                     }}
-                  >
-                    <option value="">All calendars</option>
-                    {data?.filters.calendars.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name || item.id}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "All calendars" },
+                      ...(data?.filters.calendars.map((item) => ({
+                        value: item.id,
+                        label: item.name || item.id,
+                      })) ?? []),
+                    ]}
+                  />
                 </label>
                 {(query || activeFilters > 0) && (
                   <Button

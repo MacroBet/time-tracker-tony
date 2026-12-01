@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -94,21 +95,17 @@ export function WorkerDashboard({ view = "home" }: { view?: "home" | "time" }) {
           ) : (
             <label className="block text-sm space-y-2">
               Project
-              <select
+              <FieldSelect
                 aria-label="Check-in project"
                 value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                className="field-select"
-              >
-                {!projects.length && (
-                  <option value="">No assigned projects</option>
-                )}
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onValueChange={(selectedValue) => setProjectId(selectedValue)}
+                options={[
+                  ...(!projects.length
+                    ? [{ value: "", label: "No assigned projects" }]
+                    : []),
+                  ...projects.map((p) => ({ value: p.id, label: p.name })),
+                ]}
+              />
             </label>
           )}
           <Button

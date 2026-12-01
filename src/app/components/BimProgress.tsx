@@ -1,6 +1,7 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState, type FormEvent } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowUpRight, ChevronLeft } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import { commissioning, hasModule, type Asset } from "@/lib/commissioning";
@@ -17,8 +18,6 @@ import {
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 
-const selectClass =
-  "block h-10 w-full rounded-md border border-slate-300 bg-white px-2 text-sm focus-visible:outline-blue-700";
 const percent = (approved: number, total: number) =>
   total
     ? new Intl.NumberFormat("en", {
@@ -149,36 +148,36 @@ function GroupTable({ rows }: { rows: BimGroup[] }) {
       <div className="flex flex-wrap items-end gap-3 text-sm">
         <label>
           Attribute type
-          <select
-            className={selectClass}
+          <FieldSelect
             aria-label="Attribute type"
             value={type}
-            onChange={(e) => {
-              setType(e.target.value);
+            onValueChange={(selectedValue) => {
+              setType(selectedValue);
               setPage(0);
             }}
-          >
-            <option value="">All types</option>
-            <option>Core</option>
-            <option>Non-core</option>
-          </select>
+            options={[
+              { value: "", label: "All types" },
+              { value: "Core", label: "Core" },
+              { value: "Non-core", label: "Non-core" },
+            ]}
+          />
         </label>
         <label>
           Group
-          <select
-            className={selectClass}
+          <FieldSelect
             aria-label="Group"
             value={group}
-            onChange={(e) => {
-              setGroup(e.target.value);
+            onValueChange={(selectedValue) => {
+              setGroup(selectedValue);
               setPage(0);
             }}
-          >
-            <option value="">All groups</option>
-            {[...new Set(rows.map((r) => r.group))].sort().map((v) => (
-              <option key={v}>{v}</option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "All groups" },
+              ...[...new Set(rows.map((r) => r.group))]
+                .sort()
+                .map((v) => ({ value: v, label: v })),
+            ]}
+          />
         </label>
         <label className="min-w-36">
           Classification
@@ -630,30 +629,27 @@ export function AssetBimProgress({
             )}
             <label>
               Attribute type
-              <select
-                className={selectClass}
+              <FieldSelect
                 aria-label="Attribute type"
                 name="type"
                 defaultValue={draft.item.type}
-              >
-                <option>Core</option>
-                <option>Non-core</option>
-              </select>
+                options={[
+                  { value: "Core", label: "Core" },
+                  { value: "Non-core", label: "Non-core" },
+                ]}
+              />
             </label>
             <label>
               Attribute status
-              <select
-                className={selectClass}
+              <FieldSelect
                 aria-label="Attribute status"
                 name="status"
                 defaultValue={draft.item.status}
-              >
-                {BIM_STATUSES.map((k) => (
-                  <option key={k} value={k}>
-                    {bimStatusLabels[k]}
-                  </option>
-                ))}
-              </select>
+                options={BIM_STATUSES.map((k) => ({
+                  value: k,
+                  label: bimStatusLabels[k],
+                }))}
+              />
             </label>
           </div>
           <div className="flex gap-2">

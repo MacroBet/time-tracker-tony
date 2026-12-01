@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import type { CopilotAnswer } from "@/lib/copilot";
 import type { WorkingScheduleDraft } from "@/lib/schedule-working";
 import { WorkingScheduleEditor } from "./WorkingScheduleEditor";

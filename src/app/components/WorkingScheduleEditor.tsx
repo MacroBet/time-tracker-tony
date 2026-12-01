@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useId, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -299,20 +300,19 @@ export function WorkingScheduleEditor({
             <>
               <label className="block text-sm font-medium">
                 Asset
-                <select
-                  className="field-select mt-1"
+                <FieldSelect
+                  className="mt-1"
                   required
                   value={assetId}
-                  onChange={(event) => setAssetId(event.target.value)}
-                >
-                  <option value="">Choose an asset</option>
-                  {project?.commissioning?.assets.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {asset.name}
-                      {asset.clientAssetId ? ` · ${asset.clientAssetId}` : ""}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setAssetId}
+                  options={[
+                    { value: "", label: "Choose an asset" },
+                    ...(project?.commissioning?.assets.map((asset) => ({
+                      value: asset.id,
+                      label: `${asset.name}${asset.clientAssetId ? ` · ${asset.clientAssetId}` : ""}`,
+                    })) ?? []),
+                  ]}
+                />
               </label>
               <label className="block text-sm font-medium">
                 Activity name
@@ -481,26 +481,27 @@ export function WorkingScheduleEditor({
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="text-sm">
                         Direction
-                        <select
-                          className="field-select mt-1"
+                        <FieldSelect
+                          className="mt-1"
                           value={link.direction}
-                          onChange={(event) =>
+                          onValueChange={(selectedValue) =>
                             setLinks((old) =>
                               old.map((item, i) =>
                                 i === index
                                   ? {
                                       ...item,
-                                      direction: event.target
-                                        .value as AddedLink["direction"],
+                                      direction:
+                                        selectedValue as AddedLink["direction"],
                                     }
                                   : item,
                               ),
                             )
                           }
-                        >
-                          <option value="predecessor">Add predecessor</option>
-                          <option value="successor">Add successor</option>
-                        </select>
+                          options={[
+                            { value: "predecessor", label: "Add predecessor" },
+                            { value: "successor", label: "Add successor" },
+                          ]}
+                        />
                       </label>
                       <ActivityPicker
                         projectId={projectId}
@@ -517,28 +518,28 @@ export function WorkingScheduleEditor({
                       />
                       <label className="text-sm">
                         Link type
-                        <select
-                          className="field-select mt-1"
+                        <FieldSelect
+                          className="mt-1"
                           value={link.type}
-                          onChange={(event) =>
+                          onValueChange={(selectedValue) =>
                             setLinks((old) =>
                               old.map((item, i) =>
                                 i === index
                                   ? {
                                       ...item,
-                                      type: event.target
-                                        .value as AddedLink["type"],
+                                      type: selectedValue as AddedLink["type"],
                                     }
                                   : item,
                               ),
                             )
                           }
-                        >
-                          <option value="PR_FS">Finish to start</option>
-                          <option value="PR_SS">Start to start</option>
-                          <option value="PR_FF">Finish to finish</option>
-                          <option value="PR_SF">Start to finish</option>
-                        </select>
+                          options={[
+                            { value: "PR_FS", label: "Finish to start" },
+                            { value: "PR_SS", label: "Start to start" },
+                            { value: "PR_FF", label: "Finish to finish" },
+                            { value: "PR_SF", label: "Start to finish" },
+                          ]}
+                        />
                       </label>
                       <label className="text-sm">
                         Lag in hours

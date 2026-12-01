@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowUpRight } from "lucide-react";
 import type { ComponentProps } from "react";
 import styles from "./DashboardOperations.module.css";

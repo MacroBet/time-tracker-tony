@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -440,23 +441,26 @@ export function AssetRegister({
     const value = field === "area" ? area : phase,
       set = field === "area" ? setArea : setPhase;
     return (
-      <select
-        className="field-select mt-1 min-h-11 min-w-28 w-full text-sm font-normal"
+      <FieldSelect
+        className="mt-1 min-h-11 min-w-28 w-full text-sm font-normal"
         aria-label={`Filter by ${field}`}
         value={value}
-        onChange={(event) => {
-          set(event.target.value);
+        onValueChange={(selectedValue) => {
+          set(selectedValue);
           setPage(0);
         }}
-      >
-        <option value="all">All {field === "area" ? "areas" : "phases"}</option>
-        <option value="missing">Not recorded</option>
-        {fieldOptions[field].map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+        options={[
+          {
+            value: "all",
+            label: `All ${field === "area" ? "areas" : "phases"}`,
+          },
+          { value: "missing", label: "Not recorded" },
+          ...fieldOptions[field].map((option) => ({
+            value: option.value,
+            label: option.label,
+          })),
+        ]}
+      />
     );
   }
   function actions(asset: Asset) {

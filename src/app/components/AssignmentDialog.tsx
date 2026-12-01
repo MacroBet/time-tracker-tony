@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Task } from "@/lib/domain";
@@ -101,22 +102,20 @@ export function AssignmentDialog({
         </DialogHeader>
         <label className="space-y-2 text-sm">
           Responsible worker
-          <select
+          <FieldSelect
             aria-label="Responsible worker"
-            className="field-select mt-2"
+            className="mt-2"
             value={worker}
-            onChange={(e) => setWorker(e.target.value)}
-          >
-            <option value="__choose" disabled>
-              Choose a worker…
-            </option>
-            <option value="">Unassigned — return to queue</option>
-            {candidates.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} · {u.email}
-              </option>
-            ))}
-          </select>
+            onValueChange={setWorker}
+            options={[
+              { value: "__choose", label: "Choose a worker…", disabled: true },
+              { value: "", label: "Unassigned — return to queue" },
+              ...candidates.map((u) => ({
+                value: u.id,
+                label: `${u.name} · ${u.email}`,
+              })),
+            ]}
+          />
         </label>
         {!candidates.length && (
           <p className="text-sm text-amber-700">

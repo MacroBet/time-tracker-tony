@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { dueDateFor } from "@/lib/commissioning";
 import { AssignmentDialog } from "./AssignmentDialog";
 import Link from "next/link";
@@ -150,19 +151,15 @@ export function TaskBoard({
   ) => (
     <label className="space-y-1.5 text-xs font-medium text-slate-600">
       {label}
-      <select
+      <FieldSelect
         aria-label={label}
-        className="field-select"
         value={value}
-        onChange={(e) => set(e.target.value)}
-      >
-        <option value="all">All {label.toLowerCase()}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
-      </select>
+        onValueChange={(selectedValue) => set(selectedValue)}
+        options={[
+          { value: "all", label: `All ${label.toLowerCase()}` },
+          ...options.map((o) => ({ value: o.id, label: o.name })),
+        ]}
+      />
     </label>
   );
   if (preview) {

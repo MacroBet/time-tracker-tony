@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import { FieldSelect } from "./ui/field-select";
+import Link from "./WorkspaceLink";
 import { useState } from "react";
 import { ArrowUpRight, Link2 } from "lucide-react";
 import { commissioning, type Level } from "@/lib/commissioning";
@@ -169,6 +170,7 @@ function DateCell({
     );
   return point.activity ? (
     <Link
+      prefetch={false}
       className={styles.date}
       href={point.activity.href}
       title={`${point.basis === "milestone" ? "Project milestone" : edge === "start" ? "First linked equipment start" : "Last linked equipment finish"} · ${point.activity.code} · ${point.activity.name}`}
@@ -258,6 +260,7 @@ export function DashboardLevelDates({
                 {nextLevels.map(({ level, activity }) =>
                   activity ? (
                     <Link
+                      prefetch={false}
                       key={level}
                       href={activity.href}
                       aria-label={`View ${level} finish in Schedule`}
@@ -480,36 +483,34 @@ function MilestoneEditor({
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm">
             Tag level
-            <select
+            <FieldSelect
               aria-label="Tag level"
-              className="field-select mt-1"
+              className="mt-1"
               value={level}
               disabled={busy}
-              onChange={(e) => {
-                setLevel(e.target.value as Level);
+              onValueChange={(selectedValue) => {
+                setLevel(selectedValue as Level);
                 setSelected(undefined);
               }}
-            >
-              {state.config.levels.map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
+              options={state.config.levels.map((l) => ({ value: l, label: l }))}
+            />
           </label>
           <label className="text-sm">
             Milestone date
-            <select
+            <FieldSelect
               aria-label="Milestone date"
-              className="field-select mt-1"
+              className="mt-1"
               value={edge}
               disabled={busy}
-              onChange={(e) => {
-                setEdge(e.target.value as MilestoneEdge);
+              onValueChange={(selectedValue) => {
+                setEdge(selectedValue as MilestoneEdge);
                 setSelected(undefined);
               }}
-            >
-              <option value="start">Start</option>
-              <option value="finish">Finish</option>
-            </select>
+              options={[
+                { value: "start", label: "Start" },
+                { value: "finish", label: "Finish" },
+              ]}
+            />
           </label>
         </div>
         {existing && (

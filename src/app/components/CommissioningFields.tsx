@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import {
   commissioning,
@@ -70,34 +71,32 @@ export function CommissioningFields({
       <div className="grid sm:grid-cols-2 gap-3">
         <label className="text-sm">
           Record type
-          <select
+          <FieldSelect
             name="cx-kind"
-            className="field-select"
             value={kind}
-            onChange={(event) =>
-              setKind(event.target.value as CommissioningTask["kind"])
+            onValueChange={(selectedValue) =>
+              setKind(selectedValue as CommissioningTask["kind"])
             }
-          >
-            {["task", "issue", "tag", "documentation"].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
+            options={["task", "issue", "tag", "documentation"].map((k) => ({
+              value: k,
+              label: k,
+            }))}
+          />
         </label>
         {kind === "tag" && (
           <label className="text-sm">
             Tag review status
-            <select
+            <FieldSelect
               name="cx-tagReview"
-              className="field-select"
               defaultValue={value?.tagReview ?? ""}
-            >
-              <option value="">Not recorded (legacy workflow approval)</option>
-              {TAG_REVIEWS.map((review) => (
-                <option key={review} value={review}>
-                  {tagReviewLabels[review]}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Not recorded (legacy workflow approval)" },
+                ...TAG_REVIEWS.map((review) => ({
+                  value: review,
+                  label: tagReviewLabels[review],
+                })),
+              ]}
+            />
             <span className="mt-1 block text-xs font-normal text-slate-600">
               Separate from workflow and test result. Only A counts as explicit
               approval; AC requires further review.
@@ -106,20 +105,19 @@ export function CommissioningFields({
         )}
         <label className="text-sm">
           Asset
-          <select
+          <FieldSelect
             name="cx-assetId"
-            className="field-select"
             value={assetId}
             required={kind === "tag"}
-            onChange={(e) => setAssetId(e.target.value)}
-          >
-            <option value="">Unlinked</option>
-            {state.assets.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.id} · {a.name}
-              </option>
-            ))}
-          </select>
+            onValueChange={setAssetId}
+            options={[
+              { value: "", label: "Unlinked" },
+              ...state.assets.map((a) => ({
+                value: a.id,
+                label: `${a.id} · ${a.name}`,
+              })),
+            ]}
+          />
         </label>
         {project &&
         state.sourceProgrammeSummary &&
@@ -133,42 +131,39 @@ export function CommissioningFields({
         ) : (
           <label className="text-sm">
             Schedule Activity ID
-            <select
+            <FieldSelect
               name="cx-activityId"
-              className="field-select"
               defaultValue={value?.activityId ?? ""}
-            >
-              <option value="">Unlinked</option>
-              {value?.activityId &&
+              options={[
+                { value: "", label: "Unlinked" },
+                ...(value?.activityId &&
                 !state.schedule.some(
                   (row) => row.activityId === value.activityId,
-                ) && (
-                  <option value={value.activityId}>{value.activityId}</option>
-                )}
-              {state.schedule.map((s) => (
-                <option key={s.activityId} value={s.activityId}>
-                  {s.activityId} · {s.name}
-                </option>
-              ))}
-            </select>
+                )
+                  ? [{ value: value.activityId, label: value.activityId }]
+                  : []),
+                ...state.schedule.map((s) => ({
+                  value: s.activityId,
+                  label: `${s.activityId} · ${s.name}`,
+                })),
+              ]}
+            />
           </label>
         )}
         <label className="text-sm">
           {kind === "tag" ? "Required tag level" : "Commissioning level"}
-          <select
+          <FieldSelect
             key={assetId}
             name="cx-level"
-            className="field-select"
             defaultValue={value?.level ?? ""}
             required={kind === "tag"}
-          >
-            <option value="">Not specified</option>
-            {[
-              ...new Set([...levels, ...(value?.level ? [value.level] : [])]),
-            ].map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "Not specified" },
+              ...[
+                ...new Set([...levels, ...(value?.level ? [value.level] : [])]),
+              ].map((l) => ({ value: l, label: l })),
+            ]}
+          />
         </label>
         <label className="text-sm">
           Tag reference / colour
@@ -181,18 +176,20 @@ export function CommissioningFields({
         </label>
         <label className="text-sm">
           Handover document type
-          <select
+          <FieldSelect
             name="cx-handoverType"
-            className="field-select"
             defaultValue={value?.handoverType ?? ""}
-          >
-            <option value="">Not applicable</option>
-            {["manual", "warranty", "training", "sign-off", "test-report"].map(
-              (t) => (
-                <option key={t}>{t}</option>
-              ),
-            )}
-          </select>
+            options={[
+              { value: "", label: "Not applicable" },
+              ...[
+                "manual",
+                "warranty",
+                "training",
+                "sign-off",
+                "test-report",
+              ].map((t) => ({ value: t, label: t })),
+            ]}
+          />
         </label>
         <label className="text-sm">
           Conforming observations
@@ -272,15 +269,15 @@ export function TestProgress({ task }: { task: Task }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm">
           Test result
-          <select
+          <FieldSelect
             name="result"
-            className="field-select min-h-11"
+            className="min-h-11"
             defaultValue={task.cx?.result ?? "untested"}
-          >
-            {["untested", "passed", "failed", "retest"].map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
+            options={["untested", "passed", "failed", "retest"].map((r) => ({
+              value: r,
+              label: r,
+            }))}
+          />
         </label>
         <details className="self-start text-sm">
           <summary className="min-h-11 content-center cursor-pointer font-medium py-2">

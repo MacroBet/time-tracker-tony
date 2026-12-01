@@ -1,7 +1,8 @@
 "use client";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import Link from "next/link";
-import { readRecentProject } from "@/lib/recent-project";
+import { projectEntryPath, readRecentProject } from "@/lib/recent-project";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { FieldMark } from "./FieldMark";
 import styles from "./Login.module.css";
@@ -10,6 +11,10 @@ import { apiRequest } from "@/lib/api-client";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+const DemoLoginFields = dynamic(() =>
+  import("./DemoLoginFields").then((m) => m.DemoLoginFields),
+);
+
 export function Login({
   mode,
   users,
@@ -21,7 +26,6 @@ export function Login({
   companies: Company[];
   startProject: boolean;
 }) {
-  const [companyId, setCompanyId] = useState("");
   const [userId, setUserId] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,12 +45,14 @@ export function Login({
           ),
         },
       );
-      const home =
-        result.user.role === "admin" && !readRecentProject(result.user.id, mode)
-          ? "/projects"
-          : result.redirectTo;
+      const recent = readRecentProject(result.user.id, mode);
       window.location.replace(
-        startProject && result.user.role === "admin" ? "/setup" : home,
+        projectEntryPath(
+          result.redirectTo,
+          result.user.role,
+          recent,
+          startProject,
+        ),
       );
     } catch (error) {
       setError(error instanceof Error ? error.message : "Sign-in failed.");
@@ -81,52 +87,12 @@ export function Login({
             <form onSubmit={submit} aria-busy={busy}>
               <fieldset disabled={busy} className="space-y-5 min-w-0">
                 {mode === "demo" ? (
-                  <>
-                    <div className={styles.sampleNotice}>
-                      Demo workspace · sample data. Changes reset when the local
-                      server restarts.
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company">Company</Label>
-                      <select
-                        id="company"
-                        className="field-select"
-                        value={companyId}
-                        onChange={(e) => {
-                          setCompanyId(e.target.value);
-                          setUserId("");
-                        }}
-                        required
-                      >
-                        <option value="">Choose your company</option>
-                        {companies.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="user">User</Label>
-                      <select
-                        id="user"
-                        className="field-select"
-                        value={userId}
-                        onChange={(e) => setUserId(e.target.value)}
-                        required
-                        disabled={!companyId}
-                      >
-                        <option value="">Choose your name</option>
-                        {users
-                          .filter((u) => u.companyId === companyId)
-                          .map((u) => (
-                            <option key={u.id} value={u.id}>
-                              {u.name} · {u.role}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  </>
+                  <DemoLoginFields
+                    users={users}
+                    companies={companies}
+                    userId={userId}
+                    onUserChange={setUserId}
+                  />
                 ) : (
                   <>
                     <div className="space-y-2">
@@ -170,7 +136,7 @@ export function Login({
               </fieldset>
             </form>
           )}
-          <Link href="/demo" className={styles.demoLink}>
+          <Link href="/demo" prefetch={false} className={styles.demoLink}>
             Explore the demo <ArrowUpRight size={17} aria-hidden="true" />
           </Link>
         </div>
@@ -184,6 +150,7 @@ export function Login({
           <p>Read-only sample project</p>
           <Link
             className={styles.record}
+            prefetch={false}
             href="/demo?area=A&status=late&activity=NB-014#record"
           >
             <span className={styles.recordHead}>

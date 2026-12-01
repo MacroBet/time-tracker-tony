@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CommissioningFields, cxFromForm } from "./CommissioningFields";
@@ -70,21 +71,19 @@ export function TaskPlan({ task }: { task: Task }) {
         <div className="grid grid-cols-2 gap-3">
           <label className="text-sm">
             Priority
-            <select
+            <FieldSelect
               name="priority"
-              className="field-select"
               defaultValue={task.priority || ""}
-            >
-              <option value="">Not specified</option>
-              {[
-                ...new Set([
-                  ...commissioning(project).config.priorities,
-                  ...(task.priority ? [task.priority] : []),
-                ]),
-              ].map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+              options={[
+                { value: "", label: "Not specified" },
+                ...[
+                  ...new Set([
+                    ...commissioning(project).config.priorities,
+                    ...(task.priority ? [task.priority] : []),
+                  ]),
+                ].map((p) => ({ value: p, label: p })),
+              ]}
+            />
           </label>
           <label className="text-sm">
             Due date

@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import Link from "next/link";
 import { dueDateFor, filterTasks } from "@/lib/commissioning";
@@ -85,29 +86,26 @@ export function OverdueList({
           </label>
           <label className="text-sm">
             Priority
-            <select
-              className="field-select mt-1 min-h-11 sm:min-w-36"
+            <FieldSelect
+              className="mt-1 min-h-11 sm:min-w-36"
               value={priority}
-              onChange={(event) => {
-                setPriority(event.target.value);
+              onValueChange={(selectedValue) => {
+                setPriority(selectedValue);
                 setPage(0);
               }}
-            >
-              <option value="">All priorities</option>
-              {[
-                ...new Set(
-                  overdue.flatMap((task) =>
-                    task.priority ? [task.priority] : [],
+              options={[
+                { value: "", label: "All priorities" },
+                ...[
+                  ...new Set(
+                    overdue.flatMap((task) =>
+                      task.priority ? [task.priority] : [],
+                    ),
                   ),
-                ),
-              ]
-                .sort()
-                .map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-            </select>
+                ]
+                  .sort()
+                  .map((value) => ({ value: value, label: value })),
+              ]}
+            />
           </label>
         </div>
       )}

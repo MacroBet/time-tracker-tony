@@ -1,4 +1,5 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useState } from "react";
 import { Plus, X } from "lucide-react";
 import { LEVELS, type Level } from "@/lib/commissioning";
@@ -13,7 +14,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
-export const raciSelect = "field-select mt-1 min-h-10 w-full";
+export const raciSelect = "mt-1 min-h-10 w-full";
 const roleFields = [
   ["responsibleRole", "Responsible role (R)"],
   ["verificationRole", "Accountable / review role (A)"],
@@ -40,18 +41,15 @@ function PersonSelect({
   return (
     <label className="block min-w-0 text-sm">
       {label}
-      <select
+      <FieldSelect
         className={raciSelect}
         value={value ?? ""}
-        onChange={(e) => onChange(e.target.value || undefined)}
-      >
-        <option value="">Unassigned</option>
-        {users.map((person) => (
-          <option key={person.id} value={person.id}>
-            {person.name}
-          </option>
-        ))}
-      </select>
+        onValueChange={(selectedValue) => onChange(selectedValue || undefined)}
+        options={[
+          { value: "", label: "Unassigned" },
+          ...users.map((person) => ({ value: person.id, label: person.name })),
+        ]}
+      />
     </label>
   );
 }
@@ -140,16 +138,15 @@ export function RaciDraftEditor({
           <div className="grid gap-3 pb-3 sm:grid-cols-2">
             <label className="text-sm">
               Source party or responsible role
-              <select
+              <FieldSelect
                 className={raciSelect}
                 value={sourceGroup}
-                onChange={(e) => setSourceGroup(e.target.value)}
-              >
-                <option value="">Choose a responsibility</option>
-                {groups.map((g) => (
-                  <option key={g}>{g}</option>
-                ))}
-              </select>
+                onValueChange={setSourceGroup}
+                options={[
+                  { value: "", label: "Choose a responsibility" },
+                  ...groups.map((g) => ({ value: g, label: g })),
+                ]}
+              />
             </label>
             <PersonSelect
               label="Fill unassigned matching steps across all tags"
@@ -162,21 +159,18 @@ export function RaciDraftEditor({
       <div className="flex flex-wrap items-end gap-3">
         <label className="min-w-40 text-sm font-medium">
           Tag to configure
-          <select
+          <FieldSelect
             className={raciSelect}
             value={level}
-            onChange={(e) => {
-              setLevel(e.target.value as Level);
+            onValueChange={(selectedValue) => {
+              setLevel(selectedValue as Level);
               setStepId(undefined);
             }}
-          >
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {l}
-                {draft.tags.some((t) => t.level === l) ? " · Required" : ""}
-              </option>
-            ))}
-          </select>
+            options={LEVELS.map((l) => ({
+              value: l,
+              label: `${l}${draft.tags.some((t) => t.level === l) ? " · Required" : ""}`,
+            }))}
+          />
         </label>
         {tag ? (
           <Button
@@ -222,17 +216,15 @@ export function RaciDraftEditor({
             />
             <label className="block min-w-0 text-sm">
               Checklist step
-              <select
+              <FieldSelect
                 className={raciSelect}
                 value={step?.id ?? ""}
-                onChange={(e) => setStepId(e.target.value)}
-              >
-                {tag.steps.map((s, i) => (
-                  <option key={s.id} value={s.id}>
-                    {i + 1}. {s.requirement || "New step"}
-                  </option>
-                ))}
-              </select>
+                onValueChange={setStepId}
+                options={tag.steps.map((s, i) => ({
+                  value: s.id,
+                  label: `${i + 1}. ${s.requirement || "New step"}`,
+                }))}
+              />
             </label>
           </div>
           {step && (

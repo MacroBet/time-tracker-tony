@@ -180,6 +180,15 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
   }
   const { summary } = await metrics();
   assert.equal(summary.total, 2);
+  assert.deepEqual(summary.areaCounts, [
+    {
+      area: null,
+      matching: 2,
+      completed: 1,
+      late: 1,
+      l3: { yes: 0, no: 1, unknown: 1 },
+    },
+  ]);
   assert.deepEqual(summary.l3, { yes: 0, no: 1, unknown: 1 });
   assert(!("rows" in summary));
   assert.equal(summary.late, 1);

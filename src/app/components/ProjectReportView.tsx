@@ -1,6 +1,7 @@
 "use client";
+import { FieldSelect } from "./ui/field-select";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { Download, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest } from "@/lib/api-client";
@@ -230,69 +231,71 @@ function ProjectReportSession({
         {!hideReportPicker && (
           <label className="min-w-0 text-sm font-medium">
             Report
-            <select
-              className="field-select mt-1 w-full"
+            <FieldSelect
+              className="mt-1 w-full"
               value={query.report}
-              onChange={(event) =>
+              onValueChange={(selectedValue) =>
                 update({
-                  report: event.target.value as ProjectReportQuery["report"],
+                  report: selectedValue as ProjectReportQuery["report"],
                   activity: undefined,
                   level: undefined,
                   late: "all",
                   query: undefined,
                 })
               }
-            >
-              {REPORT_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {titles[type]}
-                </option>
-              ))}
-            </select>
+              options={REPORT_TYPES.map((type) => ({
+                value: type,
+                label: titles[type],
+              }))}
+            />
           </label>
         )}
         <label className="min-w-0 text-sm font-medium">
           Equipment supplier
-          <select
-            className="field-select mt-1 w-full"
+          <FieldSelect
+            className="mt-1 w-full"
             value={query.vendor ?? ""}
-            onChange={(event) =>
-              update({ vendor: event.target.value || undefined })
+            onValueChange={(selectedValue) =>
+              update({ vendor: selectedValue || undefined })
             }
-          >
-            <option value="">All suppliers</option>
-            <option value={MISSING_REPORT_VALUE}>
-              Not recorded / not linked
-            </option>
-            {facets?.vendors.map((vendor) => (
-              <option key={vendor} value={vendor}>
-                {vendor}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "All suppliers" },
+              {
+                value: MISSING_REPORT_VALUE,
+                label: "Not recorded / not linked",
+              },
+              ...(facets?.vendors.map((vendor) => ({
+                value: vendor,
+                label: vendor,
+              })) ?? []),
+            ]}
+          />
         </label>
         <label className="min-w-0 text-sm font-medium">
           Discipline
-          <select
-            className="field-select mt-1 w-full"
+          <FieldSelect
+            className="mt-1 w-full"
             value={query.discipline ?? ""}
-            onChange={(event) =>
-              update({ discipline: event.target.value || undefined })
+            onValueChange={(selectedValue) =>
+              update({ discipline: selectedValue || undefined })
             }
-          >
-            <option value="">All disciplines</option>
-            <option value={MISSING_REPORT_VALUE}>Not recorded</option>
-            {query.report === "works-to-go" && (
-              <option value={CONFLICT_REPORT_VALUE}>
-                Conflicting recorded values
-              </option>
-            )}
-            {facets?.disciplines.map((discipline) => (
-              <option key={discipline} value={discipline}>
-                {discipline}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "All disciplines" },
+              { value: MISSING_REPORT_VALUE, label: "Not recorded" },
+              ...(query.report === "works-to-go"
+                ? [
+                    {
+                      value: CONFLICT_REPORT_VALUE,
+                      label: "Conflicting recorded values",
+                    },
+                  ]
+                : []),
+              ...(facets?.disciplines.map((discipline) => ({
+                value: discipline,
+                label: discipline,
+              })) ?? []),
+            ]}
+          />
         </label>
         <label className="min-w-0 text-sm font-medium">
           Search
@@ -309,67 +312,73 @@ function ProjectReportSession({
         {query.report === "tagging" && (
           <label className="min-w-0 text-sm font-medium">
             Tag level
-            <select
-              className="field-select mt-1 w-full"
+            <FieldSelect
+              className="mt-1 w-full"
               value={query.level ?? ""}
-              onChange={(event) =>
+              onValueChange={(selectedValue) =>
                 update({
                   level:
-                    (event.target.value as ProjectReportQuery["level"]) ||
-                    undefined,
+                    (selectedValue as ProjectReportQuery["level"]) || undefined,
                 })
               }
-            >
-              <option value="">All applicable levels</option>
-              {query.level &&
+              options={[
+                { value: "", label: "All applicable levels" },
+                ...(query.level &&
                 facets &&
-                !facets.levels.includes(query.level) && (
-                  <option value={query.level} disabled>
-                    {query.level} · disabled in project
-                  </option>
-                )}
-              {facets?.levels.map((level) => (
-                <option key={level}>{level}</option>
-              ))}
-            </select>
+                !facets.levels.includes(query.level)
+                  ? [
+                      {
+                        value: query.level,
+                        label: `${query.level} · disabled in project`,
+                        disabled: true,
+                      },
+                    ]
+                  : []),
+                ...(facets?.levels.map((level) => ({
+                  value: level,
+                  label: level,
+                })) ?? []),
+              ]}
+            />
           </label>
         )}
         {query.report !== "works-to-go" && (
           <label className="min-w-0 text-sm font-medium">
             Deadline status
-            <select
-              className="field-select mt-1 w-full"
+            <FieldSelect
+              className="mt-1 w-full"
               value={query.late}
-              onChange={(event) =>
+              onValueChange={(selectedValue) =>
                 update({
-                  late: event.target.value as ProjectReportQuery["late"],
+                  late: selectedValue as ProjectReportQuery["late"],
                 })
               }
-            >
-              <option value="all">All deadline states</option>
-              <option value="late">Late</option>
-              <option value="not-late">Not late · dated records</option>
-              <option value="unknown">Unknown / no deadline</option>
-            </select>
+              options={[
+                { value: "all", label: "All deadline states" },
+                { value: "late", label: "Late" },
+                { value: "not-late", label: "Not late · dated records" },
+                { value: "unknown", label: "Unknown / no deadline" },
+              ]}
+            />
           </label>
         )}
         {query.report === "works-to-go" && (
           <label className="min-w-0 text-sm font-medium">
             Remaining work status
-            <select
-              className="field-select mt-1 w-full"
+            <FieldSelect
+              className="mt-1 w-full"
               value={query.workStatus}
-              onChange={(event) =>
+              onValueChange={(selectedValue) =>
                 update({
-                  workStatus: event.target
-                    .value as ProjectReportQuery["workStatus"],
+                  workStatus: selectedValue as ProjectReportQuery["workStatus"],
                 })
               }
-            >
-              <option value="open">Open</option>
-              <option value="done">Completed</option>
-              <option value="all">All saved items</option>
-            </select>
+              options={[
+                { value: "open", label: "Open" },
+                { value: "done", label: "Completed" },
+                { value: "all", label: "All saved items" },
+              ]}
+            />
           </label>
         )}
         {(query.report === "lookahead" || query.report === "vendors") && (
@@ -387,38 +396,37 @@ function ProjectReportSession({
             </label>
             <label className="min-w-0 text-sm font-medium">
               Lookahead
-              <select
-                className="field-select mt-1 w-full"
-                value={query.weeks ?? 2}
-                onChange={(event) =>
+              <FieldSelect
+                className="mt-1 w-full"
+                value={String(query.weeks ?? 2)}
+                onValueChange={(selectedValue) =>
                   update({
-                    weeks: Number(event.target.value) as 2 | 4 | 6,
+                    weeks: Number(selectedValue) as 2 | 4 | 6,
                   })
                 }
-              >
-                {LOOKAHEAD_WEEKS.map((weeks) => (
-                  <option key={weeks} value={weeks}>
-                    {weeks} weeks
-                  </option>
-                ))}
-              </select>
+                options={LOOKAHEAD_WEEKS.map((weeks) => ({
+                  value: String(weeks),
+                  label: `${weeks} weeks`,
+                }))}
+              />
             </label>
             <label className="min-w-0 text-sm font-medium">
               Activities
-              <select
-                className="field-select mt-1 w-full"
+              <FieldSelect
+                className="mt-1 w-full"
                 value={query.activityStatus}
-                onChange={(event) =>
+                onValueChange={(selectedValue) =>
                   update({
-                    activityStatus: event.target
-                      .value as ProjectReportQuery["activityStatus"],
+                    activityStatus:
+                      selectedValue as ProjectReportQuery["activityStatus"],
                   })
                 }
-              >
-                <option value="open">Open activities</option>
-                <option value="done">Completed activities</option>
-                <option value="all">All dated activities</option>
-              </select>
+                options={[
+                  { value: "open", label: "Open activities" },
+                  { value: "done", label: "Completed activities" },
+                  { value: "all", label: "All dated activities" },
+                ]}
+              />
             </label>
           </>
         )}
@@ -608,6 +616,7 @@ function ReportRow({ row }: { row: ProjectReportRow }) {
     <div className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <Link
+          prefetch={false}
           href={row.href}
           className="inline-flex min-h-11 max-w-full items-center text-sm font-semibold text-blue-700 underline underline-offset-4"
         >
@@ -664,6 +673,7 @@ function ReportRow({ row }: { row: ProjectReportRow }) {
                       {level.reviews.map((review) => (
                         <li key={review.taskId}>
                           <Link
+                            prefetch={false}
                             href={review.href}
                             className="inline-flex min-h-11 items-center text-sm text-blue-700 underline underline-offset-4"
                           >
@@ -722,6 +732,7 @@ function ReportRow({ row }: { row: ProjectReportRow }) {
             {row.assets.map((asset) => (
               <li key={asset.id}>
                 <Link
+                  prefetch={false}
                   className="inline-flex min-h-11 max-w-full items-center text-sm text-blue-700 underline underline-offset-4"
                   href={asset.href}
                 >
@@ -751,6 +762,7 @@ function ReportRow({ row }: { row: ProjectReportRow }) {
               {row.sources.map((source) => (
                 <li key={source.id}>
                   <Link
+                    prefetch={false}
                     href={source.href}
                     className="inline-flex min-h-11 max-w-full items-center text-sm text-blue-700 underline underline-offset-4"
                   >

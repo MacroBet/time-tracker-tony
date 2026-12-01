@@ -35,6 +35,14 @@ export async function loadScheduleData(
     includeAssetAreas,
     module === "tasks" || (module === "reports" && hasModule(user, "tasks")),
   );
+  return checkedScheduleSnapshot({ state, source }, user, projection);
+}
+
+export function checkedScheduleSnapshot(
+  { state, source }: Awaited<ReturnType<typeof loadDashboardSchedule>>,
+  user: User,
+  projection: "working" | "source" = "working",
+) {
   requireCondition(
     (state.sourceProgrammeSummary?.sha256 ?? null) ===
       (source?.summary.sha256 ?? null),

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useReducer } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "./WorkspaceLink";
 import { ArrowUpRight, X } from "lucide-react";
 import { canUseCopilot } from "@/lib/module-access";
 import {
