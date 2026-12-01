@@ -9,6 +9,11 @@ import type { Project } from "@/lib/domain";
 import { l3Labels, type L3Filter } from "@/lib/schedule-register";
 import type { ProjectProgress } from "@/lib/project-progress";
 import { ProjectProgressView } from "./ProjectProgressCurve";
+import { DashboardIssueSummary } from "./DashboardIssues";
+import { DashboardLevelDates } from "./DashboardLevelDates";
+import { DashboardTagDelivery } from "./DashboardTagDelivery";
+import { BimOverview } from "./BimProgress";
+import type { DashboardMilestones } from "@/lib/dashboard-milestones";
 import { Button } from "./ui/button";
 
 type Counts = {
@@ -21,6 +26,7 @@ type Counts = {
   l3: Record<L3Filter, number>;
   version: number;
   hasOriginal: boolean;
+  milestones?: DashboardMilestones;
 };
 type ReportRow = {
   id: string;
@@ -89,7 +95,17 @@ function useScheduleRead<T>(url: string | null, version: number, retry = 0) {
   return response?.key === key ? response : undefined;
 }
 
-export function DashboardScheduleOverview({ project }: { project: Project }) {
+export function DashboardScheduleOverview({
+  project,
+  showTags,
+  showIssues,
+}: {
+  project: Project;
+  showTags: boolean;
+  showIssues: boolean;
+}) {
+  const { currentUser } = useApp();
+  const includeIssues = showIssues && hasModule(currentUser, "tasks");
   const [retry, setRetry] = useState(0);
   const snapshot = useScheduleRead<{
     summary: Counts;
@@ -101,12 +117,31 @@ export function DashboardScheduleOverview({ project }: { project: Project }) {
   );
   return (
     <>
-      <div className="order-[-1]">
-        <ScheduleActivitySummary
-          project={project}
-          summary={snapshot?.data?.summary}
-          summaryError={snapshot?.error}
-        />
+      <div className="order-[-1] space-y-3">
+        <div
+          className={
+            includeIssues ? "grid items-start gap-3 lg:grid-cols-2" : ""
+          }
+        >
+          <ScheduleActivitySummary
+            project={project}
+            summary={snapshot?.data?.summary}
+            summaryError={snapshot?.error}
+          />
+          {includeIssues && <DashboardIssueSummary projectId={project.id} />}
+        </div>
+        {showTags && (
+          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.75fr)_minmax(18rem,1fr)]">
+            <DashboardTagDelivery project={project} />
+            <DashboardLevelDates
+              project={project}
+              dates={snapshot?.data?.summary.milestones}
+              asOf={snapshot?.data?.summary.asOf}
+              error={snapshot?.error}
+            />
+          </div>
+        )}
+        {showTags && <BimOverview project={project} />}
       </div>
       <ProjectProgressView
         projectId={project.id}
@@ -165,10 +200,10 @@ function ScheduleActivitySummary({
       </>
     ) : (
       <>
-        <span className="block text-3xl font-semibold tracking-tight tabular-nums text-slate-950 sm:text-4xl">
+        <span className="block text-xl font-semibold tabular-nums text-slate-950 sm:text-2xl">
           {value.toLocaleString("en-GB")}
         </span>
-        <span className="mt-1 inline-flex items-center gap-1 text-sm font-medium">
+        <span className="inline-flex items-center gap-1 text-xs font-medium">
           {label}
           {canOpen && <ArrowUpRight className="size-3.5" aria-hidden="true" />}
         </span>
@@ -176,7 +211,7 @@ function ScheduleActivitySummary({
     );
     const cls = secondary
       ? "inline-flex min-h-11 items-center gap-1.5 text-sm"
-      : "block min-w-0 py-2";
+      : "block min-w-0 px-2 py-2 hover:bg-blue-50 sm:px-4";
     return canOpen ? (
       <Link
         className={
@@ -203,12 +238,10 @@ function ScheduleActivitySummary({
   return (
     <section
       aria-label="Schedule activities"
-      className="rounded-xl border border-slate-200 bg-white px-4 pt-3 sm:px-5"
+      className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 className="text-lg font-semibold text-slate-950">
-          Schedule activities
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 px-3 sm:px-4">
+        <h2 className="font-semibold text-slate-950">Schedule activities</h2>
         <label className="flex items-center gap-2 text-sm text-slate-600">
           Area
           <select
@@ -231,25 +264,32 @@ function ScheduleActivitySummary({
       </div>
       {data ? (
         <>
-          <div className="grid grid-cols-3 gap-2 border-b pb-2 sm:gap-6">
+          <div className="grid grid-cols-3 divide-x border-t">
             {metric("All activities", data.matching, {})}
             {metric("Completed", data.completed, { attention: "completed" })}
             {metric("Open overdue", data.late, { attention: "late" })}
           </div>
-          <div className="flex flex-wrap items-center gap-x-5 leading-tight">
-            {metric("L3 signed off", data.l3.yes, { l3: "yes" }, true)}
-            {metric("L3 not signed off", data.l3.no, { l3: "no" }, true)}
-            {data.l3.unknown > 0 &&
-              metric(
-                "L3 not recorded",
-                data.l3.unknown,
-                { l3: "unknown" },
-                true,
-              )}
-          </div>
+          {(data.l3.yes > 0 || data.l3.no > 0) && (
+            <details className="border-t px-3 text-xs sm:px-4">
+              <summary className="min-h-8 cursor-pointer content-center font-medium text-slate-600">
+                Schedule worksheet · L3 sign-off
+              </summary>
+              <div className="flex flex-wrap items-center gap-x-4 leading-tight">
+                {metric("L3 signed off", data.l3.yes, { l3: "yes" }, true)}
+                {metric("L3 not signed off", data.l3.no, { l3: "no" }, true)}
+                {data.l3.unknown > 0 &&
+                  metric(
+                    "L3 not recorded",
+                    data.l3.unknown,
+                    { l3: "unknown" },
+                    true,
+                  )}
+              </div>
+            </details>
+          )}
         </>
       ) : (
-        <p role="status" className="py-3 text-sm text-slate-600">
+        <p role="status" className="px-4 py-3 text-sm text-slate-600">
           {error ?? "Loading Schedule activities…"}
         </p>
       )}

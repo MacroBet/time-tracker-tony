@@ -332,9 +332,7 @@ export function buildReportReadiness(
               criterion(
                 "tag-reviews",
                 "Applicable tags with recorded review states",
-                applicableTags.filter(
-                  (row) => row.task?.cx?.tagReview !== undefined,
-                ).length,
+                applicableTags.filter((row) => row.review !== undefined).length,
                 applicableTags.length,
                 "Record tag reviews as work is reviewed. No review does not mean approved, failed or a broken report.",
                 taskHref,

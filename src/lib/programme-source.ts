@@ -1,6 +1,9 @@
 import { projectDate } from "./domain";
 import { z } from "zod";
-import { matchesSavedScheduleQuery } from "./schedule-search";
+import {
+  matchesSavedScheduleQuery,
+  scheduleActivityIdentity,
+} from "./schedule-search";
 import {
   sourceCriticalityReader,
   criticalityCoverage,
@@ -230,6 +233,7 @@ export type SourceProgrammePage = {
 };
 
 export type SourceProgrammeQuery = {
+  focus?: string;
   l3?: "yes" | "no" | "unknown";
   attention?: "completed" | "late";
   area?: string;
@@ -439,6 +443,8 @@ export function matchingScheduleActivities(
   const asOf = query.asOf ?? projectDate();
   return index.activities.filter(
     (a, i) =>
+      (!query.focus ||
+        scheduleActivityIdentity(a, index.summary.sha256) === query.focus) &&
       (!query.attention || scheduleAttention(a, asOf) === query.attention) &&
       (!query.area ||
         (query.area === "__missing__"

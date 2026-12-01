@@ -6,7 +6,8 @@ import { json, readJson } from "./http";
 import { requireCondition } from "./errors";
 import { assignmentSchema, taskPlanSchema } from "@/lib/validation";
 import { canManage, isProjectMember } from "@/lib/permissions";
-import { commissioning, linkError } from "@/lib/commissioning";
+import { commissioning } from "@/lib/commissioning";
+import { taskPlanLinkError } from "./task-schedule-link";
 export async function assign(request: Request) {
   const user = await requireUser();
   requireCondition(
@@ -103,7 +104,7 @@ export async function plan(request: Request, id: string) {
       ["kind", "assetId", "activityId", "level"] as const
     ).some((key) => fields.cx![key] !== old.cx?.[key]);
     const error = linksChanged
-      ? linkError(fields.cx, project, data.tasks, old.id)
+      ? await taskPlanLinkError(user, fields.cx, project, data.tasks, old)
       : null;
     requireCondition(!error, 400, error || "Invalid commissioning link.");
     requireCondition(

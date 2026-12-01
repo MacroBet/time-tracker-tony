@@ -1,5 +1,21 @@
 import { z } from "zod";
-import { hasModule, type Asset, type Level } from "./commissioning";
+import {
+  requirements,
+  type ChecksheetRequirement,
+} from "./checksheet-requirement";
+export {
+  checksheetRequirementSchema,
+  type ChecksheetRequirement,
+} from "./checksheet-requirement";
+import {
+  applyRaciCommand,
+  equipmentRaciProfileSchema,
+  raciAssignmentSchema,
+  raciCommands,
+  raciParticipant,
+  raciApprovalReadiness,
+} from "./equipment-raci";
+import { LEVELS, hasModule, type Asset, type Level } from "./commissioning";
 import type { Attachment, Task, User } from "./domain";
 import {
   publishedTagTemplate,
@@ -9,7 +25,7 @@ import {
 } from "./tag-requirements";
 
 const id = z.string().trim().min(1).max(150);
-const level = z.enum(["L1", "L2", "L2A", "L2B", "L3", "L4", "L5", "L6"]);
+const level = z.enum(LEVELS);
 const role = z.enum(["worker", "supervisor", "manager", "admin"]);
 const timestamp = z.iso.datetime();
 const processRole = z.string().trim().min(1).max(80);
@@ -28,37 +44,6 @@ const source = z
     sheet: z.string().min(1).max(200),
   })
   .strict();
-export const checksheetRequirementSchema = z
-  .object({
-    id,
-    item: z.string().max(100).optional(),
-    requirement: z
-      .string()
-      .min(1)
-      .max(20000)
-      .refine((v) => !!v.trim(), "Requirement is empty"),
-    equipment: z.string().max(500).optional(),
-    discipline: z.string().max(500).optional(),
-    notes: z.string().max(30000).optional(),
-    sourceRef: z.string().max(300).optional(),
-    responsibleRole: processRole.optional(),
-    verificationRole: processRole.optional(),
-    evidenceRequired: z.boolean().optional(),
-    assigneeId: id.optional(),
-    verifierId: id.optional(),
-    linkedActivityId: id.optional(),
-    required: z.boolean().default(true),
-  })
-  .strict();
-const requirements = z
-  .array(checksheetRequirementSchema)
-  .min(1)
-  .max(500)
-  .refine(
-    (rows) => new Set(rows.map((r) => r.id)).size === rows.length,
-    "Duplicate requirement IDs",
-  );
-export type ChecksheetRequirement = z.infer<typeof checksheetRequirementSchema>;
 const tagDraftSchema = z
   .object({
     level,
@@ -140,6 +125,11 @@ export const checksheetInstanceSchema = z
     templateRevision: z.string().min(1).max(100),
     level: level.optional(),
     requirements,
+    raciAssignment: raciAssignmentSchema.optional(),
+    raciApproval: z
+      .object({ by: id, name: z.string().min(1).max(300), at: timestamp })
+      .strict()
+      .optional(),
     responses: z.array(checksheetResponseSchema).max(500),
     signatures: z.array(signatureSchema).max(500),
     createdBy: id,
@@ -167,6 +157,11 @@ export const projectChecksheetStateSchema = z
     signatorySlots: z.array(signatorySlotSchema).max(50).default([]),
     worksToGo: z.array(worksToGoSchema).max(10000).default([]),
     processRoles: processRoles.optional(),
+    equipmentRaci: z.array(equipmentRaciProfileSchema).max(200).optional(),
+    equipmentRaciHistory: z
+      .array(equipmentRaciProfileSchema)
+      .max(2000)
+      .optional(),
     tagDrafts: z.array(tagDraftSchema).max(level.options.length).optional(),
     tagRevisionHistory: z.array(checksheetTemplateSchema).max(1000).optional(),
     tagMilestones: z
@@ -179,9 +174,13 @@ export const projectChecksheetStateSchema = z
   .strict()
   .refine(
     (s) =>
-      [s.templates, s.sheets, s.signatorySlots, s.worksToGo].every(
-        (rows) => new Set(rows.map((r) => r.id)).size === rows.length,
-      ),
+      [
+        s.templates,
+        s.sheets,
+        s.signatorySlots,
+        s.worksToGo,
+        s.equipmentRaci ?? [],
+      ].every((rows) => new Set(rows.map((r) => r.id)).size === rows.length),
     "Duplicate record IDs",
   );
 export type ChecksheetTemplate = z.infer<typeof checksheetTemplateSchema>;
@@ -196,6 +195,8 @@ export type ProjectChecksheetState = z.infer<
   workLinks?: Pick<WorksToGo, "assetId" | "taskId" | "status">[];
 };
 export const checksheetCommandSchema = z.discriminatedUnion("kind", [
+  ...raciCommands,
+  z.object({ kind: z.literal("approve-raci-tag"), sheetId: id }).strict(),
   z
     .object({ kind: z.literal("set-process-roles"), roles: processRoles })
     .strict(),
@@ -282,6 +283,7 @@ export type ChecksheetContext = {
   users: User[];
   tasks: Task[];
   attachments?: Attachment[];
+  routedEvidenceId?: string;
   enabledLevels?: Level[];
   activityIds?: string[];
   now: string;
@@ -377,6 +379,15 @@ function summarizeChecksheet(sheet: ChecksheetInstance) {
     answered,
     requiredAnswered,
     latestOutcome,
+    ...(sheet.raciAssignment
+      ? {
+          raci: {
+            sheetId: sheet.id,
+            started: sheet.responses.some((r) => !!r.answer.trim()),
+            approvedAt: sheet.raciApproval?.at,
+          },
+        }
+      : {}),
     activeSignatures: sheet.signatures.filter(
       (signature) => !signature.invalidatedAt,
     ).length,
@@ -422,7 +433,12 @@ export function scopeChecksheetState(
       .map((asset) => asset.id),
   );
   const sheets = worker
-    ? s.sheets.filter((sheet) => assets.has(sheet.assetId))
+    ? s.sheets.filter(
+        (sheet) =>
+          assets.has(sheet.assetId) ||
+          (hasModule(ctx.actor, "commissioning") &&
+            raciParticipant(sheet, ctx.actor.id)),
+      )
     : s.sheets;
   const works = worker
     ? s.worksToGo.filter(
@@ -465,7 +481,8 @@ export function scopeChecksheetState(
           : template,
       ),
     sheets: sheets.map((sheet) =>
-      sheet.level && sheet.templateId === tagTemplateId(sheet.level)
+      sheet.raciAssignment ||
+      (sheet.level && sheet.templateId === tagTemplateId(sheet.level))
         ? { ...sheet, requirements: publicTagSteps(sheet.requirements) }
         : sheet,
     ),
@@ -490,14 +507,25 @@ export function applyChecksheetCommand(
   state: ProjectChecksheetState | undefined,
   raw: unknown,
   ctx: ChecksheetContext,
-): { state: ProjectChecksheetState; changes: string[] } {
+): {
+  state: ProjectChecksheetState;
+  changes: string[];
+  requiredTags?: { assetId: string; levels: Level[] };
+} {
   const command = checksheetCommandSchema.parse(raw);
   const before = state ?? emptyChecksheetState();
   const next = structuredClone(before);
   const changes: string[] = [];
   const manage = ctx.actor.role !== "worker";
   timestamp.parse(ctx.now);
+  let requiredTags: { assetId: string; levels: Level[] } | undefined;
   const invalidate = (sheet: ChecksheetInstance, reason: string) => {
+    if (sheet.raciApproval) {
+      changes.push(
+        `RACI approval by ${sheet.raciApproval.name} on ${sheet.raciApproval.at} withdrawn for ${sheet.id}: ${reason}`,
+      );
+      delete sheet.raciApproval;
+    }
     sheet.signatures = sheet.signatures.map((sig) =>
       sig.invalidatedAt
         ? sig
@@ -513,7 +541,14 @@ export function applyChecksheetCommand(
     );
     return asset;
   };
-  if (command.kind === "set-process-roles") {
+  if (
+    command.kind === "publish-equipment-raci" ||
+    command.kind === "apply-equipment-raci"
+  ) {
+    const result = applyRaciCommand(next, command, ctx);
+    changes.push(...result.changes);
+    requiredTags = result.requiredTags;
+  } else if (command.kind === "set-process-roles") {
     need(
       ctx.actor.role === "admin",
       "Only project administrators can edit process roles.",
@@ -629,10 +664,14 @@ export function applyChecksheetCommand(
     );
     for (const template of command.templates) {
       need(
-        !template.id.startsWith("fieldtrack-tag-requirements:") &&
+        !template.id.startsWith("equipment-raci:") &&
+          !template.id.startsWith("fieldtrack-tag-requirements:") &&
           !template.tagLevel &&
           !template.requirements.some(
             (step) =>
+              step.consultedRole ||
+              step.informedRole ||
+              step.sourceResponsibility ||
               step.assigneeId ||
               step.verifierId ||
               step.responsibleRole ||
@@ -667,7 +706,17 @@ export function applyChecksheetCommand(
         );
     if (!same(before.signatorySlots, command.slots)) {
       next.signatorySlots = command.slots;
-      next.sheets.forEach((s) => invalidate(s, "Project signatories changed"));
+      next.sheets.forEach((sheet) => {
+        sheet.signatures = sheet.signatures.map((sig) =>
+          sig.invalidatedAt
+            ? sig
+            : {
+                ...sig,
+                invalidatedAt: ctx.now,
+                invalidationReason: "Project signatories changed",
+              },
+        );
+      });
       changes.push(
         "Project signatory configuration updated; previous signatures retained as invalidated",
       );
@@ -730,13 +779,40 @@ export function applyChecksheetCommand(
     );
   } else if (
     command.kind === "save-response" ||
+    command.kind === "approve-raci-tag" ||
     command.kind === "sign" ||
     command.kind === "review-response"
   ) {
     const sheet = next.sheets.find((s) => s.id === command.sheetId);
     need(sheet, "Checksheet not found.");
-    assetFor(sheet.assetId);
-    if (command.kind === "review-response") {
+    if (raciParticipant(sheet, ctx.actor.id))
+      need(
+        ctx.assets.some((a) => a.id === sheet.assetId),
+        "Asset not found in this project.",
+      );
+    else assetFor(sheet.assetId);
+    if (command.kind === "approve-raci-tag") {
+      need(
+        sheet.raciAssignment &&
+          sheet.raciAssignment.approverId === ctx.actor.id,
+        "Only the named tag approver can approve this tag.",
+      );
+      const ready = raciApprovalReadiness(sheet);
+      need(
+        ready.ready,
+        "Record a pass or justified N/A and complete every required step review before approving the tag.",
+      );
+      if (!sheet.raciApproval) {
+        sheet.raciApproval = {
+          by: ctx.actor.id,
+          name: ctx.actor.name,
+          at: ctx.now,
+        };
+        changes.push(
+          `RACI tag approved for ${sheet.assetId} / ${sheet.level} by ${ctx.actor.name}`,
+        );
+      }
+    } else if (command.kind === "review-response") {
       const step = sheet.requirements.find((s) => s.id === command.stepId);
       need(
         step && step.verifierId === ctx.actor.id,
@@ -754,7 +830,9 @@ export function applyChecksheetCommand(
             sheet.level,
             ctx.tasks,
             ctx.attachments ?? [],
-          ).some((a) => a.id === response.evidenceId),
+          ).some((a) => a.id === response.evidenceId) ||
+            (sheet.raciAssignment &&
+              ctx.routedEvidenceId === response.evidenceId),
           "Access to the submitted evidence is required to review this step.",
         );
       need(
@@ -780,11 +858,18 @@ export function applyChecksheetCommand(
       const step = sheet.requirements.find((s) => s.id === command.stepId);
       need(step, "Requirement not found in this checksheet.");
       need(
-        ctx.actor.role !== "worker" ||
-          !step.assigneeId ||
-          step.assigneeId === ctx.actor.id,
+        sheet.raciAssignment
+          ? step.assigneeId === ctx.actor.id
+          : ctx.actor.role !== "worker" ||
+              !step.assigneeId ||
+              step.assigneeId === ctx.actor.id,
         "This step is assigned to another project member.",
       );
+      if (sheet.raciAssignment && command.answer.trim())
+        need(
+          !step.verificationRole || step.verifierId,
+          "A named reviewer is required for this step. Ask an administrator to complete its routing.",
+        );
       if (command.evidenceId)
         need(
           evidenceForStep(
@@ -843,6 +928,10 @@ export function applyChecksheetCommand(
       need(
         canSignChecksheet(slot, ctx.actor),
         "You are not a configured signatory for this slot.",
+      );
+      need(
+        !sheet.raciAssignment || sheet.raciApproval,
+        "The named tag approver must approve the tag before adding a project signature.",
       );
       const progress = checksheetProgress(sheet);
       need(
@@ -919,7 +1008,11 @@ export function applyChecksheetCommand(
       );
     }
   }
-  return { state: projectChecksheetStateSchema.parse(next), changes };
+  return {
+    state: projectChecksheetStateSchema.parse(next),
+    changes,
+    requiredTags,
+  };
 }
 export function worksToGoSummary(state: ProjectChecksheetState | undefined) {
   const rows = state?.worksToGo ?? [];

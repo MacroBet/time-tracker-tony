@@ -5,10 +5,34 @@ import { useApp } from "../contexts/AppContext";
 import type { Commissioning } from "@/lib/commissioning";
 import {
   inventoryApplySchema,
+  inventoryFingerprint,
   inventoryFileIdentity,
 } from "@/lib/inventory-batch";
+import type { Asset } from "@/lib/commissioning";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+
+async function readWorkbook(
+  buffer: ArrayBuffer,
+  projectId: string,
+): Promise<{ assets: Asset[]; notes: number[] }> {
+  const worker = new Worker(
+    new URL("../../lib/inventory-xlsx.worker.ts", import.meta.url),
+  );
+  try {
+    return await new Promise((resolve, reject) => {
+      worker.onmessage = (event) =>
+        event.data.error
+          ? reject(new Error(event.data.error))
+          : resolve(event.data.result);
+      worker.onerror = () =>
+        reject(new Error("The inventory workbook could not be opened."));
+      worker.postMessage({ buffer, projectId }, [buffer]);
+    });
+  } finally {
+    worker.terminate();
+  }
+}
 
 export function InventoryBatchControls({
   projectId,
@@ -20,6 +44,7 @@ export function InventoryBatchControls({
   embedded?: boolean;
 }) {
   const { mutate, isOnline } = useApp();
+  const [notice, setNotice] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [plan, setPlan] = useState<{
@@ -64,22 +89,57 @@ export function InventoryBatchControls({
     if (!file) return;
     setBusy(true);
     try {
-      if (file.size > 4 * 1024 * 1024)
-        throw new Error("Choose an inventory JSON smaller than 4 MiB.");
-      const bytes = await file.arrayBuffer(),
-        raw = JSON.parse(new TextDecoder().decode(bytes));
-      if (raw.schedule?.length || raw.programmeId !== undefined)
-        throw new Error(
-          "Choose an inventory-only file without schedule records.",
-        );
+      const workbook = file.name.toLowerCase().endsWith(".xlsx");
+      const max = workbook ? 8 : 4;
+      if (file.size > max * 1024 * 1024)
+        throw Error(`Choose a file smaller than ${max} MiB.`);
+      setNotice("");
+      const bytes = await file.arrayBuffer();
       const hash = await crypto.subtle.digest("SHA-256", bytes);
-      const payloadSha256 = Array.from(new Uint8Array(hash), (b) =>
+      const fileHash = Array.from(new Uint8Array(hash), (b) =>
         b.toString(16).padStart(2, "0"),
       ).join("");
-      const data = inventoryApplySchema.parse({
-        ...inventoryFileIdentity(payloadSha256, state.inventoryBatches ?? []),
+      let assets: Asset[], payloadSha256: string;
+      if (workbook) {
+        const parsed = await readWorkbook(bytes, projectId);
+        assets = parsed.assets;
+        const existing = new Map(
+          state.assets.map((a) => [a.name.trim().toLowerCase(), a.id]),
+        );
+        const ids = new Set(state.assets.map((a) => a.id));
+        const conflicts = assets.filter(
+          (a) => !ids.has(a.id) && existing.has(a.name.trim().toLowerCase()),
+        );
+        if (conflicts.length)
+          throw Error(
+            `${conflicts.length} source rows share names with existing assets and have no matching internal ID. Review their identities in the register before importing.`,
+          );
+        payloadSha256 = await inventoryFingerprint(assets);
+        setNotice(
+          `${assets.length.toLocaleString()} equipment rows. ${parsed.notes.length} rows without equipment data skipped. Choose standard or custom RACI on each asset to configure its required tags.`,
+        );
+      } else {
+        const raw = JSON.parse(new TextDecoder().decode(bytes));
+        if (raw.schedule?.length || raw.programmeId !== undefined)
+          throw Error(
+            "Choose an inventory-only file without schedule records.",
+          );
+        assets = raw.assets;
+        payloadSha256 = fileHash;
+      }
+      const identity = inventoryFileIdentity(
         payloadSha256,
-        assets: raw.assets,
+        state.inventoryBatches ?? [],
+      );
+      const data = inventoryApplySchema.parse({
+        ...identity,
+        sourceSha256: workbook
+          ? ((state.inventoryBatches ?? []).find(
+              (b) => b.id === identity.batchId,
+            )?.sourceSha256 ?? fileHash)
+          : identity.sourceSha256,
+        payloadSha256,
+        assets,
       });
       await preview("inventory-apply", data);
     } catch (e) {
@@ -104,7 +164,7 @@ export function InventoryBatchControls({
           reason:
             plan.action === "inventory-restore"
               ? "Remove unchanged assets from the selected inventory import"
-              : "Import inventory from selected JSON file",
+              : "Import equipment from the reviewed inventory file",
           preview: false,
         }),
       });
@@ -114,6 +174,7 @@ export function InventoryBatchControls({
           : "Inventory imported",
       );
       setPlan(null);
+      setNotice("");
       setFile(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Save failed");
@@ -132,16 +193,18 @@ export function InventoryBatchControls({
       </summary>
       <div className="mt-4 space-y-4">
         <p className="max-w-prose text-sm text-slate-600">
-          Choose an inventory JSON file, review the changes, then import.
-          Existing assets, tasks and assignments are preserved.
+          Choose an equipment workbook with a “Simplified list” sheet or an
+          inventory JSON. Review the additions before saving.
         </p>
         <label className="block text-sm font-medium">
-          Inventory JSON
+          Inventory workbook or JSON
           <Input
             type="file"
-            accept=".json,application/json"
+            accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            disabled={busy}
             className="mt-2 block min-h-11 w-full text-sm"
             onChange={(e) => {
+              setNotice("");
               setFile(e.target.files?.[0] ?? null);
               setPlan(null);
             }}
@@ -163,6 +226,9 @@ export function InventoryBatchControls({
             <h3 className="font-semibold">
               {plan.insertedCount} additions · {plan.removedCount} removals
             </h3>
+            {notice && plan.action === "inventory-apply" && (
+              <p className="text-sm">{notice}</p>
+            )}
             <p className="text-sm text-slate-600">
               Schedule, existing tasks and assignments are outside this
               operation.
@@ -186,13 +252,12 @@ export function InventoryBatchControls({
                   Import reference: {(plan.data as { batchId: string }).batchId}
                 </p>
                 <p className="break-all">
-                  JSON SHA256:{" "}
+                  Payload SHA256:{" "}
                   {(plan.data as { payloadSha256: string }).payloadSha256}
                 </p>
                 <p>
-                  The selected file is JSON. Its fingerprint does not identify
-                  the original Excel. Any previously recorded source provenance
-                  is retained.
+                  Source SHA256:{" "}
+                  {(plan.data as { sourceSha256: string }).sourceSha256}
                 </p>
               </details>
             )}
@@ -245,7 +310,7 @@ export function InventoryBatchControls({
                       <br />
                       Source SHA256: {batch.sourceSha256}
                       <br />
-                      JSON SHA256: {batch.payloadSha256}
+                      Payload SHA256: {batch.payloadSha256}
                     </span>
                   </details>
                 </div>

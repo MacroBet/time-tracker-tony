@@ -101,10 +101,12 @@ function state(): Commissioning {
 
 test("task columns keep name/ID mandatory while selectable columns retain a predictable order", () => {
   const all = taskTableColumns.map((column) => column.id);
-  assert.equal(all.length, 7);
+  assert(
+    all.includes("schedule") && all.includes("type") && all.includes("trade"),
+  );
   assert.deepEqual(toggleTaskColumn(all, "name"), all);
   const fewer = toggleTaskColumn(all, "dates");
-  assert.equal(fewer.length, 6);
+  assert.equal(fewer.length, all.length - 1);
   assert(!fewer.includes("dates"));
   assert.deepEqual(toggleTaskColumn(fewer, "dates"), all);
 });

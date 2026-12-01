@@ -11,8 +11,10 @@ import {
   VideoEvidenceError,
 } from "@/lib/video-evidence";
 import { canManage, isProjectMember } from "@/lib/permissions";
+import { routedRaciEvidence } from "@/lib/equipment-raci";
 import { taskUpdateError } from "@/lib/workflow";
-import { commissioning, hasModule, linkError } from "@/lib/commissioning";
+import { commissioning, hasModule } from "@/lib/commissioning";
+import { taskPlanLinkError } from "./task-schedule-link";
 import { verifyPassword } from "@/lib/password";
 import {
   createTaskSchema,
@@ -120,7 +122,7 @@ export async function createTask(request: Request) {
     400,
     "This priority is disabled for this project.",
   );
-  const cxError = linkError(input.cx, project, data.tasks);
+  const cxError = await taskPlanLinkError(user, input.cx, project, data.tasks);
   requireCondition(!cxError, 400, cxError || "Invalid asset link.");
   const assignee = data.users.find(
     (u) => u.id === input.assignedTo && u.role === "worker",
@@ -409,11 +411,27 @@ export async function uploadAttachment(request: Request, taskId: string) {
 export async function getAttachment(request: Request, id: string) {
   const user = await requireUser();
   const data = await repo.loadData(user);
-  requireCondition(
-    data.attachments.some((a) => a.id === id),
-    404,
-    "Evidence not found.",
-  );
+  if (!data.attachments.some((a) => a.id === id)) {
+    const params = new URL(request.url).searchParams;
+    const project = data.projects.find((p) => p.id === params.get("projectId"));
+    const sheet = project?.commissioning?.checksheets?.sheets.find(
+      (s) => s.id === params.get("sheet"),
+    );
+    requireCondition(
+      hasModule(user, "commissioning") &&
+        project &&
+        sheet?.level &&
+        routedRaciEvidence(sheet, user.id, params.get("step") ?? "") === id &&
+        (await repo.attachmentBelongsToEquipment(
+          id,
+          project.id,
+          sheet.assetId,
+          sheet.level,
+        )),
+      404,
+      "Evidence not found.",
+    );
+  }
   const file = await repo.attachment(id);
   requireCondition(file, 404, "Evidence not found.");
   const bytes = Buffer.from(file.data, "base64"),

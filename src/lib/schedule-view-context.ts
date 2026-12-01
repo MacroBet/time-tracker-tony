@@ -20,6 +20,7 @@ export const scheduleViewSnapshotSchema = z
     display: sourceGanttViewSchema.optional(),
     query: z
       .object({
+        focus: z.string().max(512).optional(),
         q: z.string().max(200).default(""),
         wbs: z.string().max(200).default(""),
         calendar: z.string().max(150).default(""),

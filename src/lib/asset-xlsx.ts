@@ -131,11 +131,11 @@ function unpack(bytes: Uint8Array): Map<string, Uint8Array> {
   return parts;
 }
 
-function documents(parts: Map<string, Uint8Array>) {
-  const result = new Map<string, Node>();
+function xmlReader(allowCachedValues = false) {
+  // Formatted inventory references can include hundreds of thousands of blank shared-string cells.
+  const nodeLimit = allowCachedValues ? 850_000 : XLSX_LIMITS.xmlNodes;
   let count = 0;
-  for (const [name, content] of parts) {
-    if (!/\.(xml|rels)$/i.test(name)) continue;
+  return (name: string, content: Uint8Array) => {
     let xml: string;
     try {
       xml = new TextDecoder("utf-8", { fatal: true }).decode(content);
@@ -159,9 +159,11 @@ function documents(parts: Map<string, Uint8Array>) {
       processEntities: true,
       htmlEntities: false,
       updateTag(tag, _path, attributes) {
-        if (++count > XLSX_LIMITS.xmlNodes)
-          fail("Workbook contains too many XML nodes.");
-        if (["f", "formula", "externalReference"].includes(tag))
+        if (++count > nodeLimit) fail("Workbook contains too many XML nodes.");
+        if (
+          tag === "externalReference" ||
+          (!allowCachedValues && ["f", "formula"].includes(tag))
+        )
           fail(
             "Formulas and external references are not supported. Paste values into the asset template first.",
           );
@@ -180,7 +182,15 @@ function documents(parts: Map<string, Uint8Array>) {
         return tag;
       },
     });
-    result.set(name, parser.parse(xml) as Node);
+    return parser.parse(xml) as Node;
+  };
+}
+
+function documents(parts: Map<string, Uint8Array>) {
+  const result = new Map<string, Node>();
+  const parse = xmlReader();
+  for (const [name, content] of parts) {
+    if (/\.(xml|rels)$/i.test(name)) result.set(name, parse(name, content));
   }
   return result;
 }
@@ -231,13 +241,9 @@ function dateFromSerial(value: string, date1904: boolean): string {
   return result.toISOString().slice(0, 10);
 }
 
-export function readRegisterWorksheet(
-  bytes: Uint8Array,
-  kind: "assets" | "schedule",
-) {
-  const docs = documents(unpack(bytes));
+function workbookParts(read: (path: string) => Node | undefined) {
   const packageRelations = nodes(
-    one(docs.get("_rels/.rels"), "Relationships"),
+    one(read("_rels/.rels"), "Relationships"),
     "Relationship",
   );
   const officeDocuments = packageRelations.filter((item) =>
@@ -247,8 +253,116 @@ export function readRegisterWorksheet(
     fail("Workbook relationship is missing or ambiguous.");
   const workbookPath = pathInPackage(attr(officeDocuments[0], "Target"), "");
   const directory = workbookPath.slice(0, workbookPath.lastIndexOf("/") + 1);
-  const workbook = one(docs.get(workbookPath), "workbook");
+  const workbook = one(read(workbookPath), "workbook");
   const sheets = nodes(one(workbook, "sheets"), "sheet");
+  const relations = nodes(
+    one(
+      read(`${directory}_rels/${workbookPath.slice(directory.length)}.rels`),
+      "Relationships",
+    ),
+    "Relationship",
+  );
+  const relatedPart = (type: string) => {
+    const matches = relations.filter((item) =>
+      attr(item, "Type").endsWith(`/${type}`),
+    );
+    if (matches.length > 1)
+      fail(`Workbook has ambiguous ${type} relationships.`);
+    if (!matches.length) return undefined;
+    const part = read(pathInPackage(attr(matches[0], "Target"), directory));
+    if (!part) fail(`Workbook ${type} part is missing.`);
+    return part;
+  };
+  const shared = nodes(one(relatedPart("sharedStrings"), "sst"), "si").map(
+    richText,
+  );
+  return { sheets, workbook, relations, directory, shared, relatedPart };
+}
+
+/** Read saved cell values on one identified sheet. Reference workbooks can have
+ * extra sheets, formulas and ordinary hyperlink annotations. Only workbook
+ * metadata, shared strings and the chosen worksheet are read. No relationship
+ * outside the package is followed and formula text is never evaluated. */
+export function readReferenceWorksheet(bytes: Uint8Array, name?: string) {
+  const parts = unpack(bytes);
+  const parse = xmlReader(true);
+  const read = (path: string) => {
+    const part = parts.get(path);
+    return part ? parse(path, part) : undefined;
+  };
+  if (parts.has("[Content_Types].xml")) read("[Content_Types].xml");
+  const { sheets, relations, directory, shared } = workbookParts(read);
+  const visible = sheets.filter(
+    (s) => !["hidden", "veryHidden"].includes(attr(s, "state")),
+  );
+  const matches = name
+    ? visible.filter((s) => attr(s, "name") === name)
+    : visible;
+  if (matches.length !== 1)
+    fail(
+      name
+        ? `Choose a workbook with a visible "${name}" worksheet.`
+        : "Choose a workbook with one visible BIM progress worksheet.",
+    );
+  const sheet = matches[0];
+  const links = relations.filter(
+    (r) =>
+      attr(r, "Id") === attr(sheet, "id") &&
+      attr(r, "Type").endsWith("/worksheet"),
+  );
+  if (links.length !== 1) fail("Missing or ambiguous worksheet relationship.");
+  const root = one(
+    read(pathInPackage(attr(links[0], "Target"), directory)),
+    "worksheet",
+  );
+  if (!root) fail("The selected worksheet is missing.");
+  const result: { row: number; values: string[] }[] = [];
+  let previous = 0;
+  for (const record of nodes(one(root, "sheetData"), "row")) {
+    const row = Number(attr(record, "r") || previous + 1);
+    if (!Number.isInteger(row) || row <= previous || row > 1048576)
+      fail("Invalid worksheet row order.");
+    previous = row;
+    const values: string[] = [];
+    let last = -1;
+    for (const cell of nodes(record, "c")) {
+      const match = /^([A-Z]{1,3})([1-9]\d*)$/.exec(attr(cell, "r"));
+      if (!match || Number(match[2]) !== row)
+        fail("Invalid worksheet cell address.");
+      const index =
+        [...match[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+      if (index <= last || index > 16383)
+        fail("Duplicate or unordered worksheet cell.");
+      last = index;
+      const raw = text(one(cell, "v"));
+      const type = attr(cell, "t");
+      let value = raw;
+      if (type === "s") {
+        if (!/^\d+$/.test(raw) || shared[Number(raw)] === undefined)
+          fail("Invalid workbook shared string.");
+        value = shared[Number(raw)];
+      } else if (type === "inlineStr") value = richText(one(cell, "is"));
+      else if (type === "str") value = spreadsheetText(raw);
+      if (value.trim()) {
+        if (index >= 512 || value.length > 32767)
+          fail("Data exceeds the reference worksheet limits.");
+        values[index] = value.trim();
+      }
+    }
+    if (values.length) result.push({ row, values });
+    if (result.length > XLSX_LIMITS.rows)
+      fail("Choose a reference with at most 10,000 data rows.");
+  }
+  return { sheet: attr(sheet, "name"), rows: result };
+}
+
+export function readRegisterWorksheet(
+  bytes: Uint8Array,
+  kind: "assets" | "schedule",
+) {
+  const docs = documents(unpack(bytes));
+  const { sheets, workbook, shared, relations, directory, relatedPart } =
+    workbookParts((name) => docs.get(name));
   if (
     !sheets.length ||
     (kind === "assets" && sheets.length !== 1) ||
@@ -258,15 +372,6 @@ export function readRegisterWorksheet(
     fail(
       "Use one visible asset worksheet per workbook. Copy the desired sheet to a separate .xlsx file.",
     );
-  const relations = nodes(
-    one(
-      docs.get(
-        `${directory}_rels/${workbookPath.slice(directory.length)}.rels`,
-      ),
-      "Relationships",
-    ),
-    "Relationship",
-  );
   // A schedule workbook may include empty notes sheets; reject other data sheets to avoid accidental partial imports.
   if (kind === "schedule")
     for (const sheet of sheets.slice(1)) {
@@ -303,20 +408,6 @@ export function readRegisterWorksheet(
   );
   if (!worksheet || nodes(one(worksheet, "mergeCells"), "mergeCell").length)
     fail("Use an asset table without merged cells.");
-  const relatedPart = (type: string) => {
-    const matches = relations.filter((item) =>
-      attr(item, "Type").endsWith(`/${type}`),
-    );
-    if (matches.length > 1)
-      fail(`Workbook has ambiguous ${type} relationships.`);
-    if (!matches.length) return undefined;
-    const part = docs.get(pathInPackage(attr(matches[0], "Target"), directory));
-    if (!part) fail(`Workbook ${type} part is missing.`);
-    return part;
-  };
-  const shared = nodes(one(relatedPart("sharedStrings"), "sst"), "si").map(
-    richText,
-  );
   const styles = one(relatedPart("styles"), "styleSheet");
   const dateFormats = new Set([14, 15, 16, 17, 22]);
   const percentageFormats = new Set([9, 10]);

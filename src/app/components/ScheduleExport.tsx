@@ -46,6 +46,7 @@ function ScheduleExportSession({
       });
       const currentFilters = new URLSearchParams(window.location.search);
       for (const name of [
+        "focus",
         "l3",
         "attention",
         "area",

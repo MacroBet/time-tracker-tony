@@ -2,6 +2,7 @@
 import { useState } from "react";
 import {
   commissioning,
+  hasModule,
   TAG_REVIEWS,
   tagReviewLabels,
   type CommissioningTask,
@@ -12,6 +13,7 @@ import { Textarea } from "./ui/textarea";
 import { Button } from "./ui/button";
 import { useApp } from "../contexts/AppContext";
 import { toast } from "sonner";
+import { TaskActivityPicker } from "./TaskActivityPicker";
 export function cxFromForm(
   form: FormData,
   base?: CommissioningTask,
@@ -45,6 +47,7 @@ export function CommissioningFields({
   project?: Project;
   value?: CommissioningTask;
 }) {
+  const { currentUser } = useApp();
   const state = commissioning(project),
     [kind, setKind] = useState(value?.kind ?? "task"),
     [assetId, setAssetId] = useState(value?.assetId ?? "");
@@ -118,21 +121,38 @@ export function CommissioningFields({
             ))}
           </select>
         </label>
-        <label className="text-sm">
-          Schedule Activity ID
-          <select
-            name="cx-activityId"
-            className="field-select"
-            defaultValue={value?.activityId ?? ""}
-          >
-            <option value="">Unlinked</option>
-            {state.schedule.map((s) => (
-              <option key={s.activityId} value={s.activityId}>
-                {s.activityId} · {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {project &&
+        state.sourceProgrammeSummary &&
+        hasModule(currentUser, "commissioning") &&
+        currentUser.role !== "worker" ? (
+          <TaskActivityPicker
+            key={project.id}
+            projectId={project.id}
+            initial={value?.activityId}
+          />
+        ) : (
+          <label className="text-sm">
+            Schedule Activity ID
+            <select
+              name="cx-activityId"
+              className="field-select"
+              defaultValue={value?.activityId ?? ""}
+            >
+              <option value="">Unlinked</option>
+              {value?.activityId &&
+                !state.schedule.some(
+                  (row) => row.activityId === value.activityId,
+                ) && (
+                  <option value={value.activityId}>{value.activityId}</option>
+                )}
+              {state.schedule.map((s) => (
+                <option key={s.activityId} value={s.activityId}>
+                  {s.activityId} · {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="text-sm">
           {kind === "tag" ? "Required tag level" : "Commissioning level"}
           <select

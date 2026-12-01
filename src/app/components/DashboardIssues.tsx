@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   filterIssues,
   groupIssues,
   issueCount,
+  issueViewHref,
+  issueFiltersFromParams,
   issueStatuses,
   projectIssues,
   summarizeIssues,
@@ -42,6 +45,78 @@ const breakdown = (counts: IssueCounts) =>
     .map((key) => `${counts[key]} ${status[key].label.toLowerCase()}`)
     .join(", ");
 const pageSize = 12;
+
+/** Reuse the same dated, project-scoped population as the full Issues view. */
+export function DashboardIssueSummary({ projectId }: { projectId: string }) {
+  const { tasks, companies, users } = useApp();
+  const today = projectDate();
+  const { counts, average, datedOpen } = useMemo(
+    () =>
+      summarizeIssues(projectIssues(tasks, companies, projectId, today, users)),
+    [tasks, companies, projectId, today, users],
+  );
+  const metrics: {
+    label: string;
+    value: number | null;
+    filters: IssueFilters;
+  }[] = [
+    { label: "All issues", value: issueCount(counts), filters: {} },
+    { label: "Open", value: counts.open, filters: { status: "open" } },
+    { label: "Closed", value: counts.closed, filters: { status: "closed" } },
+    {
+      label: "Avg days open",
+      value: average,
+      filters: { status: "open", datedOpen: "yes" },
+    },
+  ];
+  return (
+    <section
+      aria-label="Project issues"
+      className="min-w-0 overflow-hidden rounded-xl border bg-white"
+    >
+      <div className="flex items-center justify-between gap-2 px-3 sm:px-4">
+        <h2 className="font-semibold text-slate-950">Issues</h2>
+        <Link
+          href={issueViewHref(projectId)}
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-blue-800 hover:underline"
+        >
+          Issue breakdown <ArrowUpRight aria-hidden="true" size={14} />
+        </Link>
+      </div>
+      <div className="grid grid-cols-4 divide-x border-t">
+        {metrics.map((metric) => (
+          <Link
+            key={metric.label}
+            href={issueViewHref(projectId, metric.filters)}
+            className="min-w-0 px-2 py-2 hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 sm:px-4"
+            title={
+              metric.label === "Avg days open"
+                ? `Average age across ${datedOpen} open issues with usable creation dates`
+                : undefined
+            }
+          >
+            <span className="block text-xl font-semibold tabular-nums text-slate-950 sm:text-2xl">
+              {metric.value === null
+                ? "—"
+                : metric.value.toLocaleString("en-GB")}
+            </span>
+            <span className="block text-xs font-medium text-blue-800">
+              {metric.label}
+            </span>
+          </Link>
+        ))}
+      </div>
+      {counts.notApplicable > 0 && (
+        <Link
+          href={issueViewHref(projectId, { status: "notApplicable" })}
+          className="block border-t px-3 py-1 text-xs text-blue-800 hover:underline sm:px-4"
+        >
+          {counts.notApplicable.toLocaleString("en-GB")} not applicable
+        </Link>
+      )}
+    </section>
+  );
+}
 
 function IssueBreakdown({
   title,
@@ -131,25 +206,30 @@ function IssueBreakdown({
 }
 
 export function DashboardIssues({ projectId }: { projectId: string }) {
-  const { tasks, companies } = useApp();
+  const { tasks, companies, users } = useApp();
   const today = projectDate();
   const issues = useMemo(
-    () => projectIssues(tasks, companies, projectId, today),
-    [tasks, companies, projectId, today],
+    () => projectIssues(tasks, companies, projectId, today, users),
+    [tasks, companies, projectId, today, users],
   );
-  const [filters, setFilters] = useState<IssueFilters>({});
+  const search = useSearchParams().toString();
+  const filters = useMemo(
+    () => issueFiltersFromParams(new URLSearchParams(search)),
+    [search],
+  );
   const [limit, setLimit] = useState(pageSize);
   const match = useMemo(() => filterIssues(issues, filters), [issues, filters]);
   const { counts, datedOpen, average } = summarizeIssues(match);
   const visible = issueCount(counts);
   const hasFilters = Object.keys(filters).length > 0;
   const options = useMemo(() => {
-    const values = (key: "company" | "year" | "type" | "cause") =>
+    const values = (key: "company" | "owner" | "year" | "type" | "cause") =>
       [...new Set(issues.map((issue) => issue[key]))].sort((a, b) =>
         key === "year" ? b.localeCompare(a) : a.localeCompare(b),
       );
     return {
       company: values("company"),
+      owner: values("owner"),
       year: values("year"),
       type: values("type"),
       cause: values("cause"),
@@ -157,13 +237,12 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
   }, [issues]);
   const setFilter = (key: keyof IssueFilters, value?: string) => {
     setLimit(pageSize);
-    setFilters((previous) => {
-      const next = { ...previous };
-      if (value === undefined || previous[key] === value) delete next[key];
-      else next[key] = value;
-      if (key === "year") delete next.month;
-      return next;
-    });
+    const next = { ...filters };
+    if (value === undefined || filters[key] === value) delete next[key];
+    else next[key] = value;
+    if (key === "year") delete next.month;
+    if (key === "status") delete next.datedOpen;
+    window.history.replaceState(null, "", issueViewHref(projectId, next));
   };
   if (!issues.length)
     return (
@@ -177,18 +256,22 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
 
   const selections = [
     { key: "company", label: "Assigned company", all: "All companies" },
+    { key: "owner", label: "Assigned owner", all: "All owners" },
     { key: "year", label: "Created year", all: "All years" },
     { key: "type", label: "Issue type", all: "All types" },
     { key: "cause", label: "Root cause", all: "All root causes" },
   ] as const;
   const dimensions = [
     { key: "company", title: "Issues by assigned company" },
-    { key: "month", title: "Issues by created month" },
+    { key: "owner", title: "Issues by assigned owner" },
     { key: "type", title: "Issues by type" },
     { key: "cause", title: "Issues by root cause" },
+    { key: "month", title: "Issues by created month" },
   ] as const;
   const chartDimensions = dimensions.filter(({ key }) =>
-    key === "type" || key === "cause" ? options[key].some(Boolean) : true,
+    key === "type" || key === "cause" || key === "owner"
+      ? options[key].some(Boolean)
+      : true,
   );
   const missing = [
     ...(!options.type.some(Boolean) ? ["issue type"] : []),
@@ -292,11 +375,16 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
           <Button
             variant="ghost"
             onClick={() => {
-              setFilters({});
+              window.history.replaceState(null, "", issueViewHref(projectId));
               setLimit(pageSize);
             }}
           >
             Reset filters
+          </Button>
+        )}
+        {filters.datedOpen !== undefined && (
+          <Button variant="outline" onClick={() => setFilter("datedOpen")}>
+            Open issues with a usable date ×
           </Button>
         )}
       </div>
@@ -327,9 +415,12 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
               </span>
             ))}
           </div>
-          <div className="grid divide-y divide-slate-200 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:divide-y-0 lg:gap-px lg:bg-slate-200">
-            {chartDimensions.map(({ key, title }) => (
-              <div key={key} className="min-w-0 bg-white">
+          <div className="grid divide-y divide-slate-200 lg:grid-cols-2 lg:divide-y-0 lg:gap-px lg:bg-slate-200">
+            {chartDimensions.map(({ key, title }, i) => (
+              <div
+                key={key}
+                className={`min-w-0 bg-white ${key === "month" || (i % 2 === 0 && chartDimensions[i + 1]?.key === "month") ? "lg:col-span-2" : ""}`}
+              >
                 <IssueBreakdown
                   title={title}
                   dimension={key}
@@ -366,7 +457,7 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
             </span>
           </h3>
           <ul className="divide-y">
-            {match.slice(0, limit).map(({ task, company, created }) => (
+            {match.slice(0, limit).map(({ task, company, owner, created }) => (
               <li key={task.id}>
                 <Link
                   href={`/tasks/${encodeURIComponent(task.id)}`}
@@ -382,6 +473,7 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
                   </span>
                   <span className="hidden truncate text-xs text-slate-600 sm:block">
                     {company || "Not recorded"}
+                    {owner && <span className="block truncate">{owner}</span>}
                   </span>
                   <span className="text-right text-xs text-slate-600 sm:text-left">
                     {statusLabels[task.status]}

@@ -15,6 +15,7 @@ import {
 } from "@/lib/schedule-register";
 import { csvCell } from "@/lib/csv";
 import { hasModule } from "@/lib/commissioning";
+import { dashboardMilestones } from "@/lib/dashboard-milestones";
 
 export async function getScheduleRecords(request: Request, projectId: string) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
@@ -56,7 +57,19 @@ export async function getScheduleRecords(request: Request, projectId: string) {
     Boolean(source),
     projectDate(),
   );
-  if (query.mode === "summary") return json(totals);
+  if (query.mode === "summary")
+    return json({
+      ...totals,
+      ...(!query.area && {
+        milestones: dashboardMilestones(
+          index,
+          state.assets,
+          state.levelMilestones,
+          projectId,
+          hasModule(user, "commissioning"),
+        ),
+      }),
+    });
   const pageSize = 50;
   const page = Math.min(
     query.page,
@@ -224,14 +237,23 @@ export async function getDashboardMetrics(projectId: string) {
   const asOf = projectDate();
   const index = scheduleRegister(snapshot.state, snapshot.source);
   return json({
-    summary: scheduleTotals(
-      index,
-      index.activities,
-      true,
-      snapshot.state.version,
-      Boolean(snapshot.source),
-      asOf,
-    ),
+    summary: {
+      ...scheduleTotals(
+        index,
+        index.activities,
+        true,
+        snapshot.state.version,
+        Boolean(snapshot.source),
+        asOf,
+      ),
+      milestones: dashboardMilestones(
+        index,
+        snapshot.state.assets,
+        snapshot.state.levelMilestones,
+        projectId,
+        hasModule(snapshot.user, "commissioning"),
+      ),
+    },
     progress: snapshotProgress(snapshot, asOf),
   });
 }

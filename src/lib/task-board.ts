@@ -1,7 +1,7 @@
 import { linkedWorks } from "./checksheets";
 import type { Project, Task } from "./domain";
 import { projectDate } from "./domain";
-import { commissioning, dueDateFor } from "./commissioning";
+import { commissioning, dueDateFor, taskKind } from "./commissioning";
 import {
   activityStepProgress,
   assetStepProgress,
@@ -12,15 +12,50 @@ import {
 import type { SourceProgrammePage } from "./programme-source";
 
 export const taskTableColumns = [
-  { id: "name", label: "Activity / ID" },
-  { id: "progress", label: "Required steps" },
+  { id: "name", label: "Task / ID" },
+  { id: "schedule", label: "Schedule activity" },
+  { id: "priority", label: "Priority" },
+  { id: "type", label: "Task type" },
   { id: "status", label: "Task status" },
+  { id: "responsible", label: "Owner / company" },
+  { id: "trade", label: "Trade / discipline" },
   { id: "dates", label: "Dates / duration" },
   { id: "equipment", label: "Equipment / area" },
-  { id: "responsible", label: "Responsible / company" },
-  { id: "priority", label: "Priority / discipline" },
+  { id: "progress", label: "Required steps" },
 ] as const;
 export type TaskTableColumn = (typeof taskTableColumns)[number]["id"];
+export const defaultTaskColumns: TaskTableColumn[] = [
+  "name",
+  "schedule",
+  "priority",
+  "type",
+  "status",
+  "responsible",
+  "trade",
+];
+
+const taskTypeNames = {
+  task: "Task",
+  issue: "Issue",
+  tag: "Tag",
+  documentation: "Documentation",
+} as const;
+export function taskListFields(task: Task) {
+  const fields = Object.fromEntries(
+    Object.entries(task.importData?.fields ?? {}).map(([key, value]) => [
+      key.trim().toLowerCase(),
+      value?.trim(),
+    ]),
+  );
+  const kind = taskKind(task);
+  return {
+    type:
+      fields["task type"] ||
+      (kind === "issue" && fields["issue type"]) ||
+      taskTypeNames[kind],
+    trade: fields.trade || task.discipline?.trim() || "",
+  };
+}
 export function toggleTaskColumn(
   columns: TaskTableColumn[],
   id: TaskTableColumn,

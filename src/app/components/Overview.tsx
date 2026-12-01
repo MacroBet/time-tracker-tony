@@ -98,7 +98,7 @@ export function Overview() {
               <div>
                 <h2 className="text-xl font-semibold">Project overview</h2>
                 <p className="hidden sm:block text-sm text-slate-600 mt-1">
-                  {project.location} · As of {projectDate()} · Schedule revision{" "}
+                  {project.location} · As of {projectDate()} · Project revision{" "}
                   {state.version}
                 </p>
                 <p className="mt-1 text-xs text-slate-600 sm:hidden">
@@ -118,7 +118,11 @@ export function Overview() {
                   </Button>
                 )}
             </div>
-            <DashboardScheduleOverview project={project} />
+            <DashboardScheduleOverview
+              project={project}
+              showTags={preferences.value.dashboardPanels.includes("tags")}
+              showIssues={preferences.value.dashboardPanels.includes("details")}
+            />
             <DashboardPanel
               id="summary"
               panels={preferences.value.dashboardPanels}

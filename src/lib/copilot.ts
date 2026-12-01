@@ -8,7 +8,6 @@ import type { ReportReadiness } from "./report-readiness";
 import {
   commissioning,
   hasModule,
-  isTagApproved,
   tagRows,
   type Priority,
   type Asset,
@@ -170,7 +169,7 @@ export function buildCopilotContext(
   const tags = tagRows(project, tasks).filter((row) => row.applicable);
   const missing = tags.filter((row) => !row.task),
     untested = tags.filter((row) => row.task?.cx?.result === "untested");
-  const unapproved = tags.filter((row) => !isTagApproved(row.task));
+  const unapproved = tags.filter((row) => !row.approved);
   const childrenByParent = new Map<string, string[]>(),
     tasksByAsset = new Map<string, string[]>();
   for (const asset of state.assets)

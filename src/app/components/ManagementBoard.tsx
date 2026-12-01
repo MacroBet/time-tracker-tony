@@ -1,7 +1,10 @@
 "use client";
-import { dueDateFor, commissioning, taskAsset } from "@/lib/commissioning";
-import { useRef, useState } from "react";
+import { dueDateFor, commissioning, hasModule } from "@/lib/commissioning";
+import { Fragment, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
+  defaultTaskColumns,
+  taskListFields,
   taskManagedDates,
   taskStepSummary,
   taskTableColumns,
@@ -17,10 +20,12 @@ import {
   SlidersHorizontal,
   Download,
   UserRound,
+  Columns3,
 } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import {
   type Task,
+  type Project,
   isClosed,
   isOverdue,
   statusLabels,
@@ -31,9 +36,18 @@ import { AssignmentDialog } from "./AssignmentDialog";
 import { TaskStatusBadge } from "./TaskBoard";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
+import { useLinkedProject } from "./useLinkedProject";
+import { TaskScheduleCell, useTaskScheduleLinks } from "./TaskScheduleColumn";
+import { taskScheduleTarget } from "@/lib/task-schedule-links";
 
 type Queue = "unassigned" | "assigned" | "review" | "closed" | "all";
 const queues: { id: Queue; label: string; description: string }[] = [
+  {
+    id: "all",
+    label: "All tasks",
+    description: "All activities in your supervised projects.",
+  },
   {
     id: "unassigned",
     label: "Unassigned",
@@ -55,11 +69,6 @@ const queues: { id: Queue; label: string; description: string }[] = [
     label: "Closed",
     description: "Completed and not applicable activities.",
   },
-  {
-    id: "all",
-    label: "All activities",
-    description: "All activities in your supervised projects.",
-  },
 ];
 const inQueue = (t: Task, q: Queue) =>
   q === "all" ||
@@ -71,17 +80,48 @@ const inQueue = (t: Task, q: Queue) =>
         ? t.status === "review"
         : isClosed(t));
 export function ManagementBoard() {
+  const { project, unavailable, opening } = useLinkedProject();
+  if (unavailable)
+    return <p role="alert">This project is not available to your account.</p>;
+  if (opening) return <p role="status">Opening the linked project…</p>;
+  if (!project) return <p>No project assigned.</p>;
+  return <ProjectTaskList key={project.id} currentProject={project} />;
+}
+
+function ProjectTaskList({ currentProject }: { currentProject: Project }) {
   const data = useApp();
-  const { tasks, users, companies, projects } = data;
-  const [queue, setQueue] = useState<Queue>("unassigned"),
-    [query, setQuery] = useState(""),
-    [project, setProject] = [data.selectedProjectId, data.selectProject],
+  const { users, companies, currentUser } = data;
+  const params = useSearchParams();
+  const project = currentProject.id;
+  const register = commissioning(currentProject);
+  const tasks = useMemo(
+    () => data.tasks.filter((t) => t.projectId === project),
+    [data.tasks, project],
+  );
+  const canSchedule =
+    currentUser.role !== "worker" &&
+    hasModule(currentUser, "commissioning") &&
+    hasModule(currentUser, "tasks");
+  const availableColumns = taskTableColumns.filter(
+    (column) => canSchedule || column.id !== "schedule",
+  );
+  const schedule = useTaskScheduleLinks(currentProject, tasks, canSchedule);
+  const queue = queues.find((q) => q.id === params.get("queue"))?.id ?? "all";
+  function setParam(name: string, value: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set(name, value);
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }
+  const [query, setQuery] = useState(""),
     [company, setCompany] = useState("all"),
     [person, setPerson] = useState("all"),
     [status, setStatus] = useState("all"),
     [priority, setPriority] = useState("all"),
     [level, setLevel] = useState("all"),
     [equipment, setEquipment] = useState("all"),
+    [trade, setTrade] = useState("all"),
+    [type, setType] = useState("all"),
+    [groupBy, setGroupBy] = useState("none"),
     [dueFrom, setDueFrom] = useState(""),
     [dueTo, setDueTo] = useState(""),
     [overdue, setOverdue] = useState(false),
@@ -90,68 +130,123 @@ export function ManagementBoard() {
     [selected, setSelected] = useState<string[]>([]),
     [detail, setDetail] = useState<string | null>(null),
     [sort, setSort] = useState("priority");
-  const [columns, setColumns] = useState<TaskTableColumn[]>(
-    taskTableColumns.map((column) => column.id),
+  const [chosenColumns, setColumns] =
+    useState<TaskTableColumn[]>(defaultTaskColumns);
+  const columns = chosenColumns.filter(
+    (id) => canSchedule || id !== "schedule",
   );
   const detailTrigger = useRef<HTMLElement | null>(null);
   function openDetail(id: string, event: React.MouseEvent<HTMLButtonElement>) {
     detailTrigger.current = event.currentTarget;
     setDetail(id);
   }
-  const currentProject = projects.find((p) => p.id === project);
-  const register = commissioning(currentProject);
+  const userNames = useMemo(
+    () => new Map(users.map((u) => [u.id, u.name])),
+    [users],
+  );
+  const companyNames = useMemo(
+    () => new Map(companies.map((c) => [c.id, c.name])),
+    [companies],
+  );
+  const assetById = useMemo(
+    () => new Map(register.assets.map((a) => [a.id, a])),
+    [register.assets],
+  );
+  const fields = useMemo(
+    () => new Map(tasks.map((t) => [t.id, taskListFields(t)])),
+    [tasks],
+  );
+  const types = [
+    ...new Set([...fields.values()].map((item) => item.type)),
+  ].sort();
+  const trades = [
+    ...new Set([...fields.values()].map((item) => item.trade).filter(Boolean)),
+  ].sort();
   const owner = (t: Task) =>
-    users.find((u) => u.id === t.assignedTo)?.name ||
+    userNames.get(t.assignedTo ?? "") ||
     (t.assignedTo ? "Assigned worker" : "Unassigned");
+  const taskGroup = (t: Task) => {
+    if (groupBy === "owner") return owner(t);
+    if (groupBy === "trade")
+      return fields.get(t.id)?.trade || "Trade not recorded";
+    if (groupBy === "type") return fields.get(t.id)!.type;
+    if (groupBy === "status") return statusLabels[t.status];
+    return "";
+  };
+  const search = query.trim().toLowerCase();
+  function matchesSearch(t: Task) {
+    if (!search) return true;
+    const target = canSchedule
+      ? taskScheduleTarget(t, schedule.links)
+      : undefined;
+    return [
+      t.title,
+      t.externalId,
+      t.id,
+      t.cx?.assetId,
+      t.cx?.activityId,
+      target?.status === "linked" ? target.activityId : undefined,
+      t.cx?.qualityTag,
+      t.location,
+      fields.get(t.id)?.trade,
+      fields.get(t.id)?.type,
+      t.importData?.assignee,
+      owner(t),
+      companyNames.get(t.companyId),
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(search);
+  }
   const scoped = tasks.filter(
     (t) =>
-      (project === "all" || t.projectId === project) &&
       (company === "all" || t.companyId === company) &&
       (person === "all" || t.assignedTo === person) &&
       (status === "all" || t.status === status) &&
       (priority === "all" || t.priority === priority) &&
       (level === "all" || t.cx?.level === level) &&
       (equipment === "all" ||
-        taskAsset(t, currentProject)?.equipmentType === equipment) &&
+        assetById.get(t.cx?.assetId ?? "")?.equipmentType === equipment) &&
+      (trade === "all" || fields.get(t.id)?.trade === trade) &&
+      (type === "all" || fields.get(t.id)?.type === type) &&
       (!dueFrom || (!!dueDateFor(t) && dueDateFor(t)! >= dueFrom)) &&
       (!dueTo || (!!dueDateFor(t) && dueDateFor(t)! <= dueTo)) &&
       (!overdue || isOverdue(t)) &&
-      [
-        t.title,
-        t.externalId,
-        t.id,
-        t.cx?.assetId,
-        t.cx?.activityId,
-        t.cx?.qualityTag,
-        t.location,
-        owner(t),
-        companies.find((c) => c.id === t.companyId)?.name,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+      matchesSearch(t),
   );
   const filtered = scoped
     .filter((t) => inQueue(t, queue))
-    .sort((a, b) =>
-      sort === "updated"
-        ? b.updatedAt.localeCompare(a.updatedAt)
-        : sort === "due"
-          ? (dueDateFor(a) || "9999").localeCompare(dueDateFor(b) || "9999")
-          : (a.priority || "P9").localeCompare(b.priority || "P9") ||
-            (dueDateFor(a) || "9999").localeCompare(dueDateFor(b) || "9999"),
+    .sort(
+      (a, b) =>
+        taskGroup(a).localeCompare(taskGroup(b)) ||
+        (sort === "updated"
+          ? b.updatedAt.localeCompare(a.updatedAt)
+          : sort === "due"
+            ? (dueDateFor(a) || "9999").localeCompare(dueDateFor(b) || "9999")
+            : (a.priority || "P9").localeCompare(b.priority || "P9") ||
+              (dueDateFor(a) || "9999").localeCompare(
+                dueDateFor(b) || "9999",
+              )) ||
+        a.id.localeCompare(b.id),
     );
+  const groupCounts = new Map<string, number>();
+  if (groupBy !== "none")
+    for (const t of filtered)
+      groupCounts.set(taskGroup(t), (groupCounts.get(taskGroup(t)) ?? 0) + 1);
   const currentPage = Math.min(
     page,
     Math.max(0, Math.ceil(filtered.length / 20) - 1),
   );
   const visible = filtered.slice(currentPage * 20, currentPage * 20 + 20);
+  const groupHeading = (i: number) => {
+    const group = taskGroup(visible[i]);
+    return group && (i === 0 || taskGroup(visible[i - 1]) !== group)
+      ? group + " · " + groupCounts.get(group)
+      : "";
+  };
   const selection = filtered.filter((t) => selected.includes(t.id));
   function equipmentLabel(task: Task) {
-    const asset = taskAsset(
-      task,
-      projects.find((project) => project.id === task.projectId),
-    );
+    const asset = assetById.get(task.cx?.assetId ?? "");
     return task.cx?.assetId
       ? `${asset?.name || task.cx.assetId}${task.cx.level ? ` · ${task.cx.level}` : ""}`
       : null;
@@ -168,6 +263,8 @@ export function ManagementBoard() {
     setPriority("all");
     setLevel("all");
     setEquipment("all");
+    setTrade("all");
+    setType("all");
     setDueFrom("");
     setDueTo("");
     setOverdue(false);
@@ -199,9 +296,7 @@ export function ManagementBoard() {
             resetSelection();
           }}
         >
-          {label !== "Projects" && (
-            <option value="all">All {label.toLowerCase()}</option>
-          )}
+          <option value="all">All {label.toLowerCase()}</option>
           {options.map((o) => (
             <option key={o.id} value={o.id}>
               {o.name}
@@ -222,7 +317,7 @@ export function ManagementBoard() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   const activeFilters =
-    [company, person, status, priority, level, equipment].filter(
+    [company, person, status, priority, level, equipment, type, trade].filter(
       (v) => v !== "all",
     ).length +
     Number(overdue) +
@@ -242,75 +337,228 @@ export function ManagementBoard() {
       {isOverdue(t) && <span className="block text-xs">Overdue</span>}
     </span>
   );
+  function checkbox(t: Task) {
+    return (
+      <label className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          className="size-4"
+          aria-label={`Select activity ${t.externalId || t.title}`}
+          checked={selected.includes(t.id)}
+          disabled={!selected.includes(t.id) && selected.length >= 50}
+          onChange={() => toggle(t.id)}
+        />
+      </label>
+    );
+  }
+  function taskName(t: Task) {
+    return (
+      <button
+        aria-label={`Open activity ${t.title}`}
+        aria-haspopup="dialog"
+        className="flex min-h-11 w-full flex-col justify-center rounded px-1 text-left focus-visible:outline-2 focus-visible:outline-blue-700"
+        onClick={(event) => openDetail(t.id, event)}
+      >
+        <span className="line-clamp-2 text-sm font-medium leading-snug text-slate-950 hover:text-blue-700">
+          {t.title}
+        </span>
+        <span
+          className="max-w-[18ch] truncate text-xs font-normal text-slate-600"
+          title={t.externalId || t.id}
+        >
+          {t.externalId || t.id}
+        </span>
+      </button>
+    );
+  }
+  function cell(t: Task, column: TaskTableColumn) {
+    switch (column) {
+      case "name":
+        return taskName(t);
+      case "schedule":
+        return <TaskScheduleCell task={t} schedule={schedule} />;
+      case "priority":
+        return (
+          <span
+            className={t.priority === "P1" ? "font-medium text-red-700" : ""}
+          >
+            {t.priority || "Not recorded"}
+          </span>
+        );
+      case "type":
+        return fields.get(t.id)!.type;
+      case "status":
+        return <TaskStatusBadge task={t} />;
+      case "trade":
+        return fields.get(t.id)!.trade || "Not recorded";
+      case "responsible":
+        return (
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <span className="block font-medium text-slate-800">
+                {owner(t)}
+              </span>
+              <span className="block text-xs text-slate-600">
+                {companyNames.get(t.companyId) || "Company not recorded"}
+              </span>
+              {!t.assignedTo && t.importData?.assignee && (
+                <span className="block text-xs text-slate-600">
+                  Report assignee · {t.importData.assignee}
+                </span>
+              )}
+            </div>
+            <AssignmentDialog compact tasks={[t]}>
+              {t.assignedTo ? "Reassign" : "Assign"}
+            </AssignmentDialog>
+          </div>
+        );
+      case "dates": {
+        const target = taskScheduleTarget(t, schedule.links);
+        const plan =
+          target.status === "linked"
+            ? target
+            : taskManagedDates(t, currentProject);
+        return (
+          <div>
+            {due(t)}
+            {target.status === "linked" && target.finish && (
+              <span className="block text-xs text-slate-600">
+                Finish · {target.finish}
+              </span>
+            )}
+            {plan?.start && (
+              <span className="block text-xs text-slate-600">
+                Start · {plan.start}
+              </span>
+            )}
+            {plan &&
+              "durationDays" in plan &&
+              plan.durationDays !== undefined && (
+                <span className="block text-xs text-slate-600">
+                  {plan.durationDays} days
+                </span>
+              )}
+          </div>
+        );
+      }
+      case "equipment":
+        return (
+          <div>
+            {equipmentLabel(t) || "Unlinked"}
+            <span className="block text-xs text-slate-600">
+              {t.location ||
+                assetById.get(t.cx?.assetId ?? "")?.location ||
+                "Area not recorded"}
+            </span>
+          </div>
+        );
+      case "progress":
+        return (
+          <TaskStepIndicator
+            summary={taskStepSummary(t, currentProject, tasks)}
+            onClick={(event) => openDetail(t.id, event)}
+          />
+        );
+    }
+  }
+  const labels = (values: string[]) => values.map((id) => ({ id, name: id }));
   return (
-    <section aria-label="Project task manager" className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <section aria-label="Project task manager" className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">
-            Activity planner
-          </h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Assign work and follow responsibility.
+          <h2 className="text-xl font-semibold tracking-tight">Task list</h2>
+          <p className="text-sm text-slate-600" aria-live="polite">
+            {filtered.length.toLocaleString("en-GB")}{" "}
+            {filtered.length === 1 ? "task" : "tasks"}
           </p>
         </div>
-        <div className="flex items-end gap-3 w-full sm:w-auto">
-          <div className="flex-1 sm:w-64">
-            {selectFilter("Projects", project, setProject, projects)}
-          </div>
-          <Button asChild>
-            <Link href="/create-task">New activity</Link>
-          </Button>
-        </div>
+        <Button asChild>
+          <Link href="/create-task">New activity</Link>
+        </Button>
       </div>
-      <div
-        className="grid grid-cols-6 sm:flex gap-2"
-        aria-label="Assignment queues"
-      >
-        {queues.map((q) => (
-          <button
-            key={q.id}
-            aria-pressed={queue === q.id}
-            onClick={() => {
-              setQueue(q.id);
-              setStatus("all");
-              setPerson("all");
-              resetSelection();
-            }}
-            className={`${q.id === "unassigned" || q.id === "assigned" ? "col-span-3" : "col-span-2"} text-left rounded-xl border px-3 sm:px-4 py-2 sm:py-3 sm:flex-1 transition-colors ${queue === q.id ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/15" : "bg-white border-slate-200 text-slate-600 hover:border-slate-400"}`}
-          >
-            <span className="block text-xs font-medium">{q.label}</span>
-            <span className="block mt-1 text-lg sm:text-2xl font-semibold tabular-nums">
-              {scoped.filter((t) => inQueue(t, q.id)).length}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="p-4 border-b space-y-3">
-          <div className="flex gap-2">
-            <div className="relative flex-1 min-w-0">
-              <Search className="absolute left-3 top-3 size-4 text-slate-400" />
+      <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
+        <nav
+          className="flex flex-wrap gap-x-1 border-b bg-slate-50/60 px-2"
+          aria-label="Assignment queues"
+        >
+          {queues.map((q) => (
+            <button
+              key={q.id}
+              type="button"
+              aria-pressed={queue === q.id}
+              title={q.description}
+              className={`inline-flex min-h-11 items-center gap-1.5 border-b-2 px-2 text-sm ${queue === q.id ? "border-blue-700 font-semibold text-blue-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+              onClick={() => {
+                setParam("queue", q.id);
+                resetSelection();
+              }}
+            >
+              {q.label}{" "}
+              <span className="text-xs tabular-nums">
+                {scoped.filter((t) => inQueue(t, q.id)).length}
+              </span>
+            </button>
+          ))}
+        </nav>
+        <div className="space-y-2 border-b px-3 py-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label className="relative min-w-32 basis-full sm:flex-1">
+              <Search
+                aria-hidden="true"
+                className="absolute left-3 top-3 size-4 text-slate-500"
+              />
               <Input
                 aria-label="Search project activities"
-                placeholder="Search title, issue number, company or worker…"
+                placeholder="Search task, ID, owner or trade"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                   resetSelection();
                 }}
-                className="pl-9"
+                className="min-h-11 pl-9"
               />
-            </div>
+            </label>
             <Button
               variant="outline"
               aria-label="Activity filters"
               aria-expanded={filters}
               onClick={() => setFilters(!filters)}
             >
-              <SlidersHorizontal className="size-4" />
-              <span className="hidden sm:inline">Filters</span>
-              {activeFilters > 0 && <span>{activeFilters}</span>}
+              <SlidersHorizontal aria-hidden="true" className="size-4" />
+              Filters{activeFilters > 0 && ` (${activeFilters})`}
             </Button>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" aria-label="Choose task columns">
+                  <Columns3 className="size-4" />
+                  Columns
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-56">
+                <fieldset>
+                  <legend className="mb-1 text-sm font-semibold">
+                    Visible columns
+                  </legend>
+                  {availableColumns.map((column) => (
+                    <label
+                      key={column.id}
+                      className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4"
+                        checked={columns.includes(column.id)}
+                        disabled={column.id === "name"}
+                        onChange={() =>
+                          setColumns(toggleTaskColumn(chosenColumns, column.id))
+                        }
+                      />
+                      {column.label}
+                    </label>
+                  ))}
+                </fieldset>
+              </PopoverContent>
+            </Popover>
             <Button
               variant="ghost"
               aria-label="Export this queue"
@@ -323,6 +571,8 @@ export function ManagementBoard() {
           {filters && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               {selectFilter("Companies", company, setCompany, companies)}
+              {selectFilter("Task types", type, setType, labels(types))}
+              {selectFilter("Trades", trade, setTrade, labels(trades))}
               {selectFilter(
                 "Levels",
                 level,
@@ -389,52 +639,30 @@ export function ManagementBoard() {
               )}
             </div>
           )}
-          <details>
-            <summary className="min-h-11 cursor-pointer content-center rounded text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-700">
-              Visible columns ({columns.length} of {taskTableColumns.length})
-            </summary>
-            <div className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
-              {taskTableColumns.map((column) => (
-                <label
-                  key={column.id}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
-                >
-                  <input
-                    type="checkbox"
-                    className="size-5"
-                    checked={columns.includes(column.id)}
-                    disabled={column.id === "name"}
-                    onChange={() =>
-                      setColumns(toggleTaskColumn(columns, column.id))
-                    }
-                  />
-                  {column.label}
-                  {column.id === "name" && (
-                    <span className="text-xs text-slate-600">Required</span>
-                  )}
-                </label>
-              ))}
-            </div>
-          </details>
-          <div className="flex flex-wrap gap-3 items-center justify-between">
-            <p className="text-xs text-slate-600">
-              {queues.find((q) => q.id === queue)?.description}
-            </p>
-            <div className="flex items-center gap-3">
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={overdue}
-                  onChange={(e) => {
-                    setOverdue(e.target.checked);
-                    resetSelection();
-                  }}
-                />
-                Overdue only
-              </label>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <label className="flex min-h-11 items-center gap-2 text-xs text-slate-600">
+              Group by
+              <select
+                aria-label="Group tasks by"
+                value={groupBy}
+                className="min-h-11 rounded border bg-white px-2 text-sm"
+                onChange={(event) => {
+                  setGroupBy(event.target.value);
+                  resetSelection();
+                }}
+              >
+                <option value="none">None</option>
+                <option value="owner">Owner</option>
+                <option value="trade">Trade / discipline</option>
+                <option value="type">Task type</option>
+                <option value="status">Status</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-600">
+              Sort
               <select
                 aria-label="Sort activities"
-                className="min-h-11 max-w-full rounded-md border bg-white px-3 text-sm"
+                className="min-h-11 rounded border bg-white px-2 text-sm"
                 value={sort}
                 onChange={(e) => {
                   setSort(e.target.value);
@@ -445,15 +673,31 @@ export function ManagementBoard() {
                 <option value="due">Earliest deadline</option>
                 <option value="updated">Recently updated</option>
               </select>
-            </div>
+            </label>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-600">
+              <input
+                type="checkbox"
+                checked={overdue}
+                onChange={(e) => {
+                  setOverdue(e.target.checked);
+                  resetSelection();
+                }}
+              />
+              Overdue only
+            </label>
+            {(activeFilters > 0 || query) && (
+              <Button variant="ghost" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            )}
           </div>
-          {(activeFilters > 0 || query) && (
-            <button
-              className="inline-flex min-h-11 items-center rounded text-sm font-medium text-blue-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-blue-700"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </button>
+          {schedule.error && canSchedule && (
+            <p role="alert" className="text-sm text-red-700">
+              {schedule.error}{" "}
+              <Button variant="link" onClick={schedule.retry}>
+                Retry links
+              </Button>
+            </p>
           )}
         </div>
         {selection.length > 0 && (
@@ -470,20 +714,19 @@ export function ManagementBoard() {
           </div>
         )}
         <div
-          className="hidden overflow-x-auto lg:block focus-visible:outline-2 focus-visible:outline-blue-700"
+          className="hidden max-w-full overflow-x-auto lg:block focus-visible:outline-2 focus-visible:outline-blue-700"
           role="region"
           aria-label="Scrollable project activities"
           tabIndex={0}
         >
-          <table className="w-full text-left text-sm">
+          <table className="w-full border-collapse text-left text-sm">
             <caption className="sr-only">
-              Activities in the selected assignment queue. Required-step
-              progress is separate from task status.
+              Project tasks and their linked working schedule activities
             </caption>
-            <thead className="bg-slate-50 text-xs text-slate-600">
+            <thead className="border-b bg-slate-50 text-xs font-medium text-slate-600">
               <tr>
-                <th scope="col" className="p-1">
-                  <label className="flex size-11 cursor-pointer items-center justify-center">
+                <th scope="col" className="w-11">
+                  <label className="flex size-11 items-center justify-center">
                     <input
                       aria-label="Select current page"
                       type="checkbox"
@@ -492,9 +735,9 @@ export function ManagementBoard() {
                         visible.every((task) => selected.includes(task.id))
                       }
                       disabled={!visible.length}
-                      onChange={(event) =>
+                      onChange={(e) =>
                         setSelected(
-                          event.target.checked
+                          e.target.checked
                             ? visible.map((task) => task.id)
                             : [],
                         )
@@ -502,13 +745,13 @@ export function ManagementBoard() {
                     />
                   </label>
                 </th>
-                {taskTableColumns
+                {availableColumns
                   .filter((column) => columns.includes(column.id))
                   .map((column) => (
                     <th
-                      key={column.id}
                       scope="col"
-                      className="whitespace-nowrap px-3 py-3 font-medium"
+                      key={column.id}
+                      className="whitespace-nowrap px-2 py-2 font-medium"
                     >
                       {column.label}
                     </th>
@@ -516,212 +759,73 @@ export function ManagementBoard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {visible.map((task) => {
-                const taskProject = projects.find(
-                  (row) => row.id === task.projectId,
-                );
-                const asset = taskAsset(task, taskProject);
-                const plan = taskManagedDates(task, taskProject);
-                return (
-                  <tr
-                    key={task.id}
-                    className={`group align-top hover:bg-slate-50 ${selected.includes(task.id) || detail === task.id ? "bg-blue-50/50" : ""}`}
-                  >
-                    <td className="p-1">
-                      <label className="flex size-11 cursor-pointer items-center justify-center">
-                        <input
-                          aria-label={`Select activity ${task.externalId || task.title}`}
-                          type="checkbox"
-                          checked={selected.includes(task.id)}
-                          disabled={
-                            !selected.includes(task.id) && selected.length >= 50
-                          }
-                          onChange={() => toggle(task.id)}
-                        />
-                      </label>
-                    </td>
-                    <th
-                      scope="row"
-                      className="min-w-56 max-w-sm px-3 py-2 font-normal"
-                    >
-                      <button
-                        aria-label={`Open activity ${task.title}`}
-                        aria-haspopup="dialog"
-                        className="block min-h-11 w-full rounded text-left focus-visible:outline-2 focus-visible:outline-blue-700"
-                        onClick={(event) => openDetail(task.id, event)}
+              {visible.map((t, i) => (
+                <Fragment key={t.id}>
+                  {groupHeading(i) && (
+                    <tr>
+                      <th
+                        colSpan={columns.length + 1}
+                        className="border-y bg-slate-100 px-3 py-1.5 text-xs font-semibold"
                       >
-                        <span className="block text-sm font-medium leading-snug text-slate-900 line-clamp-2 group-hover:text-blue-700">
-                          {task.title}
-                        </span>
-                        <span className="mt-1 block break-words text-xs text-slate-600">
-                          {task.cx?.activityId
-                            ? `Activity: ${task.cx.activityId}`
-                            : task.externalId
-                              ? `External: ${task.externalId}`
-                              : `Task: ${task.id}`}
-                          {task.cx?.activityId &&
-                          task.externalId &&
-                          task.externalId !== task.cx.activityId
-                            ? ` · External: ${task.externalId}`
-                            : ""}
-                        </span>
-                      </button>
+                        {groupHeading(i)}
+                      </th>
+                    </tr>
+                  )}
+                  <tr
+                    className={`hover:bg-slate-50 ${selected.includes(t.id) || detail === t.id ? "bg-blue-50" : ""}`}
+                  >
+                    <td>{checkbox(t)}</td>
+                    <th scope="row" className="min-w-44 max-w-80 px-1 py-0.5">
+                      {taskName(t)}
                     </th>
-                    {columns.includes("progress") && (
-                      <td className="px-3 py-1">
-                        <TaskStepIndicator
-                          summary={taskStepSummary(task, taskProject, tasks)}
-                          onClick={(event) => openDetail(task.id, event)}
-                        />
-                      </td>
-                    )}
-                    {columns.includes("status") && (
-                      <td className="px-3 py-3">
-                        <TaskStatusBadge task={task} />
-                      </td>
-                    )}
-                    {columns.includes("dates") && (
-                      <td className="min-w-32 px-3 py-3">
-                        {due(task)}
-                        {plan?.start && (
-                          <span className="mt-1 block whitespace-nowrap text-xs text-slate-600">
-                            Start: {plan.start}
-                          </span>
-                        )}
-                        {plan &&
-                          "durationDays" in plan &&
-                          plan.durationDays !== undefined && (
-                            <span className="mt-1 block text-xs text-slate-600">
-                              {plan.durationDays} days
-                            </span>
-                          )}
-                      </td>
-                    )}
-                    {columns.includes("equipment") && (
-                      <td className="min-w-36 max-w-xs px-3 py-3">
-                        <span className="text-xs text-slate-700 line-clamp-2">
-                          {equipmentLabel(task) || "No linked equipment"}
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-600">
-                          {task.location ||
-                            asset?.location ||
-                            "Area not recorded"}
-                        </span>
-                      </td>
-                    )}
-                    {columns.includes("responsible") && (
-                      <td className="min-w-44 px-3 py-2">
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <span
-                              className={`block text-xs ${task.assignedTo ? "text-slate-700" : "text-amber-700"}`}
-                            >
-                              {owner(task)}
-                            </span>
-                            <span className="mt-1 block text-xs text-slate-600">
-                              {companies.find(
-                                (company) => company.id === task.companyId,
-                              )?.name || "Company not recorded"}
-                            </span>
-                            {!task.assignedTo && task.importData?.assignee && (
-                              <span className="mt-1 block text-xs text-slate-600">
-                                Report assignee: {task.importData.assignee}
-                              </span>
-                            )}
-                          </div>
-                          <div className="shrink-0">
-                            <AssignmentDialog compact tasks={[task]}>
-                              {task.assignedTo ? "Reassign" : "Assign"}
-                            </AssignmentDialog>
-                          </div>
-                        </div>
-                      </td>
-                    )}
-                    {columns.includes("priority") && (
-                      <td className="min-w-28 px-3 py-3">
-                        <span
-                          className={`text-xs font-medium ${task.priority === "P1" ? "text-red-700" : "text-slate-700"}`}
+                    {availableColumns
+                      .filter((c) => c.id !== "name" && columns.includes(c.id))
+                      .map((column) => (
+                        <td
+                          key={column.id}
+                          className={`px-2 py-0.5 text-xs text-slate-700 ${column.id === "responsible" ? "min-w-36" : ""}`}
                         >
-                          {task.priority || "Not specified"}
-                        </span>
-                        <span className="mt-1 block text-xs text-slate-600">
-                          {task.discipline || "Discipline not recorded"}
-                        </span>
-                      </td>
-                    )}
+                          {cell(t, column.id)}
+                        </td>
+                      ))}
                   </tr>
-                );
-              })}
+                </Fragment>
+              ))}
             </tbody>
           </table>
         </div>
-        <div className="lg:hidden divide-y divide-slate-100">
-          {visible.map((t) => (
-            <article key={t.id} className="p-4 space-y-3">
-              <div className="flex items-start gap-3">
-                <label className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-slate-50">
-                  <input
-                    className="size-4"
-                    aria-label={`Select activity ${t.externalId || t.title}`}
-                    type="checkbox"
-                    checked={selected.includes(t.id)}
-                    disabled={!selected.includes(t.id) && selected.length >= 50}
-                    onChange={() => toggle(t.id)}
-                  />
-                </label>
-                <button
-                  aria-label={`Open activity ${t.title}`}
-                  className="min-h-11 min-w-0 flex-1 rounded text-left focus-visible:outline-2 focus-visible:outline-blue-700"
-                  onClick={(event) => openDetail(t.id, event)}
-                >
-                  <span className="text-xs text-slate-600">
-                    {t.cx?.activityId || t.externalId || t.id}
-                    {columns.includes("priority")
-                      ? ` · ${t.priority || "No priority"}`
-                      : ""}
-                  </span>
-                  <h3 className="font-medium text-sm leading-snug mt-1">
-                    {t.title}
-                  </h3>
-                  {columns.includes("responsible") && (
-                    <p className="text-xs text-slate-600 mt-1 truncate">
-                      {companies.find((c) => c.id === t.companyId)?.name}
-                    </p>
-                  )}
-                  {columns.includes("equipment") && equipmentLabel(t) && (
-                    <p className="mt-1 text-xs text-slate-600">
-                      Equipment: {equipmentLabel(t)}
-                    </p>
-                  )}
-                </button>
-              </div>
-              <div className="flex justify-between items-center gap-2">
-                {columns.includes("progress") && (
-                  <TaskStepIndicator
-                    summary={taskStepSummary(
-                      t,
-                      projects.find((row) => row.id === t.projectId),
-                      tasks,
-                    )}
-                    onClick={(event) => openDetail(t.id, event)}
-                  />
-                )}
-                {columns.includes("status") && <TaskStatusBadge task={t} />}
-                {columns.includes("dates") && due(t)}
-              </div>
-              <div className="border-t pt-3 flex items-center justify-between gap-2">
-                {columns.includes("responsible") && (
-                  <span
-                    className={`text-xs ${t.assignedTo ? "text-slate-700" : "text-amber-700"}`}
-                  >
-                    {owner(t)}
-                  </span>
-                )}
-                <AssignmentDialog compact tasks={[t]}>
-                  {t.assignedTo ? "Reassign" : "Assign worker"}
-                </AssignmentDialog>
-              </div>
-            </article>
+        <div className="divide-y divide-slate-200 lg:hidden">
+          {visible.map((t, i) => (
+            <Fragment key={t.id}>
+              {groupHeading(i) && (
+                <h3 className="border-y bg-slate-100 px-3 py-1.5 text-xs font-semibold">
+                  {groupHeading(i)}
+                </h3>
+              )}
+              <article className="px-3 py-2">
+                <div className="flex items-center gap-1">
+                  {checkbox(t)}
+                  {taskName(t)}
+                </div>
+                <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 pl-1">
+                  {availableColumns
+                    .filter((c) => c.id !== "name" && columns.includes(c.id))
+                    .map((column) => (
+                      <div
+                        key={column.id}
+                        className={
+                          column.id === "responsible" ? "col-span-2" : ""
+                        }
+                      >
+                        <dt className="text-xs text-slate-600">
+                          {column.label}
+                        </dt>
+                        <dd className="text-sm">{cell(t, column.id)}</dd>
+                      </div>
+                    ))}
+                </dl>
+              </article>
+            </Fragment>
           ))}
         </div>
         {!filtered.length && (
@@ -768,6 +872,7 @@ export function ManagementBoard() {
         </div>
       </div>
       <TaskQuickDetail
+        schedule={schedule}
         taskId={detail}
         onClose={() => setDetail(null)}
         returnFocus={() =>

@@ -23,6 +23,8 @@ export function matchesTagAttribute(
 }
 
 export type TagProgressRow = ReturnType<typeof tagRows>[number];
+const approvedRow = (row: TagProgressRow) =>
+  row.raci ? row.approved : isTagApproved(row.task);
 export type TagProgressFilter = {
   vendor?: string;
   discipline?: string;
@@ -48,8 +50,8 @@ export function filterTagProgress(
       (filter.assetLocation === undefined ||
         row.asset.location === filter.assetLocation) &&
       (filter.supply !== "client" || isClientSupplied(row.asset)) &&
-      (!filter.tagReview || row.task?.cx?.tagReview === filter.tagReview) &&
-      (filter.approval !== "approved" || isTagApproved(row.task)) &&
+      (!filter.tagReview || row.review === filter.tagReview) &&
+      (filter.approval !== "approved" || approvedRow(row)) &&
       (!filter.applicableOnly || row.applicable),
   );
 }
@@ -58,14 +60,14 @@ export function summarizeTagProgress(rows: TagProgressRow[], level?: Level) {
   const applicable = rows.filter(
     (row) => row.applicable && (!level || row.level === level),
   );
-  const approved = applicable.filter((row) => isTagApproved(row.task)).length;
+  const approved = applicable.filter((row) => approvedRow(row)).length;
   const legacyApproved = applicable.filter(
-    (row) => row.task?.cx?.tagReview === undefined && isTagApproved(row.task),
+    (row) => !row.raci && row.review === undefined && approvedRow(row),
   ).length;
   const reviews = Object.fromEntries(
     TAG_REVIEWS.map((review) => [
       review,
-      applicable.filter((row) => row.task?.cx?.tagReview === review).length,
+      applicable.filter((row) => row.review === review).length,
     ]),
   ) as Record<TagReview, number>;
   return {

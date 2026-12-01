@@ -1,5 +1,6 @@
 import { type AppData, type Task, type User, type Shift } from "./domain";
 import { commissioning, hasModule } from "./commissioning";
+import { raciParticipant } from "./equipment-raci";
 import { scopeChecksheetState } from "./checksheets";
 export const canManage = (user: User) => user.role !== "worker";
 export const canReadScheduleRecords = (user: User) =>
@@ -95,6 +96,13 @@ export function scopeData(user: User, data: AppData): AppData {
           ...p,
           commissioning: {
             ...state,
+            bimProgress: hasModule(user, "commissioning")
+              ? state.bimProgress
+              : undefined,
+            config:
+              !scheduleAccess && state.config.levelMilestones
+                ? { ...state.config, levelMilestones: undefined }
+                : state.config,
             ...(state.checksheets
               ? {
                   checksheets: scopeChecksheetState(state.checksheets, {
@@ -114,7 +122,8 @@ export function scopeData(user: User, data: AppData): AppData {
               ? state.revisions.filter(
                   (revision) =>
                     (revision.scope !== "tag-admin" || user.role === "admin") &&
-                    (revision.scope !== "checksheets" ||
+                    ((revision.scope !== "checksheets" &&
+                      revision.scope !== "bim") ||
                       hasModule(user, "commissioning")),
                 )
               : [],
@@ -125,11 +134,19 @@ export function scopeData(user: User, data: AppData): AppData {
       const state = commissioning(p);
       const mine = tasks.filter((t) => t.projectId === p.id);
       const assignedAssets = new Set(mine.map((task) => task.cx?.assetId));
-      const assets = state.assets.filter((asset) =>
-        assignedAssets.has(asset.id),
+      const raciAssets = new Set(
+        hasModule(user, "commissioning")
+          ? state.checksheets?.sheets
+              .filter((sheet) => raciParticipant(sheet, user.id))
+              .map((sheet) => sheet.assetId)
+          : [],
+      );
+      const assets = state.assets.filter(
+        (asset) => assignedAssets.has(asset.id) || raciAssets.has(asset.id),
       );
       const linkedActivities = new Set(mine.map((task) => task.cx?.activityId));
       for (const asset of assets) {
+        if (!assignedAssets.has(asset.id)) continue;
         linkedActivities.add(asset.deliveryActivityId);
         linkedActivities.add(asset.programmeActivityId);
       }
@@ -137,6 +154,17 @@ export function scopeData(user: User, data: AppData): AppData {
         ...p,
         commissioning: {
           ...state,
+          config: state.config.levelMilestones
+            ? { ...state.config, levelMilestones: undefined }
+            : state.config,
+          bimProgress:
+            state.bimProgress && hasModule(user, "commissioning")
+              ? {
+                  attributes: state.bimProgress.attributes.filter((a) =>
+                    assignedAssets.has(a.assetId),
+                  ),
+                }
+              : undefined,
           inventoryBatches: undefined,
           lessons: undefined,
           workingSchedule: undefined,

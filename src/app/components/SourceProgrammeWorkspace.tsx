@@ -421,6 +421,7 @@ function SourceProgrammeView({
   const dateChangeTrigger = useRef<HTMLElement | null>(null);
   const handledActivity = useRef<string | null>(null);
   const [query, setQuery] = useState(params.get("q") ?? "");
+  const focus = params.get("focus") || undefined;
   const attention = params.get("attention") ?? "",
     area = params.get("area") ?? "";
   const l3 = params.get("l3") ?? "";
@@ -503,6 +504,7 @@ function SourceProgrammeView({
   }, [setRefresh, setPendingDateChange]);
   const loadedKey = useRef<string | null>(null);
   const pagingKey = JSON.stringify([
+    focus,
     projectId,
     summary.sha256,
     projectVersion,
@@ -531,6 +533,7 @@ function SourceProgrammeView({
     );
   };
   const requestKey = JSON.stringify([
+    focus,
     projectId,
     summary.sha256,
     projectVersion,
@@ -573,6 +576,7 @@ function SourceProgrammeView({
         setLoading(true);
         setError("");
         const params = new URLSearchParams({
+          ...(focus ? { focus } : {}),
           q: query,
           wbs,
           calendar,
@@ -645,6 +649,7 @@ function SourceProgrammeView({
   }, [
     projectId,
     summary.sha256,
+    focus,
     query,
     l3,
     dueFrom,
@@ -680,6 +685,7 @@ function SourceProgrammeView({
           sourceSha256: summary.sha256,
           projectVersion: data.projectVersion ?? projectVersion,
           query: {
+            focus,
             q: query,
             wbs,
             calendar,
@@ -707,6 +713,7 @@ function SourceProgrammeView({
     projectId,
     summary.sha256,
     projectVersion,
+    focus,
     query,
     l3,
     dueFrom,
@@ -1099,6 +1106,7 @@ function SourceProgrammeView({
                     onClick={() => {
                       setQuery("");
                       setUrlFilters({
+                        focus: "",
                         q: "",
                         l3: "",
                         dueFrom: "",
@@ -1139,7 +1147,11 @@ function SourceProgrammeView({
       )}
       {!loading && timelineData && !visible.length ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-          <p aria-live="polite">No activities match these filters.</p>
+          <p aria-live="polite">
+            {focus
+              ? "The linked activity is unavailable in this schedule view."
+              : "No activities match these filters."}
+          </p>
           {critical === "yes" && unknownCritical > 0 && (
             <p>
               Saved P6 criticality is unknown for {number(unknownCritical)}{" "}
@@ -1152,6 +1164,7 @@ function SourceProgrammeView({
             className="min-h-11"
             onClick={() => {
               setUrlFilters({
+                focus: "",
                 q: "",
                 l3: "",
                 dueFrom: "",

@@ -31,6 +31,8 @@ import { type RegisterImport } from "@/lib/commissioning-import";
 import { exportAssetCsv, parseRegisterFile } from "@/lib/asset-transfer";
 import { assetFieldOptions, filterAssetRegister } from "@/lib/asset-register";
 import { duplicateAssetDraft } from "@/lib/asset-register-mutations";
+import { AssetRaciPanel } from "./EquipmentRaci";
+import { AssetBimProgress, BimWorkspace } from "./BimProgress";
 import { AssetRegister } from "./AssetRegister";
 import { EquipmentStatusMatrix } from "./EquipmentStatusMatrix";
 import { ProjectAudit } from "./ProjectAudit";
@@ -97,13 +99,22 @@ export function CommissioningWorkspace({
         project &&
         !linkedProject.opening &&
         !linkedProject.unavailable && (
-          <Link
-            className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
-            href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
-          >
-            Tag requirements{" "}
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Link
+              className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
+              href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
+            >
+              Tag requirements{" "}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link
+              className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
+              href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=raci`}
+            >
+              Equipment RACI{" "}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
         )}
       {admin && project && (
         <>
@@ -149,6 +160,12 @@ export function CommissioningWorkspace({
             </Link>
           </p>
         )
+      ) : project &&
+        !admin &&
+        !reports &&
+        params.get("view") === "bim" &&
+        hasModule(app.currentUser, "commissioning") ? (
+        <BimWorkspace key={project.id} project={project} />
       ) : project ? (
         <ProjectWorkspace
           key={`${project.id}-${admin}-${reports}-${params.get("asset") ?? ""}-${params.get("view") ?? ""}`}
@@ -564,6 +581,13 @@ function ProjectWorkspace({
     }
   }
   const inspectedAsset = state.assets.find((row) => row.id === tagsAssetId);
+  const raciLevels = new Set(
+    (state.checksheets?.sheets ?? [])
+      .filter(
+        (sheet) => sheet.assetId === inspectedAsset?.id && sheet.raciAssignment,
+      )
+      .map((sheet) => sheet.level),
+  );
   const projectTasks = tasks.filter((task) => task.projectId === project.id);
   function clearPreview() {
     setPayload(null);
@@ -1100,7 +1124,7 @@ function ProjectWorkspace({
               />
             </label>
           </div>
-          <fieldset>
+          <fieldset id="commissioning-levels" className="scroll-mt-24">
             <legend className="text-sm mb-2">
               Commissioning levels used by this project
             </legend>
@@ -1128,8 +1152,8 @@ function ProjectWorkspace({
             <fieldset className="mt-4">
               <legend className="sr-only">Phase names and colours</legend>
               <p className="text-xs text-slate-600 my-2">
-                Display labels keep their stable level IDs. L2, L2A and L2B
-                remain independent.
+                Use L1-RT for the factory red tag and L1-OT for the integrator
+                orange tag when the project requires separate sign-offs.
               </p>
               <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {LEVELS.map((level) => (
@@ -1256,10 +1280,11 @@ function ProjectWorkspace({
               Close
             </Button>
           </div>
-          <p className="text-sm text-slate-600">
-            Each required tag has its own status and test record. Test results
-            and tag approval are recorded separately.
-          </p>
+          <AssetRaciPanel
+            key={inspectedAsset.id}
+            project={project}
+            asset={inspectedAsset}
+          />
           <ul className="divide-y divide-slate-200">
             {inspectedAsset.levels.map((level) => {
               const task = projectTasks.find(
@@ -1268,6 +1293,7 @@ function ProjectWorkspace({
                   item.cx.assetId === inspectedAsset.id &&
                   item.cx.level === level,
               );
+              if (raciLevels.has(level) && !task) return null;
               const enabled = state.config.levels.includes(level);
               return (
                 <li
@@ -1288,12 +1314,12 @@ function ProjectWorkspace({
                     </p>
                     <p className="mt-1 text-sm text-slate-600">
                       {task
-                        ? `${statusLabels[task.status]} · Test: ${task.cx?.result ?? "untested"}`
+                        ? `Task ${statusLabels[task.status]} · Test: ${task.cx?.result ?? "untested"}`
                         : "Tag task not created yet"}
                     </p>
                     {task && (
                       <p className="mt-1 text-xs text-slate-600">
-                        Review:{" "}
+                        Task review:{" "}
                         {task.cx?.tagReview
                           ? tagReviewLabels[task.cx.tagReview]
                           : "Not recorded"}{" "}
@@ -1324,7 +1350,7 @@ function ProjectWorkspace({
           </ul>
           {!inspectedAsset.levels.length && (
             <p className="text-sm text-slate-600">
-              No tags selected. Edit this asset and tick the tags it requires.
+              No required tags configured for this asset.
             </p>
           )}
           {canEdit && (
@@ -1339,6 +1365,7 @@ function ProjectWorkspace({
               {inspectedAsset.levels.some(
                 (level) =>
                   state.config.levels.includes(level) &&
+                  !raciLevels.has(level) &&
                   !projectTasks.some(
                     (task) =>
                       task.cx?.kind === "tag" &&
@@ -1356,6 +1383,11 @@ function ProjectWorkspace({
               )}
             </div>
           )}
+          <AssetBimProgress
+            key={"bim-" + inspectedAsset.id}
+            project={project}
+            asset={inspectedAsset}
+          />
           <details className="border-t pt-3">
             <summary className="min-h-11 content-center cursor-pointer text-sm font-medium">
               Equipment details & linked tasks

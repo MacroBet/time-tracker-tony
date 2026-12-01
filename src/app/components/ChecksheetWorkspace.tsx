@@ -23,10 +23,15 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { InfoPopover } from "./InfoPopover";
 import { applicableChecks } from "@/lib/tag-requirements";
+import {
+  raciApprovalReadiness,
+  routedRaciEvidence,
+} from "@/lib/equipment-raci";
 import { TagDates } from "./TagDates";
 
 const selectClass = "field-select mt-1 min-h-11 min-w-0 w-full";
 export type ChecksheetWorkspaceProps = {
+  projectId: string;
   state?: ProjectChecksheetState;
   assets: Asset[];
   enabledLevels: Level[];
@@ -42,6 +47,7 @@ export type ChecksheetWorkspaceProps = {
   onCommand: (command: ChecksheetCommand) => Promise<void>;
 };
 export function ChecksheetWorkspace({
+  projectId,
   state,
   assets,
   enabledLevels,
@@ -82,9 +88,13 @@ export function ChecksheetWorkspace({
     if (levelFilter && s.level !== levelFilter) return false;
     if (
       roleFilter &&
-      !s.requirements.some(
-        (r) =>
-          r.responsibleRole === roleFilter || r.verificationRole === roleFilter,
+      !s.requirements.some((r) =>
+        [
+          r.responsibleRole,
+          r.verificationRole,
+          r.consultedRole,
+          r.informedRole,
+        ].includes(roleFilter),
       )
     )
       return false;
@@ -113,7 +123,12 @@ export function ChecksheetWorkspace({
     ...new Set(
       data.sheets.flatMap((sheet) =>
         sheet.requirements
-          .flatMap((r) => [r.responsibleRole, r.verificationRole])
+          .flatMap((r) => [
+            r.responsibleRole,
+            r.verificationRole,
+            r.consultedRole,
+            r.informedRole,
+          ])
           .filter((r): r is string => !!r),
       ),
     ),
@@ -600,6 +615,7 @@ export function ChecksheetWorkspace({
         <SheetDetail
           key={active.id}
           sheet={active}
+          projectId={projectId}
           slots={data.signatorySlots}
           asset={assets.find((a) => a.id === active.assetId)}
           user={currentUser}
@@ -620,6 +636,7 @@ export function ChecksheetWorkspace({
   );
 }
 function SheetDetail({
+  projectId,
   sheet,
   slots,
   asset,
@@ -632,6 +649,7 @@ function SheetDetail({
   disabled,
   run,
 }: {
+  projectId: string;
   sheet: ChecksheetInstance;
   slots: SignatorySlot[];
   asset?: Asset;
@@ -654,7 +672,10 @@ function SheetDetail({
     tasks,
     attachments,
   );
-  const native = sheet.templateId.startsWith("fieldtrack-tag-requirements:");
+  const raci = sheet.raciAssignment;
+  const ready = raci ? raciApprovalReadiness(sheet) : undefined;
+  const native =
+    !!raci || sheet.templateId.startsWith("fieldtrack-tag-requirements:");
   const StepContent = native ? "details" : "div";
   const equipmentTasks = tasks.filter(
     (t) =>
@@ -691,6 +712,36 @@ function SheetDetail({
           </p>
         )}
       </div>
+      {raci && ready && (
+        <section
+          className="space-y-2 border-y border-slate-200 py-3"
+          aria-label="RACI tag approval"
+        >
+          <h4 className="font-semibold">RACI tag approval</h4>
+          <p className="text-sm">
+            {sheet.raciApproval
+              ? `Approved by ${sheet.raciApproval.name} · ${new Date(sheet.raciApproval.at).toLocaleDateString()}`
+              : `${ready.completed} / ${ready.total} required steps cleared · Approver: ${users.find((u) => u.id === raci.approverId)?.name ?? (raci.approverId ? "Project member" : "Unassigned")}`}
+          </p>
+          {!sheet.raciApproval && raci.approverId === user.id && (
+            <Button
+              type="button"
+              disabled={disabled || !ready.ready}
+              onClick={() =>
+                void run({ kind: "approve-raci-tag", sheetId: sheet.id })
+              }
+            >
+              Approve {sheet.level} tag
+            </Button>
+          )}
+          {!raci.approverId && (
+            <p className="text-sm text-slate-600">
+              An administrator can assign the final approver in the asset’s
+              RACI.
+            </p>
+          )}
+        </section>
+      )}
       {sheet.level && native && (
         <TagDates
           key={JSON.stringify(milestones)}
@@ -705,16 +756,24 @@ function SheetDetail({
         {sheet.requirements.map((step, index) => {
           if (
             roleFilter &&
-            step.responsibleRole !== roleFilter &&
-            step.verificationRole !== roleFilter
+            ![
+              step.responsibleRole,
+              step.verificationRole,
+              step.consultedRole,
+              step.informedRole,
+            ].includes(roleFilter)
           )
             return null;
           const saved = sheet.responses.find((r) => r.stepId === step.id);
           const canAnswer =
             !disabled &&
-            (user.role !== "worker" ||
-              !step.assigneeId ||
-              step.assigneeId === user.id);
+            (raci
+              ? step.assigneeId === user.id &&
+                (!step.verificationRole || !!step.verifierId)
+              : user.role !== "worker" ||
+                !step.assigneeId ||
+                step.assigneeId === user.id);
+          const routedFile = routedRaciEvidence(sheet, user.id, step.id);
           const file = saved?.evidenceId
             ? evidence.find((item) => item.id === saved.evidenceId)
             : undefined;
@@ -770,11 +829,33 @@ function SheetDetail({
                       {step.assigneeId
                         ? ` · Assigned to ${users.find((u) => u.id === step.assigneeId)?.name ?? "project member"}`
                         : ""}
+                      {raci && step.consultedRole
+                        ? ` · Consulted: ${step.consultedRole}`
+                        : ""}
+                      {raci && step.informedRole
+                        ? ` · Informed: ${step.informedRole}`
+                        : ""}
+                      {raci && step.verifierId
+                        ? ` · Reviewer: ${users.find((u) => u.id === step.verifierId)?.name ?? "Project member"}`
+                        : ""}
                       {step.linkedActivityId
                         ? ` · Schedule ${step.linkedActivityId}`
                         : ""}
                     </p>
                   )}
+                  {raci && step.sourceResponsibility && (
+                    <p className="text-sm">
+                      Source responsibility · {step.sourceResponsibility}
+                    </p>
+                  )}
+                  {raci &&
+                    (!step.assigneeId ||
+                      (step.verificationRole && !step.verifierId)) && (
+                      <p className="text-sm text-amber-900">
+                        An administrator must assign this step’s routing before
+                        work can be recorded.
+                      </p>
+                    )}
                   {step.notes && (
                     <details>
                       <summary className="min-h-11 cursor-pointer py-2 text-sm text-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700">
@@ -855,6 +936,14 @@ function SheetDetail({
                           href={`/api/attachments/${encodeURIComponent(file.id)}`}
                         >
                           Open {file.name}
+                        </a>
+                      )}
+                      {!file && routedFile && (
+                        <a
+                          className="inline-flex min-h-11 items-center text-blue-700 underline"
+                          href={`/api/attachments/${encodeURIComponent(routedFile)}?${new URLSearchParams({ projectId, sheet: sheet.id, step: step.id })}`}
+                        >
+                          Open submitted step evidence
                         </a>
                       )}
                       {equipmentTasks[0] && (
@@ -967,6 +1056,7 @@ function SheetDetail({
                         className="min-h-11 max-w-full whitespace-normal text-left"
                         disabled={
                           disabled ||
+                          (!!raci && !sheet.raciApproval) ||
                           progress.requiredAnswered < progress.requiredTotal
                         }
                         onClick={() =>
@@ -979,6 +1069,11 @@ function SheetDetail({
                       >
                         Sign as {user.name}
                       </Button>
+                      {raci && !sheet.raciApproval && (
+                        <p className="text-xs text-slate-600">
+                          Awaiting the named tag approver.
+                        </p>
+                      )}
                       {progress.requiredAnswered < progress.requiredTotal && (
                         <p className="text-xs text-slate-600">
                           {progress.requiredTotal - progress.requiredAnswered}{" "}

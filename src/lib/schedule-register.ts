@@ -9,6 +9,7 @@ import {
   resolveWorkingSourceIndex,
 } from "./schedule-working";
 import { criticalityCoverage } from "./source-criticality";
+import { scheduleActivityIdentity } from "./schedule-search";
 
 export const l3FilterSchema = z.enum(["yes", "no", "unknown"]);
 export type L3Filter = z.infer<typeof l3FilterSchema>;
@@ -18,6 +19,7 @@ export const l3Labels = {
   unknown: "Not recorded",
 } as const;
 export const scheduleReadFilters = z.object({
+  focus: z.string().max(512).optional(),
   l3: l3FilterSchema.optional(),
   attention: z.enum(["late", "completed"]).optional(),
   area: z.string().max(250).optional(),
@@ -37,7 +39,7 @@ export type ScheduleAreaAsset = Pick<
   | "programmeActivityId"
   | "deliveryActivityId"
   | "levelActivities"
->;
+> & { levels?: Asset["levels"] };
 type RegisterState = Pick<Commissioning, "workingSchedule" | "schedule"> & {
   assets: ScheduleAreaAsset[];
 };
@@ -67,9 +69,7 @@ export function scheduleRegister(
     ids.push(row.internalId);
     byCode.set(row.activityId, ids);
     aliases.set(
-      row.registerActivity
-        ? "managed:" + row.activityId
-        : "source:" + working.summary.sha256 + ":" + row.internalId,
+      scheduleActivityIdentity(row, working.summary.sha256),
       row.internalId,
     );
   }
@@ -83,7 +83,10 @@ export function scheduleRegister(
     const candidates = byCode.get(ref);
     const id =
       aliases.get(ref) ??
-      (candidates?.length === 1 ? candidates[0] : undefined);
+      (!/^(?:managed:|source:[a-f0-9]{64}:)/.test(ref) &&
+      candidates?.length === 1
+        ? candidates[0]
+        : undefined);
     return id && index.byId.has(id) ? id : undefined;
   };
   const attach = (id: string | undefined, area: string | undefined) => {

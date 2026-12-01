@@ -24,6 +24,7 @@ import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
 import { GanttProgress } from "./GanttProgress";
 import { matchesSavedScheduleQuery } from "@/lib/copilot-reads";
 import { scheduleRegister } from "@/lib/schedule-register";
+import { scheduleActivityIdentity } from "@/lib/schedule-search";
 import { scheduleAttention } from "@/lib/programme-source";
 import { managedWorkingSourceIndex } from "@/lib/schedule-working";
 import { activityStepProgress } from "@/lib/project-reports";
@@ -170,8 +171,25 @@ export function ScheduleWorkspace({
       ) : project ? (
         <div
           className="min-w-0"
-          key={`${project.id}-${params.get("activityId") ?? ""}`}
+          key={JSON.stringify([
+            project.id,
+            params.get("activityId"),
+            params.get("focus"),
+          ])}
         >
+          {params.get("focus") && (
+            <div className="mb-2 flex flex-wrap items-center gap-x-4 border-b text-sm">
+              <span className="font-medium">Linked activity</span>
+              <Link
+                href={
+                  "/schedule?" + new URLSearchParams({ projectId: project.id })
+                }
+                className="inline-flex min-h-11 items-center text-blue-700 underline underline-offset-4"
+              >
+                Show full schedule
+              </Link>
+            </div>
+          )}
           {commissioning(project).sourceProgrammeSummary ? (
             <SourceProgrammeWorkspace
               key={`${commissioning(project).sourceProgrammeSummary!.sha256}:${viewPreference.value.durationMode}:${viewPreference.value.calendarScale}`}
@@ -198,6 +216,7 @@ function Schedule({ project }: { project: Project }) {
   const [workingOpen, setWorkingOpen] = useState(false);
   const state = commissioning(project);
   const scheduleParams = useSearchParams();
+  const focus = scheduleParams.get("focus") || undefined;
   const [query, setQuery] = useState(
     scheduleParams.get("activityId") ?? scheduleParams.get("q") ?? "",
   );
@@ -214,7 +233,7 @@ function Schedule({ project }: { project: Project }) {
     window.history.replaceState(null, "", url.pathname + url.search);
     setPage(0);
   }
-  const [mobileTimeline, setMobileTimeline] = useState(false);
+  const [mobileTimeline, setMobileTimeline] = useState(Boolean(focus));
   const [page, setPage] = useState(0);
   const [assetId, setAssetId] = useState("");
   const [groupBy, setGroupBy] = useState<
@@ -236,6 +255,11 @@ function Schedule({ project }: { project: Project }) {
   );
   const rows = state.schedule.filter(
     (r) =>
+      (!focus ||
+        scheduleActivityIdentity(
+          managedByActivity.get(r.activityId)!,
+          "managed",
+        ) === focus) &&
       (!attention ||
         scheduleAttention(managedByActivity.get(r.activityId)!, asOf) ===
           attention) &&
@@ -641,6 +665,7 @@ function Schedule({ project }: { project: Project }) {
                 <Gantt
                   key={`${preference.value.calendarScale}:${preference.value.durationMode}`}
                   project={project}
+                  focus={focus}
                   query={query}
                   page={currentPage}
                   mobileVisible={mobileTimeline}
@@ -655,11 +680,13 @@ function Schedule({ project }: { project: Project }) {
           ) : (
             <section className="border rounded-xl bg-white p-6">
               <h3 className="font-semibold">
-                {query
-                  ? "No activities match your filters"
-                  : selectedAsset
-                    ? "No activities linked to this equipment"
-                    : "No activities found"}
+                {focus
+                  ? "Linked activity unavailable"
+                  : query
+                    ? "No activities match your filters"
+                    : selectedAsset
+                      ? "No activities linked to this equipment"
+                      : "No activities found"}
               </h3>
               <p className="text-sm text-slate-600 mt-2">
                 {query
@@ -675,6 +702,7 @@ function Schedule({ project }: { project: Project }) {
                   setQuery("");
                   setAssetId("");
                   for (const name of [
+                    "focus",
                     "l3",
                     "dueFrom",
                     "dueTo",
@@ -1167,6 +1195,7 @@ function ActivityEditor({
 
 function Gantt({
   project,
+  focus,
   query,
   page,
   mobileVisible,
@@ -1177,6 +1206,7 @@ function Gantt({
   onEdit,
 }: {
   project: Project;
+  focus?: string;
   query: string;
   page: number;
   mobileVisible: boolean;
@@ -1215,7 +1245,10 @@ function Gantt({
     showLinks: false,
   };
   const [view, setView] = useState(() =>
-    sourceGanttInitialView(projectDate(), defaults),
+    sourceGanttInitialView(
+      focus ? shiftDate(first, -1) : projectDate(),
+      defaults,
+    ),
   );
   const viewRef = useRef(view);
   const [viewportDate, setViewportDate] = useState(view.anchor);
@@ -1322,7 +1355,7 @@ function Gantt({
           projectVersion: progressState.version,
           mode: "working",
           page,
-          query: { q: query, wbs: "", calendar: "", status: "" },
+          query: { q: query, wbs: "", calendar: "", status: "", focus },
           display: { ...view, anchor: viewportDate },
         }),
       );
@@ -1336,7 +1369,15 @@ function Gantt({
         /* Storage can be disabled. */
       }
     };
-  }, [project.id, progressState.version, query, page, view, viewportDate]);
+  }, [
+    project.id,
+    progressState.version,
+    query,
+    page,
+    view,
+    viewportDate,
+    focus,
+  ]);
   useEffect(() => {
     function onCommand(event: Event) {
       const parsed = scheduleViewCommandSchema.safeParse(

@@ -42,6 +42,15 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
     201,
   );
   const path = "/api/projects/" + project.id;
+  assert.equal((await request(path + "/task-schedule-links")).status, 401);
+  assert.equal(
+    (await request(path + "/task-schedule-links?search=code", worker)).status,
+    403,
+  );
+  assert.equal(
+    (await request(path + "/task-schedule-links", outsider)).status,
+    404,
+  );
   assert.equal((await request(path + "/dashboard-metrics")).status, 401);
   assert.equal(
     (await request(path + "/dashboard-metrics", worker)).status,
@@ -117,6 +126,23 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
     }),
   );
   const get = (route: string) => request(path + route, admin);
+  const choices = await read(await get("/task-schedule-links?search=CODE1"));
+  assert.equal(choices.total, 2);
+  assert.deepEqual(
+    new Set(choices.rows.map((r: { basis: string }) => r.basis)),
+    new Set(["Managed", "P6"]),
+  );
+  for (const choice of choices.rows) {
+    const exact = await read(
+      await get(
+        "/schedule-working?" + new URLSearchParams({ focus: choice.identity }),
+      ),
+    );
+    assert.deepEqual(
+      exact.activities.map((r: { internalId: string }) => r.internalId),
+      [choice.internalId],
+    );
+  }
   for (const [filters, expected] of [
     ["", 2],
     ["l3=no", 1],
@@ -185,4 +211,53 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
     1,
   );
   assert.equal((await get("/schedule-records?mode=csv&version=0")).status, 409);
+
+  const config = await read(
+    await request(path + "/commissioning", admin, "PATCH", {
+      action: "configure",
+      version: save.version,
+      reason: "Enable the synthetic milestone level",
+      config: { levels: ["L3"], priorities: ["P1"] },
+    }),
+  );
+  const milestone = {
+    action: "link-level-milestone",
+    version: config.version,
+    level: "L3",
+    edge: "finish",
+    reference: original.rows[0].id,
+    reason: "Link the source record as this synthetic level gate",
+  };
+  const edit = (change: object, cookie = admin) =>
+    request(path + "/commissioning", cookie, "PATCH", {
+      ...milestone,
+      ...change,
+    });
+  assert.equal((await edit({}, worker)).status, 403);
+  assert.equal((await edit({}, outsider)).status, 404);
+  assert.equal((await edit({ level: "L2" })).status, 409);
+  assert.equal(
+    (await edit({ reference: "CODE1" })).status,
+    409,
+    "Ambiguous P6 / managed display codes are rejected",
+  );
+  assert.equal(
+    (await edit({ reference: "source:obsolete:other" })).status,
+    409,
+  );
+  const bound = await read(await edit({}));
+  const shown = (await metrics()).summary.milestones.L3.finish;
+  assert.equal(shown.basis, "milestone");
+  assert.equal(shown.date, "2025-01-03");
+  assert.equal(
+    new URL(shown.activity.href, base).searchParams.get("focus"),
+    original.rows[0].id,
+  );
+  assert.equal(
+    (await edit({ reference: null })).status,
+    409,
+    "Another revision cannot overwrite this binding",
+  );
+  await read(await edit({ version: bound.version, reference: null }));
+  assert.deepEqual((await metrics()).summary.milestones, {});
 });

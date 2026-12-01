@@ -90,9 +90,19 @@ export function DashboardTaskGraphics({
             </p>
           </InfoPopover>
         </div>
-        <p className="hidden text-xs text-slate-600 sm:block">
-          Current project · saved tasks
-        </p>
+        <Link
+          href={
+            "/supervisor?" +
+            new URLSearchParams({
+              projectId: project.id,
+              view: "tasks",
+              queue: "all",
+            })
+          }
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-blue-800 hover:underline"
+        >
+          Task list <ArrowUpRight className="size-3.5" aria-hidden="true" />
+        </Link>
       </div>
       <div className="grid grid-cols-4 divide-x divide-slate-200 border-b">
         {[

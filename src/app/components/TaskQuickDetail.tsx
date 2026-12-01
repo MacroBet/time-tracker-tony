@@ -26,6 +26,11 @@ import {
   SheetTitle,
 } from "./ui/sheet";
 import { AssignmentDialog } from "./AssignmentDialog";
+import {
+  TaskScheduleCell,
+  type useTaskScheduleLinks,
+} from "./TaskScheduleColumn";
+import { taskScheduleTarget } from "@/lib/task-schedule-links";
 
 export function TaskStepIndicator({
   summary,
@@ -94,10 +99,12 @@ export function TaskQuickDetail({
   taskId,
   onClose,
   returnFocus,
+  schedule,
 }: {
   taskId: string | null;
   onClose: () => void;
   returnFocus?: () => void;
+  schedule: ReturnType<typeof useTaskScheduleLinks>;
 }) {
   const data = useApp();
   const allowed =
@@ -110,7 +117,12 @@ export function TaskQuickDetail({
   const asset = state.assets.find((row) => row.id === task?.cx?.assetId);
   const sheets = asset ? checksheetSummaries(state.checksheets, asset.id) : [];
   const canOpenEquipment = hasModule(data.currentUser, "commissioning");
-  const plan = task ? taskManagedDates(task, project) : undefined;
+  const resolved = task ? taskScheduleTarget(task, schedule.links) : undefined;
+  const verified = resolved?.status === "linked" ? resolved : undefined;
+  const plan =
+    task && (!resolved || resolved.status !== "ambiguous")
+      ? taskManagedDates(task, project)
+      : undefined;
   const progress = task
     ? taskStepSummary(task, project, data.tasks)
     : undefined;
@@ -118,7 +130,7 @@ export function TaskQuickDetail({
     task &&
     project &&
     state.sourceProgrammeSummary &&
-    task.cx?.activityId &&
+    verified?.basis === "P6" &&
     hasModule(data.currentUser, "commissioning") &&
     !plan;
   return (
@@ -163,6 +175,12 @@ export function TaskQuickDetail({
               <AssignmentDialog compact tasks={[task]}>
                 {task.assignedTo ? "Reassign" : "Assign worker"}
               </AssignmentDialog>
+              {canOpenEquipment && (
+                <div className="flex items-center gap-2 text-sm">
+                  <span>Schedule</span>
+                  <TaskScheduleCell task={task} schedule={schedule} />
+                </div>
+              )}
             </div>
             {task.description && (
               <p className="max-w-prose whitespace-pre-wrap break-words text-sm text-slate-700">
@@ -303,16 +321,18 @@ export function TaskQuickDetail({
               rows={[
                 ["Task due date", task.dueDate],
                 ["Current due date", dueDateFor(task)],
-                ["Plan source", plan?.origin],
-                ["Planned start", plan?.start],
-                ["Planned finish", plan?.finish],
+                ["Plan source", plan?.origin ?? verified?.basis],
+                ["Planned start", verified?.start ?? plan?.start],
+                ["Planned finish", verified?.finish ?? plan?.finish],
                 [
                   "Planned duration",
-                  plan &&
-                  "durationDays" in plan &&
-                  plan.durationDays !== undefined
-                    ? `${plan.durationDays} days`
-                    : undefined,
+                  verified?.durationDays !== undefined
+                    ? `${verified.durationDays} days`
+                    : plan &&
+                        "durationDays" in plan &&
+                        plan.durationDays !== undefined
+                      ? `${plan.durationDays} days`
+                      : undefined,
                 ],
                 ["Actual start", undefined],
                 [
@@ -340,7 +360,7 @@ export function TaskQuickDetail({
               <SourceProperties
                 key={`${task.id}-${data.selectedProjectId}-${state.version}-${state.sourceProgrammeSummary!.sha256}`}
                 projectId={task.projectId}
-                reference={task.cx!.activityId!}
+                reference={verified.identity}
                 sha256={state.sourceProgrammeSummary!.sha256}
               />
             )}

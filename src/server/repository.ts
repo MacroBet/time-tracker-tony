@@ -602,6 +602,42 @@ export async function attachment(id: string): Promise<FileRecord | undefined> {
       .where(eq(tables.attachments.id, id))
   )[0];
 }
+/** A routed RACI file must still belong to equipment work at the assigned level. */
+export async function attachmentBelongsToEquipment(
+  id: string,
+  projectId: string,
+  assetId: string,
+  level: string,
+) {
+  if (usingDemo()) {
+    const file = demo().files.find((f) => f.id === id);
+    return (
+      !!file &&
+      demo().data.tasks.some(
+        (t) =>
+          t.id === file.taskId &&
+          t.projectId === projectId &&
+          t.cx?.assetId === assetId &&
+          (!t.cx.level || t.cx.level === level),
+      )
+    );
+  }
+  const task = tables.tasks,
+    file = tables.attachments;
+  const result = await db()
+    .select({ id: file.id })
+    .from(file)
+    .innerJoin(task, eq(file.taskId, task.id))
+    .where(
+      and(
+        eq(file.id, id),
+        eq(task.projectId, projectId),
+        sql`${task.cx}->>'assetId' = ${assetId} AND (${task.cx}->>'level' IS NULL OR ${task.cx}->>'level' = ${level})`,
+      ),
+    )
+    .limit(1);
+  return result.length === 1;
+}
 export async function insertFeedback(item: FeedbackRecord) {
   if (usingDemo()) {
     demo().feedback.push(item);
@@ -958,6 +994,7 @@ type ScheduleSnapshot = Pick<
   | "programmeId"
 > & {
   assets: ScheduleAreaAsset[];
+  levelMilestones?: Commissioning["config"]["levelMilestones"];
   taskCounts?: Record<string, number>;
 };
 
@@ -995,6 +1032,7 @@ export async function loadDashboardSchedule(
     state = {
       version: saved.version,
       programmeId: saved.programmeId,
+      levelMilestones: saved.config.levelMilestones,
       workingSchedule: saved.workingSchedule,
       schedule: saved.schedule,
       assets: includeAssetAreas ? saved.assets : [],

@@ -1,11 +1,13 @@
 import "server-only";
 import { z } from "zod";
+import { bimEditSchema, changeBimProgress } from "@/lib/bim-progress";
 import { randomUUID } from "node:crypto";
 import type { Task } from "@/lib/domain";
 import { requireUser } from "./auth";
 import {
   loadData,
   loadProjectCommissioning,
+  loadProgrammeSourceIndex,
   saveCommissioning,
   saveUserModules,
   insertTagTasks,
@@ -24,6 +26,7 @@ import {
   configSchema,
   documentRequirementChanges,
   hasModule,
+  LEVELS,
   MODULES,
   scheduleSchema,
 } from "@/lib/commissioning";
@@ -38,6 +41,8 @@ import {
   assetTagEditErrors,
   deleteAssetPreview,
 } from "@/lib/asset-register-mutations";
+import { scheduleRegister } from "@/lib/schedule-register";
+import { scheduleActivityIdentity } from "@/lib/schedule-search";
 
 const base = {
   version: z.number().int().min(0),
@@ -52,6 +57,9 @@ export async function updateRegister(request: Request, projectId: string) {
   );
   const input = z
     .discriminatedUnion("action", [
+      z
+        .object({ ...base, action: z.literal("bim"), data: bimEditSchema })
+        .strict(),
       z
         .object({
           ...base,
@@ -89,6 +97,15 @@ export async function updateRegister(request: Request, projectId: string) {
           ...base,
           action: z.literal("configure"),
           config: configSchema,
+        })
+        .strict(),
+      z
+        .object({
+          ...base,
+          action: z.literal("link-level-milestone"),
+          level: z.enum(LEVELS),
+          edge: z.enum(["start", "finish"]),
+          reference: z.string().min(1).max(500).nullable(),
         })
         .strict(),
       z
@@ -176,7 +193,58 @@ export async function updateRegister(request: Request, projectId: string) {
   }
   let next = { ...state },
     changes: string[];
-  if (input.action === "configure") {
+  if (input.action === "link-level-milestone") {
+    requireCondition(
+      user.role === "admin",
+      403,
+      "Only admins can link project milestones.",
+    );
+    requireCondition(
+      state.config.levels.includes(input.level),
+      409,
+      "This level is not enabled for the project.",
+    );
+    const levelMilestones = { ...state.config.levelMilestones };
+    const edges = { ...levelMilestones[input.level] };
+    if (input.reference) {
+      const source = state.sourceProgrammeSummary
+        ? await loadProgrammeSourceIndex(projectId, user.id)
+        : undefined;
+      const index = scheduleRegister(state, source ?? undefined);
+      const internalId = index.resolveReference(input.reference);
+      const activity = internalId
+        ? index.byId.get(internalId)?.activity
+        : undefined;
+      requireCondition(
+        activity,
+        409,
+        "This activity is no longer available. Search the current Schedule again.",
+      );
+      edges[input.edge] = scheduleActivityIdentity(
+        activity,
+        index.summary.sha256,
+      );
+    } else delete edges[input.edge];
+    if (Object.keys(edges).length) levelMilestones[input.level] = edges;
+    else delete levelMilestones[input.level];
+    next.config = { ...state.config, levelMilestones };
+    changes = [
+      `${input.level} ${input.edge} milestone: ${input.reference ?? "link removed"}`,
+    ];
+  } else if (input.action === "bim") {
+    let update;
+    try {
+      update = changeBimProgress(state.bimProgress, input.data, state.assets);
+    } catch (error) {
+      requireCondition(
+        false,
+        400,
+        error instanceof Error ? error.message : "Invalid BIM progress update.",
+      );
+    }
+    next.bimProgress = update.state;
+    changes = update.changes;
+  } else if (input.action === "configure") {
     requireCondition(
       user.role === "admin",
       403,
@@ -194,6 +262,8 @@ export async function updateRegister(request: Request, projectId: string) {
       );
     next.config = {
       ...input.config,
+      // Milestone bindings are edited through the validated schedule action.
+      levelMilestones: state.config.levelMilestones,
       documentRequirements:
         input.config.documentRequirements ?? state.config.documentRequirements,
     };
@@ -303,6 +373,7 @@ export async function updateRegister(request: Request, projectId: string) {
       {
         at: new Date().toISOString(),
         actor: user.name,
+        ...(input.action === "bim" ? { scope: "bim" as const } : {}),
         action:
           input.action === "import" ? ("upload" as const) : ("edit" as const),
         reason: input.reason,

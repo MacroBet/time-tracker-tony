@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { projectViewDefaultsSchema } from "./project-view-settings";
+import type { BimProgress } from "./bim-progress";
 import type { InventoryBatch } from "./inventory-batch";
 import type { WorkingSchedule } from "./schedule-working";
 import type { ProjectLesson } from "./project-library";
@@ -18,6 +19,8 @@ import {
 
 export const LEVELS = [
   "L1",
+  "L1-RT",
+  "L1-OT",
   "L2",
   "L2A",
   "L2B",
@@ -56,7 +59,7 @@ const key = z.string().trim().min(1).max(150);
 const date = z.iso.date().optional();
 const levels = z
   .array(z.enum(LEVELS))
-  .max(8)
+  .max(LEVELS.length)
   .refine((v) => new Set(v).size === v.length, "Duplicate levels");
 export const assetSchema = z
   .object({
@@ -201,6 +204,17 @@ export function documentRequirementChanges(
 export const configSchema = z
   .object({
     levels,
+    levelMilestones: z
+      .partialRecord(
+        z.enum(LEVELS),
+        z
+          .object({
+            start: z.string().min(1).max(500).optional(),
+            finish: z.string().min(1).max(500).optional(),
+          })
+          .strict(),
+      )
+      .optional(),
     viewDefaults: projectViewDefaultsSchema.optional(),
     projectType: z.string().trim().max(100).optional(),
     location: z.string().trim().max(250).optional(),
@@ -230,7 +244,7 @@ export const cxSchema = z
   .object({
     kind: z.enum(["task", "issue", "tag", "documentation"]).default("task"),
     assetId: key.optional(),
-    activityId: key.optional(),
+    activityId: z.string().trim().min(1).max(512).optional(),
     level: z.enum(LEVELS).optional(),
     qualityTag: z.string().trim().max(100).optional(),
     tagReview: z.enum(TAG_REVIEWS).optional(),
@@ -261,6 +275,7 @@ export type ProjectConfig = z.infer<typeof configSchema>;
 export interface Commissioning {
   version: number;
   inventoryBatches?: InventoryBatch[];
+  bimProgress?: BimProgress;
   checksheets?: ProjectChecksheetState;
   workingSchedule?: WorkingSchedule;
   lessons?: ProjectLesson[];
@@ -275,7 +290,7 @@ export interface Commissioning {
     at: string;
     actor: string;
     action?: "edit" | "upload";
-    scope?: "checksheets" | "tag-admin";
+    scope?: "checksheets" | "tag-admin" | "bim";
     reason: string;
     changes: string[];
   }[];
@@ -323,6 +338,7 @@ export function linkError(
   project: Project,
   tasks: Task[],
   taskId?: string,
+  verifiedActivityId?: string,
 ): string | null {
   if (!cx) return null;
   const state = commissioning(project);
@@ -330,6 +346,7 @@ export function linkError(
   if (cx.assetId && !asset) return "Choose an asset in this project.";
   if (
     cx.activityId &&
+    cx.activityId !== verifiedActivityId &&
     !state.schedule.some((a) => a.activityId === cx.activityId)
   )
     return "Choose a schedule Activity ID in this project.";
@@ -360,17 +377,50 @@ export function tagRows(project: Project, tasks: Task[]) {
       .filter((t) => t.projectId === project.id && t.cx?.kind === "tag")
       .map((t) => [`${t.cx?.assetId}\0${t.cx?.level}`, t]),
   );
+  const byTag = new Map<
+    string,
+    { sheetId: string; started: boolean; approvedAt?: string }
+  >();
+  if (state.checksheets?.summaries) {
+    for (const row of state.checksheets.summaries)
+      if (row.raci) byTag.set(`${row.assetId}\0${row.level}`, row.raci);
+  } else {
+    for (const sheet of state.checksheets?.sheets ?? [])
+      if (sheet.raciAssignment)
+        byTag.set(`${sheet.assetId}\0${sheet.level}`, {
+          sheetId: sheet.id,
+          started: sheet.responses.some((r) => !!r.answer.trim()),
+          approvedAt: sheet.raciApproval?.at,
+        });
+  }
   return state.assets.flatMap((asset) =>
     asset.levels
       .filter((l) => state.config.levels.includes(l))
       .map((level) => {
         const task = records.get(`${asset.id}\0${level}`);
+        const raci = byTag.get(`${asset.id}\0${level}`);
+        const approved = raci ? !!raci.approvedAt : isTagApproved(task);
+        const status: Task["status"] = raci
+          ? approved
+            ? "completed"
+            : raci.started
+              ? "in-progress"
+              : "pending"
+          : (task?.status ?? "pending");
+        const review: TagReview | undefined = raci
+          ? approved
+            ? "approved"
+            : undefined
+          : task?.cx?.tagReview;
         return {
+          raci,
+          approved,
+          status,
+          review,
           asset,
           level,
           task,
-          status: task?.status ?? "pending",
-          applicable: task?.status !== "not-applicable",
+          applicable: status !== "not-applicable",
         };
       }),
   );
@@ -396,8 +446,8 @@ export function tagTimeline(project: Project, tasks: Task[]) {
       return {
         baseline: activity?.baselineFinish,
         forecast: activity?.finish,
-        achieved: isTagApproved(r.task)
-          ? r.task?.completedAt?.slice(0, 10)
+        achieved: r.approved
+          ? (r.raci?.approvedAt ?? r.task?.completedAt)?.slice(0, 10)
           : undefined,
       };
     });
@@ -424,7 +474,7 @@ export function tagSummary(project: Project, tasks: Task[], level?: Level) {
   const rows = tagRows(project, tasks).filter(
     (r) => (!level || r.level === level) && r.applicable,
   );
-  const completed = rows.filter((r) => isTagApproved(r.task)).length;
+  const completed = rows.filter((r) => r.approved).length;
   return {
     total: rows.length,
     completed,

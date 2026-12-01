@@ -11,7 +11,7 @@ import {
   tagTimeline,
   taskAsset,
   taskKind,
-  isTagApproved,
+  hasModule,
   TAG_REVIEWS,
   tagReviewLabels,
   type TaskFilters,
@@ -95,7 +95,7 @@ export function CommissioningReport({
   project: Project;
   request: ReportRequest;
 }) {
-  const { tasks, users } = useApp();
+  const { tasks, users, currentUser } = useApp();
   const [page, setPage] = useState(0);
   const [filters, setFilters] = useState<TaskFilters & TagProgressFilter>(
     request.filters ?? {},
@@ -231,20 +231,26 @@ export function CommissioningReport({
       r.asset.location || "Not recorded",
       r.level,
       r.task?.cx?.qualityTag ?? "—",
-      r.task ? statusLabels[r.task.status] : "Not recorded",
-      r.task?.cx?.tagReview
-        ? tagReviewLabels[r.task.cx.tagReview]
-        : "Not recorded",
-      isTagApproved(r.task)
-        ? r.task?.cx?.tagReview === "approved"
-          ? "A · Explicit approval"
-          : "Legacy · Completed workflow"
+      r.raci || r.task ? statusLabels[r.status] : "Not recorded",
+      r.review ? tagReviewLabels[r.review] : "Not recorded",
+      r.approved
+        ? r.raci
+          ? "RACI · Signed approval"
+          : r.task?.cx?.tagReview === "approved"
+            ? "A · Explicit approval"
+            : "Legacy · Completed workflow"
         : "No",
       r.task?.cx?.result ?? "untested",
       r.task?.cx?.activityId ?? "Unlinked",
       r.task ? (dueDateFor(r.task) ?? "No date") : "No date",
     ]);
-    links = items.map((r) => (r.task ? `/tasks/${r.task.id}` : undefined));
+    links = items.map((r) =>
+      r.raci && hasModule(currentUser, "commissioning")
+        ? `/checksheets?projectId=${encodeURIComponent(project.id)}&sheet=${encodeURIComponent(r.raci.sheetId)}`
+        : r.task
+          ? `/tasks/${r.task.id}`
+          : undefined,
+    );
   } else if (request.view === "equipment") {
     const tagRecords = tagRows(project, projectTasks);
     const types = [...new Set(state.assets.map((a) => a.equipmentType))].filter(
@@ -264,7 +270,7 @@ export function CommissioningReport({
             r.asset.equipmentType === type && r.level === level && r.applicable,
         );
         return items.length
-          ? `${items.filter((r) => isTagApproved(r.task)).length} / ${items.length}`
+          ? `${items.filter((r) => r.approved).length} / ${items.length}`
           : "N/A";
       }),
     ]);

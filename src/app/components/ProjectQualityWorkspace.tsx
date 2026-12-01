@@ -10,6 +10,7 @@ import {
   emptyChecksheetState,
   type ChecksheetCommand,
 } from "@/lib/checksheets";
+import { EquipmentRaciAdmin } from "./EquipmentRaci";
 import { TagRequirementsEditor } from "./TagRequirementsEditor";
 import { ChecksheetWorkspace } from "./ChecksheetWorkspace";
 import { WorksToGoWorkspace } from "./WorksToGoWorkspace";
@@ -63,6 +64,7 @@ export function ProjectQualityWorkspace() {
     }
   }
   const props = {
+    projectId: project.id,
     state: state.checksheets,
     assets: state.assets,
     enabledLevels: state.config.levels,
@@ -75,15 +77,24 @@ export function ProjectQualityWorkspace() {
   const projectUsers = app.users.filter((user) => members.has(user.id));
   const editRequirements =
     params.get("view") === "requirements" && app.currentUser.role === "admin";
+  const editRaci =
+    params.get("view") === "raci" && app.currentUser.role === "admin";
+  const raciHref = `/checksheets?projectId=${encodeURIComponent(project.id)}&view=raci`;
   return (
     <AppShell
       title={
-        editRequirements ? "Tag requirements" : "Checksheets and remaining work"
+        editRaci
+          ? "Equipment RACI"
+          : editRequirements
+            ? "Tag requirements"
+            : "Checksheets and remaining work"
       }
       subtitle={
-        editRequirements
-          ? `${project.name} · Assign responsibilities and publish requirements for each tag level.`
-          : `${project.name} · Requirements, recorded answers and configured signatories.`
+        editRaci
+          ? `${project.name} · Equipment standards, tag checklists and approval responsibilities.`
+          : editRequirements
+            ? `${project.name} · Assign responsibilities and publish requirements for each tag level.`
+            : `${project.name} · Requirements, recorded answers and configured signatories.`
       }
       wide
     >
@@ -96,13 +107,30 @@ export function ProjectQualityWorkspace() {
           remaining work.
         </p>
       )}
-      {editRequirements ? (
+      {editRaci ? (
+        <EquipmentRaciAdmin
+          projectId={project.id}
+          enabledLevels={state.config.levels}
+          key={project.id}
+          state={state.checksheets ?? emptyChecksheetState()}
+          users={projectUsers}
+          assets={state.assets}
+          busy={props.busy}
+          onCommand={command}
+        />
+      ) : editRequirements ? (
         <>
           <Link
             className="inline-flex min-h-11 items-center text-sm text-blue-700 underline"
             href={`/checksheets?projectId=${encodeURIComponent(project.id)}`}
           >
             Equipment checksheets
+          </Link>
+          <Link
+            className="ml-4 inline-flex min-h-11 items-center text-sm text-blue-700 underline"
+            href={raciHref}
+          >
+            Equipment RACI
           </Link>
           <TagRequirementsEditor
             key={project.id}
@@ -124,6 +152,14 @@ export function ProjectQualityWorkspace() {
               href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
             >
               Manage tag requirements
+            </Link>
+          )}
+          {app.currentUser.role === "admin" && (
+            <Link
+              className="ml-4 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline"
+              href={raciHref}
+            >
+              Equipment RACI
             </Link>
           )}
           <ChecksheetWorkspace

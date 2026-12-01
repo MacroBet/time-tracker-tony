@@ -2,12 +2,14 @@ import "server-only";
 import { z } from "zod";
 import { requireUser } from "./auth";
 import {
+  attachmentBelongsToEquipment,
   loadData,
   loadProjectCommissioning,
   saveCommissioning,
 } from "./repository";
 import { HttpError, requireCondition } from "./errors";
 import { json, readJson } from "./http";
+import { routedRaciEvidence } from "@/lib/equipment-raci";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import {
   applyChecksheetCommand,
@@ -52,6 +54,8 @@ export async function updateChecksheets(request: Request, projectId: string) {
       "edit-tag-template",
       "set-process-roles",
       "record-tag-milestones",
+      "publish-equipment-raci",
+      "apply-equipment-raci",
     ].includes(input.command.kind)
   )
     requireCondition(
@@ -59,6 +63,26 @@ export async function updateChecksheets(request: Request, projectId: string) {
       403,
       "Project administrator access required.",
     );
+  let routedEvidenceId: string | undefined;
+  const command = input.command;
+  if (command.kind === "review-response") {
+    const sheet = state.checksheets?.sheets.find(
+      (s) => s.id === command.sheetId,
+    );
+    const id = routedRaciEvidence(sheet, actor.id, command.stepId);
+    if (
+      sheet?.level &&
+      id &&
+      !data.attachments.some((a) => a.id === id) &&
+      (await attachmentBelongsToEquipment(
+        id,
+        projectId,
+        sheet.assetId,
+        sheet.level,
+      ))
+    )
+      routedEvidenceId = id;
+  }
   let result;
   try {
     result = applyChecksheetCommand(state.checksheets, input.command, {
@@ -69,6 +93,7 @@ export async function updateChecksheets(request: Request, projectId: string) {
       enabledLevels: state.config.levels,
       activityIds: state.schedule.map((activity) => activity.activityId),
       attachments: data.attachments,
+      routedEvidenceId,
       now: new Date().toISOString(),
     });
   } catch (error) {
@@ -80,6 +105,13 @@ export async function updateChecksheets(request: Request, projectId: string) {
   const next = {
     ...state,
     checksheets: result.state,
+    assets: result.requiredTags
+      ? state.assets.map((asset) =>
+          asset.id === result.requiredTags?.assetId
+            ? { ...asset, levels: result.requiredTags.levels }
+            : asset,
+        )
+      : state.assets,
     version: state.version + 1,
     revisions: [
       ...state.revisions,
@@ -88,7 +120,8 @@ export async function updateChecksheets(request: Request, projectId: string) {
         actor: actor.name,
         scope:
           input.command.kind === "edit-tag-template" ||
-          input.command.kind === "set-process-roles"
+          input.command.kind === "set-process-roles" ||
+          input.command.kind === "publish-equipment-raci"
             ? ("tag-admin" as const)
             : ("checksheets" as const),
         action: "edit" as const,

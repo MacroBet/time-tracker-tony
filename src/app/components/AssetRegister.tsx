@@ -140,6 +140,10 @@ export function AssetRegister({
     router = useRouter();
   const canEdit =
     currentUser.role !== "worker" && hasModule(currentUser, "commissioning");
+  const [missingTags, setMissingTags] = useState(
+    params.get("tags") === "unconfigured",
+  );
+  const missingCount = state.assets.filter((a) => a.levels.length === 0).length;
   const [query, setQuery] = useState(""),
     [area, setArea] = useState("all"),
     [phase, setPhase] = useState("all"),
@@ -172,7 +176,11 @@ export function AssetRegister({
     phase,
     supply: "all",
     programmeId: state.programmeId,
-  }).filter((asset) => matchesCopilotAssetFilters(asset, linkedFilters));
+  }).filter(
+    (asset) =>
+      (!missingTags || !asset.levels.length) &&
+      matchesCopilotAssetFilters(asset, linkedFilters),
+  );
   const actualPage = Math.min(
     page,
     Math.max(0, Math.ceil(filtered.length / 50) - 1),
@@ -194,13 +202,15 @@ export function AssetRegister({
     return asset && !sameRequiredTags(asset.levels, value);
   });
   const selection = selected.filter((id) => assetById.has(id));
-  const filtersActive = linked || query || area !== "all" || phase !== "all";
+  const filtersActive =
+    missingTags || linked || query || area !== "all" || phase !== "all";
   function clearFilters() {
+    setMissingTags(false);
     setQuery("");
     setArea("all");
     setPhase("all");
     setPage(0);
-    if (linked)
+    if (linked || params.has("tags"))
       router.replace(
         `/commissioning?projectId=${encodeURIComponent(project.id)}`,
       );
@@ -538,6 +548,13 @@ export function AssetRegister({
               </Button>
             </>
           )}
+          <Button className="min-h-11" variant="outline" asChild>
+            <Link
+              href={`/commissioning?projectId=${encodeURIComponent(project.id)}&view=bim`}
+            >
+              BIM progress
+            </Link>
+          </Button>
           {!hasModule(currentUser, "reports") && (
             <Button className="min-h-11" variant="outline" asChild>
               <Link
@@ -549,6 +566,19 @@ export function AssetRegister({
           )}
         </div>
       </div>
+      {(missingCount > 0 || missingTags) && (
+        <button
+          type="button"
+          aria-pressed={missingTags}
+          className={`inline-flex min-h-9 items-center rounded-md px-2 text-sm underline underline-offset-2 ${missingTags ? "bg-blue-100 font-semibold text-blue-900" : "text-blue-800 hover:bg-blue-50"}`}
+          onClick={() => {
+            setMissingTags(!missingTags);
+            setPage(0);
+          }}
+        >
+          {missingCount.toLocaleString()} assets without required tags
+        </button>
+      )}
       {linked && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 p-2 text-sm text-blue-900"

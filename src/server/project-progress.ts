@@ -15,13 +15,15 @@ import { loadDashboardSchedule } from "./repository";
 /** Fresh membership-scoped reads. Complete records stay on the server; the API returns only aggregates. */
 export async function loadScheduleData(
   projectId: string,
-  module: "dashboard" | "reports",
+  module: "dashboard" | "reports" | "tasks",
   projection: "working" | "source" = "working",
   includeAssetAreas = true,
 ) {
   const user = await requireUser();
   requireCondition(
-    canManage(user) && hasModule(user, module),
+    canManage(user) &&
+      hasModule(user, module) &&
+      (module !== "tasks" || hasModule(user, "commissioning")),
     403,
     "Management and access to this view are required.",
   );
@@ -29,7 +31,7 @@ export async function loadScheduleData(
     projectId,
     user.id,
     includeAssetAreas,
-    module === "reports" && hasModule(user, "tasks"),
+    module === "tasks" || (module === "reports" && hasModule(user, "tasks")),
   );
   requireCondition(
     (state.sourceProgrammeSummary?.sha256 ?? null) ===
