@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**1 dicembre · Nuova vista manageriale.** [Interfaccia, prestazioni e collaudo](intake-20261201-dashboard-ux.md). Curva piano/actual, KPI con accesso ai record, distribuzione tag e timeline. Demo pubblica e guida inglese di 13 pagine.
+
 **1 dicembre · Dashboard, RACI, inventario/BIM e task list.** [Consegna, fonti e prove](intake-20261201-commissioning-dashboard.md). Tutti i livelli richiesti, checklist con firma, asset con ID distinti e collegamenti al record esatto nel Gantt. 455 test unitari/database e 27 API superati. Guida inglese di 12 pagine.
 
 **Prima attività del setup, 30 novembre.** [Correzione di Suggest activity](intake-20261130-first-activity-repair.md). Gestione dell’anno mancante, conservazione del testo e verifica fino al report.

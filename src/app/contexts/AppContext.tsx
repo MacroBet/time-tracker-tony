@@ -13,7 +13,11 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { type Bootstrap, type Company } from "@/lib/domain";
 import { apiRequest } from "@/lib/api-client";
-import { readRecentProject, recentProjectKey } from "@/lib/recent-project";
+import {
+  defaultWorkspaceProject,
+  readRecentProject,
+  recentProjectKey,
+} from "@/lib/recent-project";
 const subscribeRecent = (callback: () => void) => {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
@@ -56,10 +60,7 @@ export function AppProvider({
   const preferred = selected ?? recent;
   const projectId =
     data.projects.find((p) => p.id === preferred)?.id ??
-    (mode === "demo"
-      ? data.projects.find((p) => p.id === "p-demo-rich")?.id
-      : undefined) ??
-    data.projects[0]?.id ??
+    defaultWorkspaceProject(data.projects, mode)?.id ??
     "";
   const selectProject = useCallback(
     (id: string) => {

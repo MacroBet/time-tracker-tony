@@ -81,6 +81,14 @@ export function projectProgressPopulation(
   sourceIndex?: SourceProgrammeIndex,
 ): ProjectProgressPopulation {
   const rows: ProjectProgressActivity[] = [];
+  // P6 exports commonly repeat the same planned/actual reporting dates across many activities.
+  const parsedDays = new Map<string, string | undefined>();
+  const readDay = (value?: string) => {
+    if (!value) return undefined;
+    if (!parsedDays.has(value))
+      parsedDays.set(value, projectProgressDate(value));
+    return parsedDays.get(value);
+  };
   const mirrored = new Set<string>();
   const managedByCode = new Map(
     state.schedule.map((row) => [row.activityId, row]),
@@ -104,12 +112,11 @@ export function projectProgressPopulation(
     const fields = sourceIndex!.byId.get(activity.internalId)?.fields;
     const mirror = mirrorsByInternalId.get(activity.internalId);
     // The displayed finish may already be actual or a working forecast. It is not a planned target.
-    const sourceTarget = projectProgressDate(fields?.target_end_date);
-    const managedBaseline = projectProgressDate(mirror?.baselineFinish);
+    const sourceTarget = readDay(fields?.target_end_date);
+    const managedBaseline = readDay(mirror?.baselineFinish);
     const plannedFinish = sourceTarget ?? managedBaseline;
     const actualFinish =
-      projectProgressDate(fields?.act_end_date) ??
-      projectProgressDate(mirror?.actualFinish);
+      readDay(fields?.act_end_date) ?? readDay(mirror?.actualFinish);
     rows.push({
       id: `source:${sourceIndex!.summary.sha256}:${activity.internalId}`,
       activityId: activity.activityId,
@@ -118,7 +125,7 @@ export function projectProgressPopulation(
       source: "source",
       plannedFinish,
       actualFinish,
-      currentFinish: projectProgressDate(activity.finish),
+      currentFinish: readDay(activity.finish),
       criticality: activity.criticality?.state ?? "unknown",
       completed:
         activity.status === "TK_Complete" ||
@@ -137,8 +144,8 @@ export function projectProgressPopulation(
       mirroredManagedActivities++;
       continue;
     }
-    const plannedFinish = projectProgressDate(activity.baselineFinish);
-    const actualFinish = projectProgressDate(activity.actualFinish);
+    const plannedFinish = readDay(activity.baselineFinish);
+    const actualFinish = readDay(activity.actualFinish);
     rows.push({
       id: `managed:${activity.activityId}`,
       activityId: activity.activityId,
@@ -146,7 +153,7 @@ export function projectProgressPopulation(
       source: "managed",
       plannedFinish,
       actualFinish,
-      currentFinish: projectProgressDate(activity.finish),
+      currentFinish: readDay(activity.finish),
       criticality: "unknown",
       completed: activity.progress === 100 || Boolean(actualFinish),
       plannedBasis: plannedFinish ? "managed-baseline" : null,
@@ -195,18 +202,19 @@ function buildProgressSeries(
   asOf: string,
 ): ProjectProgressSeries {
   const total = rows.length;
-  const planned = rows
-    .flatMap((row) => (row.plannedFinish ? [row.plannedFinish] : []))
-    .sort();
-  const actual = rows
-    .flatMap((row) => (row.actualFinish ? [row.actualFinish] : []))
-    .sort();
-  const current = rows
-    .flatMap((row) => (row.currentFinish ? [row.currentFinish] : []))
-    .sort();
-  const completedWithoutActualDate = rows.filter(
-    (row) => row.completed && !row.actualFinish,
-  ).length;
+  const planned: string[] = [],
+    actual: string[] = [],
+    current: string[] = [];
+  let completedWithoutActualDate = 0;
+  for (const row of rows) {
+    if (row.plannedFinish) planned.push(row.plannedFinish);
+    if (row.currentFinish) current.push(row.currentFinish);
+    if (row.actualFinish) actual.push(row.actualFinish);
+    else if (row.completed) completedWithoutActualDate++;
+  }
+  planned.sort();
+  actual.sort();
+  current.sort();
   const actualCoveragePartial = completedWithoutActualDate > 0;
   const canPlan = total > 0 && planned.length > 0 && !sourceUnavailable;
   const canCurrent = total > 0 && current.length > 0 && !sourceUnavailable;
@@ -215,23 +223,17 @@ function buildProgressSeries(
     (!actualCoveragePartial || actual.length > 0) &&
     !sourceUnavailable;
   const percent = (count: number) => Math.round((1000 * count) / total) / 10;
-  const plannedToday = canPlan
-    ? percent(planned.filter((date) => date <= asOf).length)
-    : null;
-  const actualToday = canActual
-    ? percent(actual.filter((date) => date <= asOf).length)
-    : null;
-  const currentToday = canCurrent
-    ? percent(current.filter((date) => date <= asOf).length)
-    : null;
-  const dates = [
-    ...planned,
-    ...current,
-    ...actual.filter((date) => date <= asOf),
+  const first = [
     asOf,
-  ].sort();
-  const from = Math.max(minDay, stamp(dates[0]) - 7 * dayMs);
-  const through = stamp(dates.at(-1)!);
+    planned[0] ?? asOf,
+    current[0] ?? asOf,
+    actual[0] ?? asOf,
+  ].sort()[0];
+  const last = [asOf, planned.at(-1) ?? asOf, current.at(-1) ?? asOf]
+    .sort()
+    .at(-1)!;
+  const from = Math.max(minDay, stamp(first) - 7 * dayMs);
+  const through = stamp(last);
   // At most 240 dates including the exact as-of date. Long programmes increase sampling interval only.
   const interval =
     Math.max(7, Math.ceil((through - from) / dayMs / 237)) * dayMs;
@@ -240,7 +242,8 @@ function buildProgressSeries(
     samples.add(dateOf(at));
   let plannedIndex = 0,
     actualIndex = 0,
-    currentIndex = 0;
+    currentIndex = 0,
+    actualAsOf = 0;
   const points = [...samples].sort().map((date) => {
     while (plannedIndex < planned.length && planned[plannedIndex] <= date)
       plannedIndex++;
@@ -248,6 +251,7 @@ function buildProgressSeries(
       actualIndex++;
     while (currentIndex < current.length && current[currentIndex] <= date)
       currentIndex++;
+    if (date === asOf) actualAsOf = actualIndex;
     return {
       date,
       planned: canPlan ? percent(plannedIndex) : null,
@@ -255,17 +259,18 @@ function buildProgressSeries(
       current: canCurrent ? percent(currentIndex) : null,
     };
   });
+  const today = points.find((point) => point.date === asOf)!;
   return {
     asOf,
     total,
-    plannedToday,
-    actualToday,
-    currentToday,
+    plannedToday: today.planned,
+    actualToday: today.actual,
+    currentToday: today.current,
     plannedRecorded: planned.length,
     actualRecorded: actual.length,
     currentRecorded: current.length,
     completedWithoutActualDate,
-    futureActualDates: actual.filter((date) => date > asOf).length,
+    futureActualDates: actual.length - actualAsOf,
     actualCoveragePartial,
     sourceUnavailable,
     points,

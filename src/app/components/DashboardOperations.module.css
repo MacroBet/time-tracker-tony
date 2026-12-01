@@ -1,0 +1,387 @@
+.summaryPair,
+.issueKpis,
+.chartBoard,
+.records {
+  --ink: #152e42;
+  --teal: #087c73;
+  --open: #996015;
+  --overdue: #b8462f;
+  --rule: #d7e1e5;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.summaryPair {
+  display: grid;
+}
+.summaryPanel {
+  min-width: 0;
+}
+.summaryPanel + .summaryPanel {
+  border-top: 1px solid var(--rule);
+}
+.panelHeader {
+  display: flex;
+  min-height: 43px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-inline: 1rem;
+}
+.panelTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.94rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.panelTitle > svg {
+  color: #426477;
+}
+.action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 0.25rem;
+  color: #155e63;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.action:hover,
+.metric[href]:hover .metricLabel {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.metricGrid {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+.metric {
+  min-width: 0;
+  display: flex;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.2rem;
+  margin-block: 0.15rem;
+  padding: 0.25rem 1rem;
+  text-align: left;
+}
+.metric + .metric {
+  border-inline-start: 1px solid #e0e8eb;
+}
+.metric:is(a, button):hover,
+.metric[aria-pressed="true"]:not(:first-child) {
+  background: #eaf5f3;
+}
+.metricNumber {
+  color: var(--ink);
+  font-size: 1.8rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.metricNumber[data-tone="complete"] {
+  color: var(--teal);
+}
+.metricNumber[data-tone="open"] {
+  color: var(--open);
+}
+.metricNumber[data-tone="overdue"] {
+  color: var(--overdue);
+}
+.metricLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: #3b5060;
+  font-size: 0.75rem;
+  font-weight: 550;
+  line-height: 1.2;
+}
+.metricLabel svg {
+  flex: 0 0 auto;
+  color: #526e7f;
+}
+.stripFooter {
+  padding: 0.55rem 1rem 0.7rem;
+}
+.stripCaption {
+  display: flex;
+  min-height: 1.4rem;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding-top: 0.33rem;
+  color: #4a606f;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+.stripCaption a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.composition {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ecf1f3;
+}
+.composition span + span {
+  border-inline-start: 1px solid white;
+}
+.composition [data-tone="complete"],
+.swatch[data-tone="complete"] {
+  background: var(--teal);
+}
+.composition [data-tone="open"],
+.swatch[data-tone="open"] {
+  background: #b87926;
+}
+.composition [data-tone="overdue"],
+.swatch[data-tone="overdue"] {
+  background: var(--overdue);
+}
+.composition [data-tone="other"],
+.swatch[data-tone="other"] {
+  background: #aab9c1;
+}
+.swatch {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+}
+.action:focus-visible,
+.metric:focus-visible,
+.chartRow:focus-visible,
+.monthButton:focus-visible,
+.stripCaption a:focus-visible {
+  outline: 2px solid #087c73;
+  outline-offset: -2px;
+}
+.issueKpis .metric {
+  padding-block: 0.6rem;
+}
+.issueKpis .metricNumber {
+  font-size: 2rem;
+}
+.chartBoard {
+  min-width: 0;
+}
+.chartHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  flex-wrap: wrap;
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  background: #f5f8f8;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.05rem;
+  font-size: 0.75rem;
+  color: #405769;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.chartGroup {
+  padding: 0.95rem 1rem 0.7rem;
+  min-width: 0;
+}
+.chartHeading {
+  color: var(--ink);
+  margin-bottom: 0.6rem;
+  font-size: 0.93rem;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+}
+.chartList {
+  max-height: 15rem;
+  overflow-y: auto;
+  scrollbar-color: #bacbd1 transparent;
+}
+.chartRow {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1.15fr) minmax(3rem, 1fr) auto;
+  align-items: center;
+  column-gap: 0.62rem;
+  min-height: 40px;
+  border-radius: 4px;
+  padding: 0.32rem 0.25rem;
+  text-align: left;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.chartRow + .chartRow {
+  border-top: 1px solid #edf1f3;
+}
+.chartRow:hover,
+.monthButton:hover {
+  background: #f0f7f6;
+}
+.chartRow[aria-pressed="true"],
+.monthButton[aria-pressed="true"] {
+  background: #e3f1ef;
+}
+.rowLabel {
+  overflow-wrap: anywhere;
+}
+.track {
+  width: 100%;
+  background: #eef2f4;
+  border-radius: 2px;
+}
+.stackedBar {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.stackedBar > .swatch {
+  width: auto;
+  min-width: 0;
+  height: 100%;
+  border-radius: 0;
+}
+.rowTotal,
+.monthTotal {
+  color: var(--ink);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.rowTotal {
+  min-width: 1.8rem;
+  text-align: right;
+}
+.monthPlot {
+  display: flex;
+  overflow-x: auto;
+  isolation: isolate;
+  scrollbar-color: #bacbd1 transparent;
+}
+.monthButton {
+  flex: 1;
+  min-width: 3rem;
+  display: grid;
+  grid-template-rows: 6.5rem auto;
+  text-align: center;
+  border-radius: 4px 4px 0 0;
+  color: #526676;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.monthMeasure {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid #9db1ba;
+  background: linear-gradient(
+    to top,
+    transparent calc(4.5rem - 1px),
+    #e2e9eb calc(4.5rem - 1px),
+    #e2e9eb 4.5rem,
+    transparent 4.5rem
+  );
+}
+.monthStack {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 45%;
+  max-width: 2.45rem;
+  overflow: hidden;
+  border-radius: 2px 2px 0 0;
+}
+.monthStack > .swatch {
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+}
+.monthName {
+  padding: 0.45rem 0.1rem;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 0.8rem;
+  align-items: flex-end;
+}
+.recordState {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.records thead {
+  background: #f3f7f8;
+  color: #415767;
+}
+.records th {
+  font-size: 0.75rem;
+}
+.records tbody tr:nth-child(even) {
+  background: #fafcfc;
+}
+
+@media (min-width: 64rem) {
+  .summaryPair:has(.summaryPanel + .summaryPanel) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .summaryPanel + .summaryPanel {
+    border-top: 0;
+    border-inline-start: 1px solid var(--rule);
+  }
+}
+@media (max-width: 40rem) {
+  .panelHeader {
+    padding-inline: 0.75rem;
+  }
+  .metric {
+    padding-inline: 0.65rem;
+  }
+  .metricNumber {
+    font-size: 1.47rem;
+  }
+  .metricLabel {
+    font-size: 0.72rem;
+  }
+  .stripFooter,
+  .chartHead,
+  .chartGroup {
+    padding-inline: 0.75rem;
+  }
+  .issueKpis .metricNumber {
+    font-size: 1.6rem;
+  }
+  .chartRow {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .metric:is(a, button),
+  .chartRow,
+  .monthButton {
+    transition: background-color 150ms ease-out;
+  }
+}

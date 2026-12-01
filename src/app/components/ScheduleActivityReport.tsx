@@ -2,13 +2,20 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ChartGantt, Download } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import { hasModule, commissioning } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import { l3Labels, type L3Filter } from "@/lib/schedule-register";
-import type { ProjectProgress } from "@/lib/project-progress";
-import { ProjectProgressView } from "./ProjectProgressCurve";
+import { DashboardProgrammeBriefing } from "./DashboardProgrammeBriefing";
+import { useOverviewMetrics } from "./OverviewMetrics";
+import {
+  DashboardPanelLink,
+  MetricValue,
+  StatusComposition,
+  type MetricTone,
+} from "./DashboardMetricStrip";
+import styles from "./DashboardOperations.module.css";
 import { DashboardIssueSummary } from "./DashboardIssues";
 import { DashboardLevelDates } from "./DashboardLevelDates";
 import { DashboardTagDelivery } from "./DashboardTagDelivery";
@@ -107,50 +114,40 @@ export function DashboardScheduleOverview({
   const { currentUser } = useApp();
   const includeIssues = showIssues && hasModule(currentUser, "tasks");
   const [retry, setRetry] = useState(0);
-  const snapshot = useScheduleRead<{
-    summary: Counts;
-    progress: ProjectProgress;
-  }>(
-    `/api/projects/${encodeURIComponent(project.id)}/dashboard-metrics`,
+  const snapshot = useOverviewMetrics(
+    project.id,
     commissioning(project).version,
     retry,
   );
   return (
-    <>
-      <div className="order-[-1] space-y-3">
-        <div
-          className={
-            includeIssues ? "grid items-start gap-3 lg:grid-cols-2" : ""
-          }
-        >
-          <ScheduleActivitySummary
-            project={project}
-            summary={snapshot?.data?.summary}
-            summaryError={snapshot?.error}
-          />
-          {includeIssues && <DashboardIssueSummary projectId={project.id} />}
-        </div>
-        {showTags && (
-          <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.75fr)_minmax(18rem,1fr)]">
-            <DashboardTagDelivery project={project} />
-            <DashboardLevelDates
-              project={project}
-              dates={snapshot?.data?.summary.milestones}
-              asOf={snapshot?.data?.summary.asOf}
-              error={snapshot?.error}
-            />
-          </div>
-        )}
-        {showTags && <BimOverview project={project} />}
-      </div>
-      <ProjectProgressView
-        projectId={project.id}
+    <div className="order-[-1] space-y-3">
+      <DashboardProgrammeBriefing
+        project={project}
         result={snapshot?.data?.progress}
         error={snapshot?.error}
         onRetry={() => setRetry((v) => v + 1)}
-        hideComparisonPicker
       />
-    </>
+      <div className={styles.summaryPair}>
+        <ScheduleActivitySummary
+          project={project}
+          summary={snapshot?.data?.summary}
+          summaryError={snapshot?.error}
+        />
+        {includeIssues && <DashboardIssueSummary projectId={project.id} />}
+      </div>
+      {showTags && (
+        <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1.75fr)_minmax(18rem,1fr)]">
+          <DashboardTagDelivery project={project} />
+          <DashboardLevelDates
+            project={project}
+            dates={snapshot?.data?.summary.milestones}
+            asOf={snapshot?.data?.summary.asOf}
+            error={snapshot?.error}
+          />
+        </div>
+      )}
+      {showTags && <BimOverview project={project} />}
+    </div>
   );
 }
 
@@ -190,34 +187,24 @@ function ScheduleActivitySummary({
     value: number,
     filter: Record<string, string>,
     secondary = false,
+    tone: MetricTone = "neutral",
   ) {
     const contents = secondary ? (
       <>
-        <strong className="text-slate-950 tabular-nums">
+        <strong className="tabular-nums">
           {value.toLocaleString("en-GB")}
         </strong>{" "}
         {label}
       </>
     ) : (
-      <>
-        <span className="block text-xl font-semibold tabular-nums text-slate-950 sm:text-2xl">
-          {value.toLocaleString("en-GB")}
-        </span>
-        <span className="inline-flex items-center gap-1 text-xs font-medium">
-          {label}
-          {canOpen && <ArrowUpRight className="size-3.5" aria-hidden="true" />}
-        </span>
-      </>
+      <MetricValue label={label} value={value} tone={tone} linked={canOpen} />
     );
-    const cls = secondary
-      ? "inline-flex min-h-11 items-center gap-1.5 text-sm"
-      : "block min-w-0 px-2 py-2 hover:bg-blue-50 sm:px-4";
+    const className = secondary
+      ? "inline-flex min-h-11 items-center gap-1.5 rounded text-xs font-medium text-teal-900 focus-visible:outline-2"
+      : styles.metric;
     return canOpen ? (
-      <Link
-        className={
-          cls +
-          " rounded-sm text-blue-800 hover:underline focus-visible:outline-2"
-        }
+      <DashboardPanelLink
+        className={className}
         href={
           "/overview?" +
           new URLSearchParams({
@@ -230,25 +217,25 @@ function ScheduleActivitySummary({
         }
       >
         {contents}
-      </Link>
+      </DashboardPanelLink>
     ) : (
-      <div className={cls + " text-slate-700"}>{contents}</div>
+      <div className={className}>{contents}</div>
     );
   }
   return (
-    <section
-      aria-label="Schedule activities"
-      className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 px-3 sm:px-4">
-        <h2 className="font-semibold text-slate-950">Schedule activities</h2>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
+    <section aria-label="Schedule activities" className={styles.summaryPanel}>
+      <div className={styles.panelHeader}>
+        <h2 className={styles.panelTitle}>
+          <ChartGantt aria-hidden="true" size={18} />
+          Schedule activities
+        </h2>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600">
           Area
           <select
             aria-label="Schedule activity area"
             value={area}
             onChange={(e) => setArea(e.target.value)}
-            className="min-h-11 max-w-44 rounded-md bg-transparent px-1 font-medium text-slate-900 focus-visible:outline-2"
+            className="min-h-11 max-w-32 rounded-md bg-transparent px-1 text-xs font-semibold text-teal-900 focus-visible:outline-2"
           >
             <option value="">All areas</option>
             {(
@@ -264,10 +251,66 @@ function ScheduleActivitySummary({
       </div>
       {data ? (
         <>
-          <div className="grid grid-cols-3 divide-x border-t">
+          <div className={styles.metricGrid}>
             {metric("All activities", data.matching, {})}
-            {metric("Completed", data.completed, { attention: "completed" })}
-            {metric("Open overdue", data.late, { attention: "late" })}
+            {metric(
+              "Completed",
+              data.completed,
+              { attention: "completed" },
+              false,
+              "complete",
+            )}
+            {metric(
+              "Open overdue",
+              data.late,
+              { attention: "late" },
+              false,
+              "overdue",
+            )}
+          </div>
+          <div className={styles.stripFooter}>
+            {data.matching ? (
+              <>
+                <StatusComposition
+                  label="Schedule activities by status"
+                  segments={[
+                    {
+                      label: "Completed",
+                      value: data.completed,
+                      tone: "complete",
+                    },
+                    {
+                      label: "Open overdue",
+                      value: data.late,
+                      tone: "overdue",
+                    },
+                    {
+                      label: "Other activities",
+                      value: data.matching - data.completed - data.late,
+                      tone: "other",
+                    },
+                  ]}
+                />
+                <div className={styles.stripCaption}>
+                  <span>
+                    {Math.round((100 * data.completed) / data.matching)}%
+                    completed
+                  </span>
+                  <span>
+                    {(
+                      data.matching -
+                      data.completed -
+                      data.late
+                    ).toLocaleString("en-GB")}{" "}
+                    other activities
+                  </span>
+                </div>
+              </>
+            ) : (
+              <p className={styles.stripCaption}>
+                No activities in this selection.
+              </p>
+            )}
           </div>
           {(data.l3.yes > 0 || data.l3.no > 0) && (
             <details className="border-t px-3 text-xs sm:px-4">
@@ -366,10 +409,12 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
       className="min-w-0 space-y-4"
       aria-label="Schedule activity records"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div>
-          <h2 className="text-xl font-semibold">Schedule activity records</h2>
-          <p role="status" className="mt-1 text-slate-700">
+          <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+            Schedule activity records
+          </h2>
+          <p role="status" className="mt-1 text-sm text-slate-600">
             {data ? (
               <>
                 <strong className="tabular-nums">
@@ -385,17 +430,13 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
           </p>
         </div>
         {data && (
-          <a
-            href={base + "?" + hrefCsv}
-            download
-            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-800"
-          >
+          <a href={base + "?" + hrefCsv} download className={styles.action}>
             <Download aria-hidden="true" className="size-4" />
             Export filtered CSV
           </a>
         )}
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className={styles.filters}>
         <label className="text-sm text-slate-700">
           Activity ID or name
           <input
@@ -484,10 +525,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
         )}
       </div>
       {data && hasModule(currentUser, "commissioning") && (
-        <Link
-          className="inline-flex min-h-11 items-center text-sm text-blue-800 underline"
-          href={"/schedule?" + scheduleQuery}
-        >
+        <Link className={styles.action} href={"/schedule?" + scheduleQuery}>
           Open these activities in Schedule
         </Link>
       )}
@@ -500,12 +538,12 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
       )}
       {!!data?.rows.length && (
         <div
-          className="overflow-x-auto"
+          className={styles.records + " overflow-x-auto!"}
           role="region"
           aria-label="Schedule activity details"
           tabIndex={0}
         >
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-left text-sm text-slate-800">
             <thead>
               <tr className="border-b">
                 {[
@@ -519,7 +557,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
                 ].map((label) => (
                   <th
                     key={label}
-                    className="px-2 py-3 font-medium whitespace-nowrap"
+                    className="px-3 py-2.5 font-semibold whitespace-nowrap"
                   >
                     {label}
                   </th>
@@ -528,14 +566,17 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
             </thead>
             <tbody>
               {data.rows.map((row) => (
-                <tr key={row.id} className="border-b align-top">
+                <tr
+                  key={row.id}
+                  className="border-b border-slate-200 align-top last:border-b-0"
+                >
                   <td className="min-w-48 px-2 py-3">
                     <span className="block text-xs text-slate-600">
                       {row.activityId}
                     </span>
                     {row.href ? (
                       <Link
-                        className="font-medium text-blue-800 underline"
+                        className="font-medium text-teal-900 underline decoration-teal-200 underline-offset-2 hover:decoration-teal-800"
                         href={row.href}
                       >
                         {row.name}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Link2 } from "lucide-react";
 import { commissioning, type Level } from "@/lib/commissioning";
 import {
   daysToMilestone,
@@ -23,6 +24,7 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { TagLevel } from "./TagLevel";
+import styles from "./DashboardDelivery.module.css";
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: "UTC",
@@ -38,6 +40,105 @@ type Activity = {
   finish?: string;
 };
 
+function stamp(value?: string) {
+  if (!value) return undefined;
+  const ms = Date.parse(value + "T00:00:00Z");
+  return Number.isFinite(ms) ? ms : undefined;
+}
+
+function timelineAxis(
+  dates: DashboardMilestones | undefined,
+  levels: Level[],
+  asOf?: string,
+) {
+  const points = levels.flatMap((level) => [
+    dates?.[level]?.start,
+    dates?.[level]?.finish,
+  ]);
+  const times = points
+    .map((p) => stamp(p?.date))
+    .filter((t): t is number => t !== undefined);
+  if (!times.length) return undefined;
+  const first = Math.min(...times),
+    last = Math.max(...times);
+  const position = (time: number) =>
+    last === first ? 50 : (100 * (time - first)) / (last - first);
+  const snapshot = stamp(asOf);
+  const spansYears =
+    new Date(first).getUTCFullYear() !== new Date(last).getUTCFullYear();
+  const tickFormat = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    month: "short",
+    ...(spansYears ? { year: "2-digit" } : { day: "numeric" }),
+  });
+  return {
+    first,
+    last,
+    position,
+    firstLabel: tickFormat.format(first),
+    lastLabel: tickFormat.format(last),
+    snapshot:
+      snapshot !== undefined && snapshot >= first && snapshot <= last
+        ? position(snapshot)
+        : undefined,
+    equipment: points.some(
+      (point) =>
+        point?.basis === "equipment" && stamp(point.date) !== undefined,
+    ),
+    milestone: points.some(
+      (point) =>
+        point?.basis === "milestone" && stamp(point.date) !== undefined,
+    ),
+  };
+}
+
+function DateLane({
+  start,
+  finish,
+  axis,
+}: {
+  start?: LevelDate;
+  finish?: LevelDate;
+  axis: NonNullable<ReturnType<typeof timelineAxis>>;
+}) {
+  const a = stamp(start?.date),
+    b = stamp(finish?.date);
+  const ends = [
+    { point: start, time: a },
+    { point: finish, time: b },
+  ];
+  return (
+    <span className={styles.lane} aria-hidden="true">
+      {axis.snapshot !== undefined && (
+        <i
+          className={styles.snapshotLine}
+          style={{ left: axis.snapshot + "%" }}
+        />
+      )}
+      {a !== undefined && b !== undefined && b > a && (
+        <i
+          className={styles.interval}
+          style={{
+            left: axis.position(a) + "%",
+            width: axis.position(b) - axis.position(a) + "%",
+          }}
+        />
+      )}
+      {ends.map(
+        ({ point, time }, i) =>
+          time !== undefined && (
+            <i
+              key={i}
+              className={styles.marker}
+              data-basis={point?.basis}
+              style={{ left: axis.position(time) + "%" }}
+            />
+          ),
+      )}
+    </span>
+  );
+}
+
 function DateCell({
   point,
   asOf,
@@ -49,33 +150,33 @@ function DateCell({
 }) {
   if (!point || point.missingActivity)
     return (
-      <span className="text-xs text-slate-500">
+      <span className={styles.missing}>
         {point ? "Activity unavailable" : "Not linked"}
       </span>
     );
-  const contents = !point.date ? (
-    <span className="text-xs">Date not recorded</span>
-  ) : (
-    <>
-      <span className="font-medium tabular-nums">
-        {dateFormat.format(new Date(point.date + "T12:00:00Z"))}
-      </span>
-      <span className="block text-xs text-slate-600">
-        {daysToMilestone(point.date, asOf)}
-        {point.basis === "milestone" ? " · Milestone" : ""}
-      </span>
-    </>
-  );
+  const time = stamp(point.date);
+  const contents =
+    time === undefined || !point.date ? (
+      <span className={styles.missing}>Date not recorded</span>
+    ) : (
+      <>
+        <time dateTime={point.date}>{dateFormat.format(time)}</time>
+        <small>
+          {daysToMilestone(point.date, asOf)}
+          {point.basis === "milestone" ? " · Milestone" : ""}
+        </small>
+      </>
+    );
   return point.activity ? (
     <Link
-      className="inline-block py-1 text-blue-800 hover:underline focus-visible:outline-2"
+      className={styles.date}
       href={point.activity.href}
       title={`${point.basis === "milestone" ? "Project milestone" : edge === "start" ? "First linked equipment start" : "Last linked equipment finish"} · ${point.activity.code} · ${point.activity.name}`}
     >
       {contents}
     </Link>
   ) : (
-    contents
+    <span className={styles.date}>{contents}</span>
   );
 }
 
@@ -98,14 +199,12 @@ export function DashboardLevelDates({
       dates?.[level] ||
       state.assets.some((asset) => asset.levels.includes(level)),
   );
+  const axis = timelineAxis(dates, levels, asOf);
   return (
-    <section
-      aria-label="Programme dates by tag level"
-      className="min-w-0 self-start overflow-hidden rounded-xl border bg-white"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 border-b px-3 sm:px-4">
+    <section aria-label="Programme dates by tag level" className={styles.panel}>
+      <div className={styles.heading}>
         <div className="flex items-center">
-          <h2 className="font-semibold text-slate-950">Programme dates</h2>
+          <h2>Programme dates</h2>
           <InfoPopover label="About level dates">
             <p>
               Dates cover the whole project. A linked milestone uses the
@@ -121,60 +220,108 @@ export function DashboardLevelDates({
         </div>
         {currentUser.role === "admin" && !!state.config.levels.length && (
           <button
-            className="min-h-11 rounded px-1 text-sm font-medium text-blue-800 hover:underline focus-visible:outline-2"
+            className={styles.action}
             type="button"
             onClick={() => setEditing(true)}
           >
+            <Link2 aria-hidden="true" size={15} />
             Link milestone
           </button>
         )}
       </div>
       {dates && asOf && levels.length ? (
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">
-            Current start and finish by tag level for the whole project
-          </caption>
-          <thead className="bg-slate-50 text-xs text-slate-600">
-            <tr>
-              <th scope="col" className="py-2 pl-4 font-medium">
-                Level
-              </th>
-              <th scope="col" className="py-2 font-medium">
-                Start
-              </th>
-              <th scope="col" className="py-2 pr-3 font-medium">
-                Finish
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {levels.map((level) => (
-              <tr key={level}>
-                <th scope="row" className="py-2 pl-4 text-sm font-medium">
-                  <TagLevel
-                    level={level}
-                    presentation={state.config.phasePresentation}
-                    compact
-                  />
-                </th>
-                <td className="py-1 pr-1">
-                  <DateCell
-                    point={dates[level]?.start}
-                    asOf={asOf}
-                    edge="start"
-                  />
-                </td>
-                <td className="py-1 pr-3">
-                  <DateCell
-                    point={dates[level]?.finish}
-                    asOf={asOf}
-                    edge="finish"
-                  />
-                </td>
+        <>
+          <table className={styles.dates} data-dated={!!axis}>
+            <caption className="sr-only">
+              Current start and finish by tag level for the whole project
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Start</th>
+                {axis && (
+                  <th scope="col" className={styles.scaleHead}>
+                    <span className="sr-only">
+                      Timeline from {dateFormat.format(axis.first)} to{" "}
+                      {dateFormat.format(axis.last)}
+                    </span>
+                    <span
+                      className={styles.scaleTicks}
+                      aria-hidden="true"
+                      data-single={axis.first === axis.last}
+                    >
+                      <span>{axis.firstLabel}</span>
+                      {axis.first !== axis.last && (
+                        <span>{axis.lastLabel}</span>
+                      )}
+                    </span>
+                  </th>
+                )}
+                <th scope="col">Finish</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {levels.map((level) => (
+                <tr key={level}>
+                  <th scope="row">
+                    <TagLevel
+                      level={level}
+                      presentation={state.config.phasePresentation}
+                      compact
+                    />
+                  </th>
+                  <td>
+                    <DateCell
+                      point={dates[level]?.start}
+                      asOf={asOf}
+                      edge="start"
+                    />
+                  </td>
+                  {axis && (
+                    <td className={styles.laneCell}>
+                      <DateLane
+                        start={dates[level]?.start}
+                        finish={dates[level]?.finish}
+                        axis={axis}
+                      />
+                    </td>
+                  )}
+                  <td>
+                    <DateCell
+                      point={dates[level]?.finish}
+                      asOf={asOf}
+                      edge="finish"
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {axis && (
+            <div className={styles.footer}>
+              <ul aria-label="Timeline legend" className={styles.legend}>
+                {axis.equipment && (
+                  <li>
+                    <i aria-hidden="true" className={styles.equipmentKey} />{" "}
+                    Equipment date
+                  </li>
+                )}
+                {axis.milestone && (
+                  <li>
+                    <i aria-hidden="true" className={styles.milestoneKey} />{" "}
+                    Milestone
+                  </li>
+                )}
+                {axis.snapshot !== undefined && (
+                  <li>
+                    <i aria-hidden="true" className={styles.snapshotKey} /> As
+                    of {dateFormat.format(stamp(asOf))}
+                  </li>
+                )}
+              </ul>
+            </div>
+          )}
+        </>
       ) : (
         <p role="status" className="px-4 py-3 text-sm text-slate-600">
           {error ||

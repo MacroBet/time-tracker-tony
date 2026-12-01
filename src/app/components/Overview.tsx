@@ -83,8 +83,7 @@ export function Overview() {
         )}
       </AppShell>
     );
-  const state = commissioning(project),
-    tasks = data.tasks.filter((t) => t.projectId === project.id);
+  const tasks = data.tasks.filter((t) => t.projectId === project.id);
   return (
     <AppShell title="Dashboard" wide>
       <DashboardWorkspace
@@ -94,30 +93,6 @@ export function Overview() {
       >
         <div className="space-y-5">
           <DashboardLayout panels={preferences.value.dashboardPanels}>
-            <div className="order-[-1] flex justify-between items-center gap-3">
-              <div>
-                <h2 className="text-xl font-semibold">Project overview</h2>
-                <p className="hidden sm:block text-sm text-slate-600 mt-1">
-                  {project.location} · As of {projectDate()} · Project revision{" "}
-                  {state.version}
-                </p>
-                <p className="mt-1 text-xs text-slate-600 sm:hidden">
-                  As of {projectDate().split("-").reverse().join("/")} ·
-                  Revision {state.version}
-                </p>
-              </div>
-              {data.currentUser.role === "admin" &&
-                !state.schedule.length &&
-                !state.sourceProgrammeSummary && (
-                  <Button asChild>
-                    <Link
-                      href={`/setup?projectId=${encodeURIComponent(project.id)}`}
-                    >
-                      Continue setup <ArrowUpRight />
-                    </Link>
-                  </Button>
-                )}
-            </div>
             <DashboardScheduleOverview
               project={project}
               showTags={preferences.value.dashboardPanels.includes("tags")}

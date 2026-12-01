@@ -3,7 +3,7 @@ import { z } from "zod";
 import { loadScheduleData, snapshotProgress } from "./project-progress";
 import { json } from "./http";
 import { requireCondition } from "./errors";
-import { projectDate } from "@/lib/domain";
+import { projectDate, type User } from "@/lib/domain";
 import {
   matchingScheduleActivities,
   scheduleAttention,
@@ -232,11 +232,17 @@ function scheduleTotals(
 }
 
 /** Overview needs both panels at the same revision and as-of day. */
-export async function getDashboardMetrics(projectId: string) {
-  const snapshot = await loadScheduleData(projectId, "dashboard");
+export async function readDashboardMetrics(projectId: string, pageUser?: User) {
+  const snapshot = await loadScheduleData(
+    projectId,
+    "dashboard",
+    "working",
+    true,
+    pageUser,
+  );
   const asOf = projectDate();
   const index = scheduleRegister(snapshot.state, snapshot.source);
-  return json({
+  return {
     summary: {
       ...scheduleTotals(
         index,
@@ -255,5 +261,9 @@ export async function getDashboardMetrics(projectId: string) {
       ),
     },
     progress: snapshotProgress(snapshot, asOf),
-  });
+  };
+}
+
+export async function getDashboardMetrics(projectId: string) {
+  return json(await readDashboardMetrics(projectId));
 }

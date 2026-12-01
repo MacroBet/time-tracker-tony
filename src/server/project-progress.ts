@@ -1,6 +1,6 @@
 import "server-only";
 import { hasModule } from "@/lib/commissioning";
-import { projectDate } from "@/lib/domain";
+import { projectDate, type User } from "@/lib/domain";
 import { canManage } from "@/lib/permissions";
 import {
   buildProjectProgress,
@@ -18,8 +18,10 @@ export async function loadScheduleData(
   module: "dashboard" | "reports" | "tasks",
   projection: "working" | "source" = "working",
   includeAssetAreas = true,
+  pageUser?: User,
 ) {
-  const user = await requireUser();
+  // A page may supply its authenticated request-local actor. API reads always resolve their session.
+  const user = pageUser ?? (await requireUser());
   requireCondition(
     canManage(user) &&
       hasModule(user, module) &&

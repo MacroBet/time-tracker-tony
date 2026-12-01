@@ -4,9 +4,19 @@ import {
   ArrowRight,
   CheckCircle2,
   CircleAlert,
+  ArrowUpRight,
+  ClipboardList,
+  CornerDownRight,
   HardHat,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
+
+import {
+  MetricValue,
+  StatusComposition,
+} from "../components/DashboardMetricStrip";
+import metricStyles from "../components/DashboardOperations.module.css";
+import { CommissioningBrief } from "../components/CommissioningBrief";
 
 export const metadata = { title: "Explore Northbank" };
 
@@ -181,12 +191,24 @@ export default async function DemoPage({
       status: "late",
     },
   ];
+  const dates = [...new Set([asOf, ...scoped.map((row) => row.finish)])].sort();
+  const completed = scoped.filter((row) => row.done).length;
+  const pct = (count: number) =>
+    scoped.length ? (100 * count) / scoped.length : null;
+  const points = dates.map((date) => ({
+    date,
+    planned: pct(scoped.filter((row) => row.finish <= date).length),
+    actual: date === asOf ? pct(completed) : null,
+  }));
+  const requiredEvidence = scoped.flatMap((row) =>
+    row.evidence && !row.done ? [{ ...row, evidence: row.evidence }] : [],
+  );
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-10 border-b border-slate-300 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-2 sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2 sm:px-8">
           <div className="flex items-center gap-2 font-semibold">
-            <HardHat aria-hidden="true" className="size-5 text-blue-700" />
+            <HardHat aria-hidden="true" className="size-5 text-teal-800" />
             FieldTrack{" "}
             <span className="border-l pl-2 text-xs font-medium text-teal-800">
               Demo · sample data
@@ -199,56 +221,144 @@ export default async function DemoPage({
           </Button>
         </div>
       </header>
-      <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-8 sm:py-9">
-        <section className="space-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-            Northbank commissioning
-          </h1>
-          <p className="text-sm text-slate-600">
-            Working schedule · 30 Nov 2026
-          </p>
-          <p className="max-w-prose">
-            Choose Area A, open its late activities and follow the AHU-01 test
-            to the evidence it needs.
-          </p>
-        </section>
-        <nav
-          aria-label="Filter by area"
-          className="flex flex-wrap items-center gap-2"
-        >
-          <span className="mr-1 text-sm font-semibold">Area</span>
-          {["", "A", "B"].map((value) => (
-            <Button
-              key={value}
-              variant={area === value ? "default" : "outline"}
-              asChild
-            >
-              <Link
-                aria-current={area === value ? "true" : undefined}
-                href={demoHref(value, status)}
-                scroll={false}
-              >
-                {value ? "Area " + value : "All areas"}
-              </Link>
-            </Button>
-          ))}
-        </nav>
-        <div className="grid grid-cols-3 divide-x border-y border-slate-300 bg-white">
-          {metrics.map((m) => (
-            <Link
-              className="group flex min-w-0 flex-col gap-1 px-2 py-4 hover:bg-blue-50 sm:px-5"
-              key={m.status}
-              href={demoHref(area, m.status, undefined, "#records")}
-              aria-current={status === m.status ? "true" : undefined}
-            >
-              <span className="text-3xl font-semibold tabular-nums tracking-tight text-blue-800 sm:text-4xl">
-                {m.value}
-              </span>
-              <span className="text-sm font-medium group-hover:underline">
-                {m.label}
-              </span>
+      <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-8 sm:py-6">
+        <CommissioningBrief
+          heading="h1"
+          title="Northbank commissioning"
+          location={
+            area
+              ? `Area ${area} · sample project`
+              : "All areas · sample project"
+          }
+          asOf={asOf}
+          actualLabel="Activities completed"
+          planLabel="Scheduled"
+          actual={pct(completed)}
+          planned={points.find((point) => point.date === asOf)?.planned ?? null}
+          points={points}
+          actions={
+            <Link href={demoHref(area, "late", undefined, "#records")}>
+              Review late activities <ArrowUpRight size={14} />
             </Link>
-          ))}
+          }
+        />
+        <div
+          className={
+            requiredEvidence.length && !selected && status === "all"
+              ? "grid gap-3 lg:grid-cols-[1.25fr_1fr]"
+              : ""
+          }
+        >
+          <section
+            className={metricStyles.summaryPair}
+            aria-label="Schedule status"
+          >
+            <div className={metricStyles.summaryPanel}>
+              <div className={metricStyles.panelHeader}>
+                <h2 className={metricStyles.panelTitle}>Schedule status</h2>
+                <nav
+                  aria-label="Filter by area"
+                  className="flex items-center gap-0.5 text-xs"
+                >
+                  {["", "A", "B"].map((value) => (
+                    <Link
+                      key={value}
+                      href={demoHref(value, status)}
+                      scroll={false}
+                      aria-current={area === value ? "true" : undefined}
+                      className="inline-flex min-h-11 items-center rounded-md px-2 font-medium text-slate-600 hover:text-teal-900 aria-[current=true]:font-bold aria-[current=true]:text-teal-800 aria-[current=true]:underline aria-[current=true]:decoration-2 aria-[current=true]:underline-offset-4"
+                    >
+                      {value ? "Area " + value : "All areas"}
+                    </Link>
+                  ))}
+                </nav>
+              </div>
+              <div className={metricStyles.metricGrid}>
+                {metrics.map((m) => (
+                  <Link
+                    key={m.status}
+                    className={metricStyles.metric}
+                    href={demoHref(area, m.status, undefined, "#records")}
+                    aria-current={status === m.status ? "true" : undefined}
+                  >
+                    <MetricValue
+                      label={m.label}
+                      value={m.value}
+                      tone={
+                        m.status === "completed"
+                          ? "complete"
+                          : m.status === "late"
+                            ? "overdue"
+                            : "neutral"
+                      }
+                      linked
+                    />
+                  </Link>
+                ))}
+              </div>
+              <div className={metricStyles.stripFooter}>
+                <StatusComposition
+                  label="Working schedule"
+                  segments={[
+                    { label: "Completed", tone: "complete", value: completed },
+                    {
+                      label: "Open and late",
+                      tone: "overdue",
+                      value: scoped.filter(late).length,
+                    },
+                    {
+                      label: "Other open",
+                      tone: "other",
+                      value: scoped.filter((row) => !row.done && !late(row))
+                        .length,
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+          </section>
+          {!selected && status === "all" && !!requiredEvidence.length && (
+            <section
+              aria-label="Evidence requirements"
+              className="rounded-xl border border-slate-200 bg-white px-4 py-3 sm:px-5"
+            >
+              <h2 className="mb-1 flex items-center gap-2 text-base font-semibold">
+                <ClipboardList size={17} className="text-teal-800" />
+                Evidence requirements
+                <span className="ml-auto flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                  <span
+                    className="size-2 rounded-sm bg-amber-400"
+                    aria-hidden
+                  />
+                  L2 Yellow Tag
+                </span>
+              </h2>
+              <ul className="divide-y divide-slate-100">
+                {requiredEvidence.map((row) => (
+                  <li key={row.id}>
+                    <Link
+                      href={demoHref(area, "all", row.id, "#record")}
+                      className="group flex min-h-12 items-center justify-between gap-3 border-t border-slate-100 py-2"
+                    >
+                      <span>
+                        <span className="block text-sm font-semibold text-slate-800 group-hover:underline">
+                          {row.evidence.asset} · {row.evidence.requirement}
+                        </span>
+                        <span className="flex items-center gap-1 text-xs text-slate-600">
+                          <CornerDownRight size={12} />
+                          {row.name}
+                        </span>
+                      </span>
+                      <span className="inline-flex shrink-0 items-center gap-2 text-xs font-medium text-slate-600">
+                        {row.evidence.role}
+                        <ArrowUpRight size={16} className="text-teal-800" />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
         {selected ? (
           <section
@@ -322,11 +432,11 @@ export default async function DemoPage({
               {visible.map((row) => (
                 <li key={row.id}>
                   <Link
-                    className="flex min-h-14 items-center justify-between gap-3 px-4 py-2 hover:bg-blue-50 sm:px-5"
+                    className="group flex min-h-12 items-center justify-between gap-3 px-4 py-2 hover:bg-teal-50/60 sm:px-5"
                     href={demoHref(area, status, row.id, "#record")}
                   >
                     <div>
-                      <span className="block font-medium text-blue-800">
+                      <span className="block font-medium text-slate-800 group-hover:text-teal-800">
                         {row.name}
                       </span>
                       <span className="text-xs text-slate-600">
@@ -342,7 +452,11 @@ export default async function DemoPage({
                       ) : late(row) ? (
                         <>
                           <CircleAlert className="size-4 text-amber-800" />
-                          Late
+                          {Math.round(
+                            (Date.parse(asOf) - Date.parse(row.finish)) /
+                              86_400_000,
+                          )}
+                          d late
                         </>
                       ) : (
                         "Open"

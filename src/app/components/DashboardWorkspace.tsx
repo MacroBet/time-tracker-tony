@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LayoutDashboard, FileCheck2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
@@ -332,8 +333,8 @@ export function DashboardWorkspace({
     },
   ];
   return (
-    <div className="min-w-0 space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Select
             value={parsed.success ? viewKey(view) : ""}
@@ -344,8 +345,9 @@ export function DashboardWorkspace({
           >
             <SelectTrigger
               aria-label="Dashboard view"
-              className="w-60 max-w-full"
+              className="w-auto min-w-36 max-w-full gap-3 rounded-lg border-slate-300 bg-white font-semibold sm:min-w-44"
             >
+              <LayoutDashboard aria-hidden className="size-4 text-teal-800" />
               <SelectValue placeholder="Choose a view" />
             </SelectTrigger>
             <SelectContent>
@@ -408,7 +410,7 @@ export function DashboardWorkspace({
               variant="ghost"
               onClick={() => navigate({ kind: "readiness" })}
             >
-              Review import
+              <FileCheck2 aria-hidden className="size-4" /> Review import
             </Button>
           )}
         </div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowDown, ArrowUpRight, CircleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   filterIssues,
@@ -21,12 +21,19 @@ import {
 import { projectDate, statusLabels } from "@/lib/domain";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
+import {
+  DashboardPanelLink,
+  MetricValue,
+  StatusComposition,
+  type MetricTone,
+} from "./DashboardMetricStrip";
+import styles from "./DashboardOperations.module.css";
 
 const status = {
-  open: { label: "Open", color: "bg-blue-600" },
-  closed: { label: "Closed", color: "bg-emerald-600" },
-  notApplicable: { label: "Not applicable", color: "bg-slate-400" },
-} satisfies Record<IssueStatus, { label: string; color: string }>;
+  open: { label: "Open", tone: "open" },
+  closed: { label: "Closed", tone: "complete" },
+  notApplicable: { label: "Not applicable", tone: "other" },
+} satisfies Record<IssueStatus, { label: string; tone: MetricTone }>;
 const monthFormat = new Intl.DateTimeFormat("en-GB", {
   month: "short",
   year: "2-digit",
@@ -46,6 +53,18 @@ const breakdown = (counts: IssueCounts) =>
     .join(", ");
 const pageSize = 12;
 
+function IssueComposition({ counts }: { counts: IssueCounts }) {
+  return (
+    <StatusComposition
+      label="Issues by status"
+      segments={issueStatuses.map((key) => ({
+        ...status[key],
+        value: counts[key],
+      }))}
+    />
+  );
+}
+
 /** Reuse the same dated, project-scoped population as the full Issues view. */
 export function DashboardIssueSummary({ projectId }: { projectId: string }) {
   const { tasks, companies, users } = useApp();
@@ -59,61 +78,80 @@ export function DashboardIssueSummary({ projectId }: { projectId: string }) {
     label: string;
     value: number | null;
     filters: IssueFilters;
+    tone?: MetricTone;
   }[] = [
     { label: "All issues", value: issueCount(counts), filters: {} },
-    { label: "Open", value: counts.open, filters: { status: "open" } },
-    { label: "Closed", value: counts.closed, filters: { status: "closed" } },
+    {
+      label: "Open",
+      value: counts.open,
+      filters: { status: "open" },
+      tone: "open",
+    },
+    {
+      label: "Closed",
+      value: counts.closed,
+      filters: { status: "closed" },
+      tone: "complete",
+    },
     {
       label: "Avg days open",
       value: average,
       filters: { status: "open", datedOpen: "yes" },
     },
   ];
+  const total = issueCount(counts);
   return (
-    <section
-      aria-label="Project issues"
-      className="min-w-0 overflow-hidden rounded-xl border bg-white"
-    >
-      <div className="flex items-center justify-between gap-2 px-3 sm:px-4">
-        <h2 className="font-semibold text-slate-950">Issues</h2>
-        <Link
+    <section aria-label="Project issues" className={styles.summaryPanel}>
+      <div className={styles.panelHeader}>
+        <h2 className={styles.panelTitle}>
+          <CircleAlert aria-hidden="true" size={17} />
+          Issues
+        </h2>
+        <DashboardPanelLink
           href={issueViewHref(projectId)}
-          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-blue-800 hover:underline"
+          className={styles.action}
         >
           Issue breakdown <ArrowUpRight aria-hidden="true" size={14} />
-        </Link>
+        </DashboardPanelLink>
       </div>
-      <div className="grid grid-cols-4 divide-x border-t">
+      <div className={styles.metricGrid}>
         {metrics.map((metric) => (
-          <Link
+          <DashboardPanelLink
             key={metric.label}
             href={issueViewHref(projectId, metric.filters)}
-            className="min-w-0 px-2 py-2 hover:bg-blue-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 sm:px-4"
+            className={styles.metric}
             title={
               metric.label === "Avg days open"
                 ? `Average age across ${datedOpen} open issues with usable creation dates`
                 : undefined
             }
           >
-            <span className="block text-xl font-semibold tabular-nums text-slate-950 sm:text-2xl">
-              {metric.value === null
-                ? "—"
-                : metric.value.toLocaleString("en-GB")}
-            </span>
-            <span className="block text-xs font-medium text-blue-800">
-              {metric.label}
-            </span>
-          </Link>
+            <MetricValue
+              label={metric.label}
+              value={metric.value}
+              tone={metric.tone}
+              linked
+            />
+          </DashboardPanelLink>
         ))}
       </div>
-      {counts.notApplicable > 0 && (
-        <Link
-          href={issueViewHref(projectId, { status: "notApplicable" })}
-          className="block border-t px-3 py-1 text-xs text-blue-800 hover:underline sm:px-4"
-        >
-          {counts.notApplicable.toLocaleString("en-GB")} not applicable
-        </Link>
-      )}
+      <div className={styles.stripFooter}>
+        <IssueComposition counts={counts} />
+        <div className={styles.stripCaption}>
+          <span>
+            {total
+              ? `${Math.round((100 * counts.closed) / total)}% closed`
+              : "No recorded issues."}
+          </span>
+          {counts.notApplicable > 0 && (
+            <DashboardPanelLink
+              href={issueViewHref(projectId, { status: "notApplicable" })}
+            >
+              {counts.notApplicable.toLocaleString("en-GB")} not applicable
+            </DashboardPanelLink>
+          )}
+        </div>
+      </div>
     </section>
   );
 }
@@ -134,72 +172,63 @@ function IssueBreakdown({
   const monthly = dimension === "month";
   const maximum = groups.reduce((max, row) => Math.max(max, row.total), 1);
   return (
-    <section className="min-w-0 space-y-3 p-4 sm:p-5" aria-label={title}>
-      <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-      <div
-        className={
-          monthly
-            ? "flex min-h-44 items-end overflow-x-auto pb-1"
-            : "max-h-52 space-y-1 overflow-y-auto pr-1"
-        }
-      >
-        {groups.map(({ value, counts, total }) => (
-          <button
-            key={value}
-            type="button"
-            title={`${labelFor(value, dimension)} · ${breakdown(counts)}`}
-            aria-label={`${labelFor(value, dimension)}, ${breakdown(counts)}`}
-            aria-pressed={selected === value}
-            onClick={() => onSelect(value)}
-            className={`rounded-md text-left text-xs tabular-nums outline-none hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-900 ${
-              monthly
-                ? "grid w-16 min-w-16 flex-1 grid-rows-[7rem_2rem] gap-1 px-1 text-center"
-                : "grid min-h-10 w-full grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_2.5rem] items-center gap-2 px-1"
-            }`}
-          >
-            {!monthly && (
-              <span className="truncate leading-tight">
-                {labelFor(value, dimension)}
-              </span>
-            )}
+    <section className={styles.chartGroup} aria-label={title}>
+      <h3 className={styles.chartHeading}>{title}</h3>
+      <div className={monthly ? styles.monthPlot : styles.chartList}>
+        {groups.map(({ value, counts, total }) => {
+          const label = labelFor(value, dimension);
+          const segments = visibleStatuses(counts).map((key) => (
             <span
-              className={
-                monthly
-                  ? "flex h-full flex-col items-center justify-end gap-1"
-                  : "block min-w-0"
-              }
-              aria-hidden="true"
+              key={key}
+              className={styles.swatch}
+              data-tone={status[key].tone}
+              style={{ flex: `${counts[key]} 1 0%` }}
+            />
+          ));
+          return (
+            <button
+              key={value}
+              type="button"
+              className={monthly ? styles.monthButton : styles.chartRow}
+              title={`${label} · ${breakdown(counts)}`}
+              aria-label={`${label}, ${breakdown(counts)}`}
+              aria-pressed={selected === value}
+              onClick={() => onSelect(value)}
             >
-              {monthly && <span>{total}</span>}
-              <span
-                className={`flex overflow-hidden rounded-sm ${
-                  monthly ? "w-7 flex-col-reverse" : "h-2.5"
-                }`}
-                style={
-                  monthly
-                    ? { height: `${Math.max(5, (total / maximum) * 88)}px` }
-                    : { width: `${(total / maximum) * 100}%` }
-                }
-              >
-                {visibleStatuses(counts).map((key) => (
-                  <span
-                    key={key}
-                    className={status[key].color}
-                    style={{ flexGrow: counts[key], flexBasis: 0 }}
-                  />
-                ))}
-              </span>
-            </span>
-            <span
-              className={
-                monthly ? "self-start justify-self-center" : "text-right"
-              }
-              aria-hidden="true"
-            >
-              {monthly ? labelFor(value, dimension) : total}
-            </span>
-          </button>
-        ))}
+              {monthly ? (
+                <>
+                  <span className={styles.monthMeasure} aria-hidden="true">
+                    <span className={styles.monthTotal}>
+                      {total.toLocaleString("en-GB")}
+                    </span>
+                    <span
+                      className={styles.monthStack}
+                      style={{ height: `${(4.5 * total) / maximum}rem` }}
+                    >
+                      {segments}
+                    </span>
+                  </span>
+                  <span className={styles.monthName}>{label}</span>
+                </>
+              ) : (
+                <>
+                  <span className={styles.rowLabel}>{label}</span>
+                  <span className={styles.track} aria-hidden="true">
+                    <span
+                      className={styles.stackedBar}
+                      style={{ width: `${(100 * total) / maximum}%` }}
+                    >
+                      {segments}
+                    </span>
+                  </span>
+                  <span className={styles.rowTotal}>
+                    {total.toLocaleString("en-GB")}
+                  </span>
+                </>
+              )}
+            </button>
+          );
+        })}
       </div>
     </section>
   );
@@ -278,63 +307,75 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
     ...(!options.cause.some(Boolean) ? ["root cause"] : []),
   ];
   const kpis = [
-    { label: "Issues", value: visible, key: undefined },
-    { label: "Open", value: counts.open, key: "open" },
-    { label: "Closed", value: counts.closed, key: "closed" },
+    { label: "Issues", value: visible, key: undefined, tone: "neutral" },
+    { label: "Open", value: counts.open, key: "open", tone: "open" },
+    { label: "Closed", value: counts.closed, key: "closed", tone: "complete" },
   ] as const;
   return (
     <section className="min-w-0 space-y-4" aria-labelledby="issues-heading">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2
           id="issues-heading"
-          className="text-xl font-semibold tracking-tight"
+          className="text-2xl font-semibold tracking-tight text-slate-900"
         >
           Issues overview
         </h2>
         {visible > 0 && (
-          <a
-            className="text-sm font-medium text-blue-700 hover:underline"
-            href="#issue-records"
-          >
-            View issue records
+          <a className={styles.action} href="#issue-records">
+            View issue records <ArrowDown aria-hidden="true" size={14} />
           </a>
         )}
       </div>
-      <div className="grid grid-cols-2 divide-x divide-slate-200 overflow-hidden rounded-xl border bg-white md:grid-cols-4">
-        {kpis.map(({ label, value, key }) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={filters.status === key}
-            onClick={() => setFilter("status", key)}
-            className="min-w-0 border-b px-4 py-3 text-left outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 aria-pressed:bg-blue-50 md:border-b-0"
-          >
-            <span className="block text-xs font-medium text-slate-600">
-              {label}
-            </span>
-            <span className="block text-2xl font-semibold tabular-nums text-slate-900">
-              {value.toLocaleString("en-GB")}
-            </span>
-          </button>
-        ))}
-        <div
-          className="px-4 py-3"
-          title="Average calendar days since creation for currently open issues with a valid creation date"
-        >
-          <div className="text-xs font-medium text-slate-600">
-            Avg days open
-          </div>
-          <div className="text-2xl font-semibold tabular-nums text-slate-900">
-            {average === null ? "—" : average.toLocaleString("en-GB")}
-          </div>
-          {datedOpen < counts.open && (
-            <p className="text-xs text-slate-600">
-              {datedOpen} open issues with usable dates
-            </p>
+      <div className={styles.issueKpis}>
+        <div className={styles.metricGrid}>
+          {kpis.map(({ label, value, key, tone }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={filters.status === key}
+              className={styles.metric}
+              onClick={() => setFilter("status", key)}
+            >
+              <MetricValue label={label} value={value} tone={tone} />
+            </button>
+          ))}
+          {average === null ? (
+            <div
+              className={styles.metric}
+              title="No open issues with usable creation dates in this selection"
+            >
+              <MetricValue label="Avg days open" value={null} />
+            </div>
+          ) : (
+            <DashboardPanelLink
+              className={styles.metric}
+              href={issueViewHref(projectId, {
+                ...filters,
+                status: "open",
+                datedOpen: "yes",
+              })}
+              title={`Average calendar days since creation for ${datedOpen} open issues with usable creation dates`}
+            >
+              <MetricValue label="Avg days open" value={average} linked />
+            </DashboardPanelLink>
           )}
         </div>
+        {visible > 0 && (
+          <div className={styles.stripFooter}>
+            <IssueComposition counts={counts} />
+            <div className={styles.stripCaption}>
+              <span>
+                {Math.round((100 * counts.closed) / visible)}% of selected
+                issues closed
+              </span>
+              {datedOpen < counts.open && (
+                <span>{datedOpen} open issues with usable dates</span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
-      <div className="flex flex-wrap items-end gap-2">
+      <div className={styles.filters}>
         {selections
           .filter(({ key }) => options[key].some(Boolean))
           .map(({ key, label, all }) => (
@@ -389,31 +430,24 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
         )}
       </div>
       {visible > 0 ? (
-        <div className="overflow-hidden rounded-xl border bg-white">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2.5 text-xs font-medium text-slate-700 sm:px-5">
-            <div
-              className="flex h-2.5 w-24 overflow-hidden rounded-sm"
-              role="img"
-              aria-label={`Issues by status: ${breakdown(counts)}`}
-            >
+        <div className={styles.chartBoard}>
+          <div className={styles.chartHead}>
+            <h2 className="text-sm font-semibold">Issue breakdown</h2>
+            <div className={styles.legend} aria-label="Issue status legend">
               {visibleStatuses(counts).map((key) => (
-                <span
-                  key={key}
-                  className={status[key].color}
-                  style={{ flexGrow: counts[key] }}
-                />
+                <span key={key}>
+                  <span
+                    className={styles.swatch}
+                    data-tone={status[key].tone}
+                    aria-hidden="true"
+                  />
+                  {status[key].label}
+                  {key === "notApplicable"
+                    ? ` (${counts[key].toLocaleString("en-GB")})`
+                    : ""}
+                </span>
               ))}
             </div>
-            {visibleStatuses(counts).map((key) => (
-              <span key={key} className="inline-flex items-center gap-1.5">
-                <span
-                  className={`size-2 rounded-sm ${status[key].color}`}
-                  aria-hidden="true"
-                />
-                {status[key].label}
-                {key === "notApplicable" ? ` (${counts[key]})` : ""}
-              </span>
-            ))}
           </div>
           <div className="grid divide-y divide-slate-200 lg:grid-cols-2 lg:divide-y-0 lg:gap-px lg:bg-slate-200">
             {chartDimensions.map(({ key, title }, i) => (
@@ -448,7 +482,7 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
       {visible > 0 && (
         <section
           id="issue-records"
-          className="scroll-mt-28 overflow-hidden rounded-xl border bg-white"
+          className={styles.records + " scroll-mt-28"}
         >
           <h3 className="border-b px-4 py-3 text-sm font-semibold">
             Issue records{" "}
@@ -457,34 +491,48 @@ export function DashboardIssues({ projectId }: { projectId: string }) {
             </span>
           </h3>
           <ul className="divide-y">
-            {match.slice(0, limit).map(({ task, company, owner, created }) => (
-              <li key={task.id}>
-                <Link
-                  href={`/tasks/${encodeURIComponent(task.id)}`}
-                  className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 sm:grid-cols-[minmax(0,1fr)_9rem_6rem_auto]"
-                >
-                  <span className="font-medium leading-tight text-blue-700">
-                    {task.externalId && (
-                      <span className="mr-1.5 text-slate-600">
-                        #{task.externalId}
+            {match
+              .slice(0, limit)
+              .map(({ task, company, owner, created, status: issueStatus }) => (
+                <li key={task.id}>
+                  <Link
+                    href={`/tasks/${encodeURIComponent(task.id)}`}
+                    className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm outline-none hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 sm:grid-cols-[minmax(0,1fr)_9rem_6rem_auto]"
+                  >
+                    <span className="font-medium leading-tight text-teal-900">
+                      {task.externalId && (
+                        <span className="mr-1.5 text-slate-600">
+                          #{task.externalId}
+                        </span>
+                      )}
+                      {task.title}
+                      {(company || owner) && (
+                        <span className="mt-1 block text-xs font-normal text-slate-600 sm:hidden">
+                          {[company, owner].filter(Boolean).join(" · ")}
+                        </span>
+                      )}
+                    </span>
+                    <span className="hidden truncate text-xs text-slate-600 sm:block">
+                      {company || "Not recorded"}
+                      {owner && <span className="block truncate">{owner}</span>}
+                    </span>
+                    <span className="text-right text-xs text-slate-600 sm:text-left">
+                      <span className={styles.recordState}>
+                        <span
+                          className={styles.swatch}
+                          data-tone={status[issueStatus].tone}
+                          aria-hidden="true"
+                        />
+                        {statusLabels[task.status]}
                       </span>
-                    )}
-                    {task.title}
-                  </span>
-                  <span className="hidden truncate text-xs text-slate-600 sm:block">
-                    {company || "Not recorded"}
-                    {owner && <span className="block truncate">{owner}</span>}
-                  </span>
-                  <span className="text-right text-xs text-slate-600 sm:text-left">
-                    {statusLabels[task.status]}
-                  </span>
-                  <span className="hidden items-center gap-2 whitespace-nowrap text-xs text-slate-600 sm:flex">
-                    {created || "No date"}{" "}
-                    <ArrowUpRight aria-hidden="true" size={14} />
-                  </span>
-                </Link>
-              </li>
-            ))}
+                    </span>
+                    <span className="hidden items-center gap-2 whitespace-nowrap text-xs text-slate-600 sm:flex">
+                      {created || "No date"}{" "}
+                      <ArrowUpRight aria-hidden="true" size={14} />
+                    </span>
+                  </Link>
+                </li>
+              ))}
           </ul>
           {visible > limit && (
             <div className="border-t px-3 py-2">

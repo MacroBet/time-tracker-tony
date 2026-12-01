@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChartNoAxesColumn,
+  ChevronDown,
+  SlidersHorizontal,
+  Table2,
+} from "lucide-react";
 import { commissioning, hasModule, type Level } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import {
@@ -25,6 +31,7 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Button } from "./ui/button";
+import styles from "./DashboardDelivery.module.css";
 
 const coverageLabels = {
   assets: "Assets",
@@ -41,35 +48,63 @@ const singleCoverageLabels: typeof coverageLabels = {
 type Selection =
   { level: Level; metric: DeliveryMetric } | keyof typeof coverageLabels;
 const number = (n: number) => n.toLocaleString("en-GB");
-const percent = (n: number, total: number) =>
-  total ? Math.round((100 * n) / total) + "%" : "—";
+function percent(n: number, total: number) {
+  if (!total) return "—";
+  const rounded = Math.round((100 * n) / total);
+  if (rounded === 0 && n > 0) return "<1%";
+  if (rounded === 100 && n < total) return ">99%";
+  return rounded + "%";
+}
 
-const stateColors = {
-  approved: "bg-emerald-600",
-  underway: "bg-amber-500",
-  notStarted: "bg-slate-400",
-  unrecorded: "bg-slate-200",
-};
+const states = ["approved", "underway", "notStarted", "unrecorded"] as const;
+type Counts = Record<DeliveryMetric, number>;
 function StatusBar({
+  level,
   counts,
+  inspect,
 }: {
-  counts: Record<keyof typeof stateColors, number>;
+  level: Level;
+  counts: Counts;
+  inspect?: (selection: Selection) => void;
 }) {
   return (
-    <span
-      aria-hidden="true"
-      className="mt-1 flex h-1.5 w-28 max-w-full overflow-hidden rounded-sm"
-    >
-      {(Object.keys(stateColors) as (keyof typeof stateColors)[]).map(
-        (key) =>
-          counts[key] > 0 && (
-            <span
-              key={key}
-              className={stateColors[key]}
-              style={{ flex: counts[key] }}
-            />
-          ),
-      )}
+    <span className={styles.bar} aria-hidden={inspect ? undefined : true}>
+      {states.map((key) => {
+        const n = counts[key];
+        if (!n) return null;
+        const label = `${level} · ${deliveryLabels[key]} · ${number(n)} of ${number(counts.required)} (${percent(n, counts.required)})`;
+        const style = { flexGrow: n };
+        const value = number(n);
+        const contents = (
+          <span className={styles.barValue} data-long={value.length > 3}>
+            {value}
+          </span>
+        );
+        return inspect ? (
+          <button
+            type="button"
+            key={key}
+            className={styles.segment}
+            data-state={key}
+            style={style}
+            aria-label={label + ". View asset tags"}
+            title={label}
+            onClick={() => inspect({ level, metric: key })}
+          >
+            {contents}
+          </button>
+        ) : (
+          <span
+            key={key}
+            className={styles.segment}
+            data-state={key}
+            style={style}
+            title={label}
+          >
+            {contents}
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -79,6 +114,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
   const state = commissioning(project);
   const [filters, setFilters] = useState<DeliveryFilters>({});
   const [filtering, setFiltering] = useState(false);
+  const [view, setView] = useState<"distribution" | "counts">("distribution");
   const [selected, setSelected] = useState<Selection | null>(null);
   const data = useMemo(
     () => dashboardDelivery(project, tasks, filters),
@@ -120,10 +156,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
         ? singleCoverageLabels[key]
         : coverageLabels[key].replace(/^\w/, (c) => c.toLowerCase()));
     return canInspect ? (
-      <button
-        className="min-h-8 rounded text-blue-800 hover:underline focus-visible:outline-2"
-        onClick={() => setSelected(key)}
-      >
+      <button className={styles.coverageLink} onClick={() => setSelected(key)}>
         {label}
       </button>
     ) : (
@@ -153,9 +186,9 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
   ) => {
     const contents = (
       <>
-        <span className="font-semibold">{number(count)}</span>
+        <strong>{number(count)}</strong>
         {(metric === "approved" || metric === "passed") && (
-          <span className="text-xs">{percent(count, total)}</span>
+          <small>{percent(count, total)}</small>
         )}
       </>
     );
@@ -163,25 +196,20 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
       <button
         type="button"
         onClick={() => setSelected({ level, metric })}
-        className="inline-flex min-h-10 items-baseline justify-end gap-1 rounded px-1.5 py-2 text-right tabular-nums text-blue-800 hover:bg-blue-50 hover:underline focus-visible:outline-2 focus-visible:outline-blue-700"
+        className={styles.metric}
         aria-label={`${level} ${deliveryLabels[metric]}, ${count} of ${total}. View asset tags`}
       >
         {contents}
       </button>
     ) : (
-      <span className="inline-flex items-baseline gap-1 px-1.5 py-2 tabular-nums">
-        {contents}
-      </span>
+      <span className={styles.metric}>{contents}</span>
     );
   };
   return (
-    <section
-      aria-label="Asset tag progress"
-      className="min-w-0 overflow-hidden rounded-xl border bg-white"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-x-3 border-b px-3 sm:px-4">
+    <section aria-label="Asset tag progress" className={styles.panel}>
+      <div className={styles.heading}>
         <div className="flex items-center">
-          <h2 className="font-semibold text-slate-950">Asset tag progress</h2>
+          <h2>Asset tag progress</h2>
           {info}
         </div>
         {dimensions.length > 0 && (
@@ -189,7 +217,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
             type="button"
             onClick={() => setFiltering(!filtering)}
             aria-expanded={filtering}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded px-1 text-sm font-medium text-slate-700 hover:text-blue-800 focus-visible:outline-2"
+            className={styles.action}
           >
             <SlidersHorizontal className="size-4" aria-hidden="true" /> Filters
             {filterCount > 0 && ` (${filterCount})`}
@@ -236,77 +264,173 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
       )}
       {levels.length && canTasks ? (
         <>
-          <table className="hidden w-full text-sm md:table">
+          <div className={styles.tagToolbar}>
+            <ul aria-label="Tag status legend" className={styles.legend}>
+              {states
+                .filter((key) => key !== "unrecorded" || metrics.includes(key))
+                .map((key) => (
+                  <li key={key}>
+                    <i
+                      aria-hidden="true"
+                      className={styles.swatch}
+                      data-state={key}
+                    />
+                    {deliveryLabels[key]}
+                  </li>
+                ))}
+            </ul>
+            <div
+              className={styles.switch}
+              role="group"
+              aria-label="Tag progress view"
+            >
+              <button
+                type="button"
+                aria-pressed={view === "distribution"}
+                onClick={() => setView("distribution")}
+              >
+                <ChartNoAxesColumn size={15} aria-hidden="true" /> Distribution
+              </button>
+              <button
+                type="button"
+                aria-pressed={view === "counts"}
+                onClick={() => setView("counts")}
+              >
+                <Table2 size={15} aria-hidden="true" /> Counts
+              </button>
+            </div>
+          </div>
+          <table className={styles.matrix} data-view={view}>
             <caption className="sr-only">
               Required tags by level and their recorded progress
             </caption>
-            <thead className="bg-slate-50 text-xs font-medium text-slate-600">
+            <thead>
               <tr>
-                <th className="py-2 pl-4 text-left" scope="col">
-                  Tag level
-                </th>
-                {metrics.map((key) => (
-                  <th
-                    key={key}
-                    className="px-2 py-2 text-right font-medium last:pr-4"
-                    scope="col"
-                  >
-                    {key in stateColors && (
-                      <span
-                        aria-hidden="true"
-                        className={`mr-1 inline-block size-2 rounded-sm ${stateColors[key as keyof typeof stateColors]}`}
-                      />
-                    )}
-                    {deliveryLabels[key]}
-                  </th>
-                ))}
+                <th scope="col">Tag level</th>
+                {view === "distribution" ? (
+                  <>
+                    <th scope="col">Required</th>
+                    <th className={styles.distributionHeading} scope="col">
+                      Tag status
+                    </th>
+                    <th scope="col">Approved</th>
+                    <th scope="col">Tests passed</th>
+                  </>
+                ) : (
+                  metrics.map((key) => (
+                    <th key={key} scope="col">
+                      {deliveryLabels[key]}
+                    </th>
+                  ))
+                )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody>
               {levels.map(([level, counts]) => (
                 <tr key={level}>
-                  <th
-                    scope="row"
-                    className="py-1 pl-4 text-left text-sm font-medium"
-                  >
+                  <th scope="row">
                     <TagLevel
                       level={level}
                       presentation={state.config.phasePresentation}
                     />
-                    <StatusBar counts={counts} />
                   </th>
-                  {metrics.map((key) => (
-                    <td className="px-1 text-right last:pr-3" key={key}>
-                      {metricButton(level, key, counts[key], counts.required)}
-                    </td>
-                  ))}
+                  {view === "distribution" ? (
+                    <>
+                      <td>
+                        {metricButton(
+                          level,
+                          "required",
+                          counts.required,
+                          counts.required,
+                        )}
+                      </td>
+                      <td className={styles.distributionCell}>
+                        {canInspect ? (
+                          <StatusBar
+                            level={level}
+                            counts={counts}
+                            inspect={setSelected}
+                          />
+                        ) : (
+                          <>
+                            <StatusBar level={level} counts={counts} />
+                            <span className="sr-only">
+                              {states
+                                .map(
+                                  (key) =>
+                                    deliveryLabels[key] +
+                                    " " +
+                                    number(counts[key]),
+                                )
+                                .join(", ")}
+                            </span>
+                          </>
+                        )}
+                      </td>
+                      <td>
+                        {metricButton(
+                          level,
+                          "approved",
+                          counts.approved,
+                          counts.required,
+                        )}
+                      </td>
+                      <td>
+                        {metricButton(
+                          level,
+                          "passed",
+                          counts.passed,
+                          counts.required,
+                        )}
+                      </td>
+                    </>
+                  ) : (
+                    metrics.map((key) => (
+                      <td key={key}>
+                        {metricButton(level, key, counts[key], counts.required)}
+                      </td>
+                    ))
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="divide-y md:hidden">
+          <div className={styles.mobileMatrix}>
             {levels.map(([level, counts]) => (
-              <details key={level} className="px-3">
-                <summary className="min-h-12 cursor-pointer content-center text-sm font-medium">
-                  <span className="ml-1">
-                    <TagLevel
-                      level={level}
-                      presentation={state.config.phasePresentation}
-                    />
+              <details key={level}>
+                <summary>
+                  <span className={styles.mobileSummary}>
+                    <span className={styles.mobileLabel}>
+                      <TagLevel
+                        level={level}
+                        presentation={state.config.phasePresentation}
+                      />
+                    </span>
+                    <span className={styles.mobileApproved}>
+                      <strong>
+                        {percent(counts.approved, counts.required)}
+                      </strong>{" "}
+                      approved
+                    </span>
+                    <ChevronDown aria-hidden="true" size={15} />
                   </span>
-                  <span className="ml-2 inline-block text-xs font-normal tabular-nums text-slate-600">
-                    {number(counts.approved)} / {number(counts.required)}{" "}
-                    approved · {percent(counts.approved, counts.required)}
+                  <StatusBar level={level} counts={counts} />
+                  <span className="sr-only">
+                    {number(counts.approved)} of {number(counts.required)}{" "}
+                    approved. Show counts.
                   </span>
-                  <StatusBar counts={counts} />
                 </summary>
-                <dl className="grid grid-cols-2 gap-x-4 border-t py-1">
+                <dl>
                   {metrics.map((key) => (
-                    <div
-                      key={key}
-                      className="flex items-center justify-between gap-1"
-                    >
-                      <dt className="text-xs text-slate-600">
+                    <div key={key}>
+                      <dt>
+                        {states.some((s) => s === key) && (
+                          <i
+                            aria-hidden="true"
+                            className={styles.swatch}
+                            data-state={key}
+                          />
+                        )}{" "}
                         {deliveryLabels[key]}
                       </dt>
                       <dd>
@@ -330,7 +454,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
                 : "No assets are registered for this project."}
         </p>
       )}
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t bg-slate-50 px-3 py-2 text-xs text-slate-600 sm:px-4">
+      <div className={styles.footer}>
         {coverage("assets", data.scopedAssets.length)}
         {canTasks && coverage("requiredTags", data.records.length)}
         {data.withoutLevels.length > 0 &&
@@ -343,9 +467,9 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
             href={
               "/commissioning?" + new URLSearchParams({ projectId: project.id })
             }
-            className="ml-auto py-1 font-medium text-blue-800 hover:underline"
+            className={styles.registerLink}
           >
-            Asset register ↗
+            Asset register <ArrowUpRight size={14} aria-hidden="true" />
           </Link>
         )}
       </div>
