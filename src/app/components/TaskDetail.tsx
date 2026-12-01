@@ -12,7 +12,7 @@ import {
 } from "@/lib/commissioning";
 import Link from "next/link";
 import { TaskPlan } from "./TaskPlan";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
@@ -38,6 +38,8 @@ import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { Badge } from "./ui/badge";
 import { inspectMp4Evidence } from "@/lib/video-evidence";
+import { taskTagChecksheets } from "@/lib/tag-requirements";
+import { TaskScheduleCell, useTaskScheduleLinks } from "./TaskScheduleColumn";
 export function TaskDetail({ taskId }: { taskId: string }) {
   const data = useApp();
   const task = data.tasks.find((t) => t.id === taskId);
@@ -83,13 +85,14 @@ function TaskContent({ task }: { task: Task }) {
     (asset) => asset.id === task.cx?.assetId,
   );
   const canOpenAssets = hasModule(currentUser, "commissioning");
+  const canOpenSchedule = canOpenAssets && currentUser.role !== "worker";
+  const schedule = useTaskScheduleLinks(project, [task], canOpenSchedule);
   const tagSheets =
     canOpenAssets && linkedAsset
-      ? (commissioning(project).checksheets?.sheets ?? []).filter(
-          (sheet) =>
-            sheet.assetId === linkedAsset.id &&
-            sheet.templateId.startsWith("fieldtrack-tag-requirements:") &&
-            (!task.cx?.level || sheet.level === task.cx.level),
+      ? taskTagChecksheets(
+          commissioning(project).checksheets?.sheets ?? [],
+          linkedAsset.id,
+          task.cx?.level,
         )
       : [];
   async function update(status?: TaskStatus) {
@@ -201,58 +204,80 @@ function TaskContent({ task }: { task: Task }) {
               className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline"
               href={`/checksheets?projectId=${encodeURIComponent(task.projectId)}&sheet=${encodeURIComponent(sheet.id)}`}
             >
-              Open {sheet.level} equipment checksheet
+              Open {sheet.level} {sheet.raciAssignment ? "RACI" : "equipment"}{" "}
+              checksheet
             </Link>
           ))}
           <p className="max-w-prose whitespace-pre-wrap break-words leading-relaxed text-slate-600">
             {task.description}
           </p>
           <dl className="grid grid-cols-2 gap-5 border-t pt-5 text-sm">
-            {[
+            {(
               [
-                "Responsible",
-                users.find((u) => u.id === task.assignedTo)?.name ||
-                  task.importData?.assignee ||
-                  "Unassigned",
-              ],
-              [
-                "Company",
-                companies.find((c) => c.id === task.companyId)?.name ||
-                  "Project company",
-              ],
-              ["Project", projects.find((p) => p.id === task.projectId)?.name],
-              ["Area", task.location || "Not specified"],
-              ["Due date", dueDateFor(task) || "Not set"],
-              ["Asset", task.cx?.assetId || "Unlinked"],
-              [
-                "Schedule ID",
-                commissioning(project).programmeId || "Not recorded",
-              ],
-              ["Schedule Activity ID", task.cx?.activityId || "Unlinked"],
-              [
-                "Level / tag",
-                [task.cx?.level, task.cx?.qualityTag]
-                  .filter(Boolean)
-                  .join(" · ") || "Not set",
-              ],
-              ["Test result", task.cx?.result || "untested"],
-              ...(task.cx?.kind === "tag"
-                ? [
-                    [
-                      "Tag review",
-                      task.cx.tagReview
-                        ? tagReviewLabels[task.cx.tagReview]
-                        : "Not recorded · Legacy workflow approval",
-                    ],
-                  ]
-                : []),
-              [
-                "Source",
-                task.source === "manual"
-                  ? "Manual activity"
-                  : `${task.source.toUpperCase()} · #${task.externalId}`,
-              ],
-            ].map(([label, value]) => (
+                [
+                  "Responsible",
+                  users.find((u) => u.id === task.assignedTo)?.name ||
+                    task.importData?.assignee ||
+                    "Unassigned",
+                ],
+                [
+                  "Company",
+                  companies.find((c) => c.id === task.companyId)?.name ||
+                    "Project company",
+                ],
+                [
+                  "Project",
+                  projects.find((p) => p.id === task.projectId)?.name,
+                ],
+                ["Area", task.location || "Not specified"],
+                ["Due date", dueDateFor(task) || "Not set"],
+                ["Asset", task.cx?.assetId || "Unlinked"],
+                [
+                  "Schedule ID",
+                  commissioning(project).programmeId || "Not recorded",
+                ],
+                [
+                  "Schedule Activity ID",
+                  canOpenSchedule ? (
+                    schedule.error ? (
+                      <button
+                        className="min-h-11 text-sm text-blue-800 underline"
+                        onClick={schedule.retry}
+                      >
+                        Retry Schedule link
+                      </button>
+                    ) : (
+                      <TaskScheduleCell task={task} schedule={schedule} />
+                    )
+                  ) : (
+                    task.cx?.activityId || "Unlinked"
+                  ),
+                ],
+                [
+                  "Level / tag",
+                  [task.cx?.level, task.cx?.qualityTag]
+                    .filter(Boolean)
+                    .join(" · ") || "Not set",
+                ],
+                ["Test result", task.cx?.result || "untested"],
+                ...(task.cx?.kind === "tag"
+                  ? [
+                      [
+                        "Tag review",
+                        task.cx.tagReview
+                          ? tagReviewLabels[task.cx.tagReview]
+                          : "Not recorded · Legacy workflow approval",
+                      ],
+                    ]
+                  : []),
+                [
+                  "Source",
+                  task.source === "manual"
+                    ? "Manual activity"
+                    : `${task.source.toUpperCase()} · #${task.externalId}`,
+                ],
+              ] as [string, ReactNode][]
+            ).map(([label, value]) => (
               <div key={label} className="min-w-0">
                 <dt className="text-xs text-slate-600 mb-1">{label}</dt>
                 <dd className="font-medium break-words">{value}</dd>

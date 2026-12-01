@@ -1,5 +1,6 @@
 "use client";
 
+import { readScheduleArea, scheduleAreaQuery } from "@/lib/schedule-area";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
@@ -423,12 +424,13 @@ function SourceProgrammeView({
   const [query, setQuery] = useState(params.get("q") ?? "");
   const focus = params.get("focus") || undefined;
   const attention = params.get("attention") ?? "",
-    area = params.get("area") ?? "";
+    area = readScheduleArea(params.get("area"), params.get("areaMatch"));
   const l3 = params.get("l3") ?? "";
   const dueFrom = params.get("dueFrom") ?? "",
     dueTo = params.get("dueTo") ?? "";
   function setUrlFilters(values: Record<string, string>) {
     const url = new URL(window.location.href);
+    if (values.area === "") url.searchParams.delete("areaMatch");
     for (const [key, value] of Object.entries(values))
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
@@ -514,7 +516,7 @@ function SourceProgrammeView({
     dueFrom,
     dueTo,
     attention,
-    area,
+    scheduleAreaQuery(area),
     wbs,
     calendar,
     status,
@@ -543,7 +545,7 @@ function SourceProgrammeView({
     dueFrom,
     dueTo,
     attention,
-    area,
+    scheduleAreaQuery(area),
     wbs,
     calendar,
     status,
@@ -589,7 +591,7 @@ function SourceProgrammeView({
           ...(dueFrom ? { dueFrom } : {}),
           ...(dueTo ? { dueTo } : {}),
           ...(attention ? { attention } : {}),
-          ...(area ? { area } : {}),
+          ...scheduleAreaQuery(area),
         });
         try {
           const response = await fetch(
@@ -693,7 +695,7 @@ function SourceProgrammeView({
             critical,
             ...(l3 ? { l3 } : {}),
             ...(attention ? { attention } : {}),
-            ...(area ? { area } : {}),
+            ...scheduleAreaQuery(area),
             ...(dueFrom ? { dueFrom } : {}),
             ...(dueTo ? { dueTo } : {}),
           },
@@ -792,8 +794,10 @@ function SourceProgrammeView({
   const unknownCritical = timelineData?.criticality?.coverage.unknown ?? 0;
   const visible = timelineData?.activities ?? [];
   const activeFilters =
-    [wbs, calendar, status, l3, dueFrom, dueTo, attention, area].filter(Boolean)
-      .length + Number(critical !== "all");
+    [wbs, calendar, status, l3, dueFrom, dueTo, attention].filter(Boolean)
+      .length +
+    Number(area !== undefined) +
+    Number(critical !== "all");
   const openDetail = useCallback(
     async (internalId: string, trigger: HTMLElement) => {
       detailRequest.current?.abort();
@@ -985,13 +989,13 @@ function SourceProgrammeView({
                   value={l3}
                   onChange={(value) => setUrlFilters({ l3: value })}
                 />
-                {(attention || area) && (
+                {(attention || area !== undefined) && (
                   <Button
                     variant="ghost"
                     onClick={() => setUrlFilters({ attention: "", area: "" })}
                   >
                     Clear {attention === "late" ? "overdue" : attention}{" "}
-                    {area === "__missing__" ? "missing area" : area} filter
+                    {area === null ? "missing area" : area} filter
                   </Button>
                 )}
                 {(dueFrom || dueTo) && (

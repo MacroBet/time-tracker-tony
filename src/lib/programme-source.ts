@@ -1,4 +1,5 @@
 import { projectDate } from "./domain";
+import { matchesScheduleArea, readScheduleArea } from "./schedule-area";
 import { z } from "zod";
 import {
   matchesSavedScheduleQuery,
@@ -237,6 +238,7 @@ export type SourceProgrammeQuery = {
   l3?: "yes" | "no" | "unknown";
   attention?: "completed" | "late";
   area?: string;
+  areaMatch?: "exact";
   asOf?: string;
   dueFrom?: string;
   dueTo?: string;
@@ -441,15 +443,13 @@ export function matchingScheduleActivities(
   const search = query.q?.trim().toLowerCase(),
     wbsSearch = query.wbs?.trim().toLowerCase();
   const asOf = query.asOf ?? projectDate();
+  const area = readScheduleArea(query.area, query.areaMatch);
   return index.activities.filter(
     (a, i) =>
       (!query.focus ||
         scheduleActivityIdentity(a, index.summary.sha256) === query.focus) &&
       (!query.attention || scheduleAttention(a, asOf) === query.attention) &&
-      (!query.area ||
-        (query.area === "__missing__"
-          ? !a.areas?.length
-          : a.areas?.includes(query.area))) &&
+      matchesScheduleArea(a.areas, area) &&
       (!query.l3 || (a.l3SignedOff ?? "unknown") === query.l3) &&
       (!query.dueFrom || (!!a.finish && a.finish >= query.dueFrom)) &&
       (!query.dueTo || (!!a.finish && a.finish <= query.dueTo)) &&

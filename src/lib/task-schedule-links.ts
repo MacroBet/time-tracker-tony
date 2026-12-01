@@ -111,6 +111,13 @@ export function taskScheduleTarget(
   return direct ?? added ?? { status: ref ? "missing" : "unlinked" };
 }
 
-export function taskScheduleHref(projectId: string, identity: string) {
-  return "/schedule?" + new URLSearchParams({ projectId, focus: identity });
+export function taskScheduleHref(
+  projectId: string,
+  identity: string,
+  sourceDetail?: { activity: string; projection?: "working" | "source" },
+) {
+  return (
+    "/schedule?" +
+    new URLSearchParams({ projectId, focus: identity, ...sourceDetail })
+  );
 }

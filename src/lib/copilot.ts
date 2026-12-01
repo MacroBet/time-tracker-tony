@@ -211,7 +211,9 @@ export function buildCopilotContext(
             kind: "asset",
             id: row.asset.id,
             label: `${row.asset.name} · ${row.level} (test record missing)`,
-            href: "/commissioning",
+            href:
+              "/commissioning?" +
+              new URLSearchParams({ projectId, asset: row.asset.id }),
           },
     );
   const summary: CopilotSummary = {

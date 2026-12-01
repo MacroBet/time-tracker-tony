@@ -7,6 +7,14 @@ import { useApp } from "../contexts/AppContext";
 import { hasModule, commissioning } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import { l3Labels, type L3Filter } from "@/lib/schedule-register";
+import {
+  areaFromOption,
+  missingScheduleArea,
+  readScheduleArea,
+  scheduleAreaOption,
+  scheduleAreaQuery,
+  type ScheduleArea,
+} from "@/lib/schedule-area";
 import { DashboardProgrammeBriefing } from "./DashboardProgrammeBriefing";
 import { useOverviewMetrics } from "./OverviewMetrics";
 import {
@@ -124,6 +132,7 @@ export function DashboardScheduleOverview({
       <DashboardProgrammeBriefing
         project={project}
         result={snapshot?.data?.progress}
+        summary={snapshot?.data?.summary}
         error={snapshot?.error}
         onRetry={() => setRetry((v) => v + 1)}
       />
@@ -151,6 +160,27 @@ export function DashboardScheduleOverview({
   );
 }
 
+function AreaOptions({
+  names,
+  selected,
+}: {
+  names?: string[];
+  selected: ScheduleArea;
+}) {
+  const options = names ?? (typeof selected === "string" ? [selected] : []);
+  return (
+    <>
+      <option value="">All areas</option>
+      {options.map((name) => (
+        <option key={name} value={scheduleAreaOption(name)}>
+          {name}
+        </option>
+      ))}
+      <option value={missingScheduleArea}>Not recorded</option>
+    </>
+  );
+}
+
 function ScheduleActivitySummary({
   project,
   summary,
@@ -162,24 +192,31 @@ function ScheduleActivitySummary({
 }) {
   const { currentUser } = useApp();
   const params = useSearchParams();
-  const area = params.get("scheduleArea") ?? "";
+  const area = readScheduleArea(
+    params.get("scheduleArea"),
+    params.get("scheduleAreaMatch"),
+  );
   const canOpen = hasModule(currentUser, "reports");
   const query = new URLSearchParams({
     mode: "summary",
-    ...(area ? { area } : {}),
+    ...scheduleAreaQuery(area),
   });
   const result = useScheduleRead<Counts>(
-    area
+    area !== undefined
       ? `/api/projects/${encodeURIComponent(project.id)}/schedule-records?${query}`
       : null,
     commissioning(project).version,
   );
-  const data = area ? result?.data : summary;
-  const error = area ? result?.error : summaryError;
+  const data = area !== undefined ? result?.data : summary;
+  const error = area !== undefined ? result?.error : summaryError;
   function setArea(value: string) {
     const url = new URL(window.location.href);
-    if (value) url.searchParams.set("scheduleArea", value);
+    const selection = scheduleAreaQuery(areaFromOption(value));
+    if (selection.area) url.searchParams.set("scheduleArea", selection.area);
     else url.searchParams.delete("scheduleArea");
+    if (selection.areaMatch)
+      url.searchParams.set("scheduleAreaMatch", selection.areaMatch);
+    else url.searchParams.delete("scheduleAreaMatch");
     window.history.replaceState(null, "", url.pathname + url.search);
   }
   function metric(
@@ -211,7 +248,7 @@ function ScheduleActivitySummary({
             projectId: project.id,
             panel: "report",
             view: "schedule",
-            ...(area ? { area } : {}),
+            ...scheduleAreaQuery(area),
             ...filter,
           })
         }
@@ -233,19 +270,14 @@ function ScheduleActivitySummary({
           Area
           <select
             aria-label="Schedule activity area"
-            value={area}
+            value={scheduleAreaOption(area)}
             onChange={(e) => setArea(e.target.value)}
             className="min-h-11 max-w-32 rounded-md bg-transparent px-1 text-xs font-semibold text-teal-900 focus-visible:outline-2"
           >
-            <option value="">All areas</option>
-            {(
-              data?.areas ??
-              summary?.areas ??
-              (area && area !== "__missing__" ? [area] : [])
-            ).map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-            <option value="__missing__">Not recorded</option>
+            <AreaOptions
+              names={data?.areas ?? summary?.areas}
+              selected={area}
+            />
           </select>
         </label>
       </div>
@@ -372,7 +404,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
     dueTo = params.get("dueTo") ?? "",
     projection = params.get("projection") ?? "working";
   const attention = params.get("attention") ?? "",
-    area = params.get("area") ?? "";
+    area = readScheduleArea(params.get("area"), params.get("areaMatch"));
   const page = Number(params.get("page") ?? "0");
   const search = new URLSearchParams({ projection, page: String(page) });
   for (const [k, v] of Object.entries({
@@ -381,7 +413,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
     dueFrom,
     dueTo,
     attention,
-    area,
+    ...scheduleAreaQuery(area),
   }))
     if (v) search.set(k, v);
   const base = `/api/projects/${encodeURIComponent(project.id)}/schedule-records`;
@@ -463,16 +495,16 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
           Area
           <select
             className="field-select mt-1 min-h-11"
-            value={area}
-            onChange={(e) => update({ area: e.target.value })}
+            value={scheduleAreaOption(area)}
+            onChange={(e) =>
+              update({
+                area: "",
+                areaMatch: "",
+                ...scheduleAreaQuery(areaFromOption(e.target.value)),
+              })
+            }
           >
-            <option value="">All areas</option>
-            {(
-              data?.areas ?? (area && area !== "__missing__" ? [area] : [])
-            ).map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-            <option value="__missing__">Not recorded</option>
+            <AreaOptions names={data?.areas} selected={area} />
           </select>
         </label>
         <label className="text-sm text-slate-700">
@@ -506,7 +538,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
             </select>
           </label>
         )}
-        {(l3 || q || dueFrom || dueTo || attention || area) && (
+        {(l3 || q || dueFrom || dueTo || attention || area !== undefined) && (
           <Button
             variant="ghost"
             onClick={() =>
@@ -517,6 +549,7 @@ export function ScheduleActivityReport({ project }: { project: Project }) {
                 dueTo: "",
                 attention: "",
                 area: "",
+                areaMatch: "",
               })
             }
           >

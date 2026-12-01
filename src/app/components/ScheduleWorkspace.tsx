@@ -24,6 +24,7 @@ import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
 import { GanttProgress } from "./GanttProgress";
 import { matchesSavedScheduleQuery } from "@/lib/copilot-reads";
 import { scheduleRegister } from "@/lib/schedule-register";
+import { readScheduleArea, matchesScheduleArea } from "@/lib/schedule-area";
 import { scheduleActivityIdentity } from "@/lib/schedule-search";
 import { scheduleAttention } from "@/lib/programme-source";
 import { managedWorkingSourceIndex } from "@/lib/schedule-working";
@@ -223,11 +224,13 @@ function Schedule({ project }: { project: Project }) {
   const attention = scheduleParams.get("attention"),
     area = scheduleParams.get("area"),
     asOf = projectDate();
+  const selectedArea = readScheduleArea(area, scheduleParams.get("areaMatch"));
   const l3 = scheduleParams.get("l3") ?? "";
   const dueFrom = scheduleParams.get("dueFrom") ?? "";
   const dueTo = scheduleParams.get("dueTo") ?? "";
   function setUrlFilter(name: string, value: string) {
     const url = new URL(window.location.href);
+    if (name === "area" && !value) url.searchParams.delete("areaMatch");
     if (value) url.searchParams.set(name, value);
     else url.searchParams.delete(name);
     window.history.replaceState(null, "", url.pathname + url.search);
@@ -263,10 +266,10 @@ function Schedule({ project }: { project: Project }) {
       (!attention ||
         scheduleAttention(managedByActivity.get(r.activityId)!, asOf) ===
           attention) &&
-      (!area ||
-        (area === "__missing__"
-          ? !managedByActivity.get(r.activityId)?.areas?.length
-          : managedByActivity.get(r.activityId)?.areas?.includes(area))) &&
+      matchesScheduleArea(
+        managedByActivity.get(r.activityId)?.areas,
+        selectedArea,
+      ) &&
       (!l3 || (r.worksheet?.l3SignedOff ?? "unknown") === l3) &&
       (!dueFrom || (!!r.finish && r.finish >= dueFrom)) &&
       (!dueTo || (!!r.finish && r.finish <= dueTo)) &&
@@ -448,7 +451,7 @@ function Schedule({ project }: { project: Project }) {
             }}
           >
             Clear {attention === "late" ? "overdue" : attention}{" "}
-            {area === "__missing__" ? "missing area" : area} filter
+            {selectedArea === null ? "missing area" : selectedArea} filter
           </Button>
         )}
         {(dueFrom || dueTo) && (

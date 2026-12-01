@@ -1,5 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { savedProjectBriefing } from "../src/lib/copilot-briefing";
+import {
+  buildProjectProgress,
+  projectProgressPopulation,
+} from "../src/lib/project-progress";
+import { DEMO_RICH_PROJECT } from "../src/lib/demo-showcase";
+import { createDemoData } from "../src/lib/demo-data";
+
 import {
   parseCopilotReadCommand,
   searchSavedSchedule,
@@ -14,10 +22,111 @@ import {
   type SourceProgramme,
 } from "../src/lib/programme-source";
 import { commissioning } from "../src/lib/commissioning";
+import { scheduleRegister } from "../src/lib/schedule-register";
 import { emptyData } from "../src/lib/domain";
 import { buildProjectReport } from "../src/lib/project-reports";
 import { buildReportReadiness } from "../src/lib/report-readiness";
 const now = new Date("2026-11-16T12:00:00Z");
+test("briefing uses recorded approvals, passing tests and open issues and links to the same project", () => {
+  for (const text of [
+    "Brief me on this project",
+    "Give me the commissioning briefing.",
+    "Brief me",
+  ])
+    assert.deepEqual(parseCopilotReadCommand(text), {
+      kind: "project-briefing",
+    });
+  for (const text of [
+    "Brief me and approve all tags",
+    "Brief me on the other project",
+    "Only brief me about Zone A",
+  ])
+    assert.equal(parseCopilotReadCommand(text), undefined);
+  const asOf = "2026-12-01",
+    data = createDemoData(new Date(asOf + "T12:00:00Z"), { showcase: true });
+  const project = data.projects.find((p) => p.id === DEMO_RICH_PROJECT)!;
+  const state = commissioning(project);
+  const progress = buildProjectProgress(projectProgressPopulation(state), asOf);
+  const summary = {
+    asOf,
+    matching: 100,
+    total: 100,
+    completed: 32,
+    late: 30,
+    version: state.version,
+    areas: [],
+    hasOriginal: false,
+    l3: { yes: 0, no: 0, unknown: 100 },
+    milestones: {},
+  };
+  const brief = savedProjectBriefing(
+    project,
+    data.tasks,
+    { summary, progress },
+    true,
+  );
+  assert.match(brief, /14 of 90 required tags recorded as approved/);
+  assert.match(brief, /tag without recorded approval \(tests passed\)/);
+  assert.match(brief, /Tests passed for 38/);
+  assert.match(brief, /5 open and 3 closed/);
+  assert.match(brief, /\b42 percentage points behind plan/);
+  assert.match(brief, /attention=late/);
+  assert.match(brief, /issueStatus=open/);
+  for (const match of brief.matchAll(/\]\((\/[^)]+)\)/g))
+    assert.equal(
+      new URL(match[1], "https://example.test").searchParams.get("projectId"),
+      project.id,
+    );
+  const partial = savedProjectBriefing(
+    project,
+    data.tasks,
+    {
+      summary,
+      progress: {
+        ...progress,
+        actualCoveragePartial: true,
+        completedWithoutActualDate: 1,
+      },
+    },
+    false,
+  );
+  assert.match(partial, /1 completed activity lacks an actual finish date/);
+  assert.doesNotMatch(
+    partial,
+    /behind plan|ahead of plan|on plan|view=schedule/,
+  );
+  const asset = state.assets[0];
+  const level = state.config.levels[0];
+  const legacy = savedProjectBriefing(
+    {
+      ...project,
+      commissioning: {
+        ...state,
+        checksheets: undefined,
+        assets: [{ ...asset, levels: [level] }],
+      },
+    },
+    [
+      {
+        ...data.tasks[0],
+        projectId: project.id,
+        status: "completed",
+        cx: { kind: "tag", assetId: asset.id, level, result: "untested" },
+      },
+    ],
+    { summary, progress },
+    true,
+  );
+  assert.match(
+    legacy,
+    /1 of 1 required tag recorded as approved\. Tests passed for 0/,
+  );
+  assert.match(
+    legacy,
+    /1 completed legacy task without a recorded approval review/,
+  );
+  assert.doesNotMatch(legacy, /signed off|sign-off|unsigned/i);
+});
 test("import reviews have an exact read-only grammar and do not turn repair requests into reads", () => {
   for (const text of [
     "Review the import",
@@ -162,6 +271,20 @@ test("Schedule search scans all 16969 records beyond visible pages; chiller sing
   assert.equal(plural.records[0].activityId, "ACT-16967");
   assert.equal(singular.sourceSha256, "a".repeat(64));
   assert.equal(singular.projectVersion, 4);
+  for (const row of plural.records) {
+    const params = new URL(row.href, "https://local.test").searchParams;
+    assert.equal(params.get("activity"), row.internalId);
+    assert.equal(
+      params.get("focus"),
+      "source:" + index.summary.sha256 + ":" + row.internalId,
+    );
+    assert.deepEqual(
+      querySourceProgrammeIndex(index, {
+        focus: params.get("focus")!,
+      }).activities.map((r) => r.internalId),
+      [row.internalId],
+    );
+  }
   const q = new URL(plural.href, "https://local.test").searchParams.get("q")!;
   const page = querySourceProgrammeIndex(index, { q });
   assert.equal(page.total, plural.total);
@@ -189,6 +312,50 @@ test("Schedule search scans all 16969 records beyond visible pages; chiller sing
   assert(text.includes("no AI generation"));
   assert(text.includes("Showing 1"));
   assert(text.includes("separate populations"));
+});
+test("individual Schedule links focus on one exact managed identity while the aggregate retains substring matches", () => {
+  const index = scheduleRegister({
+    ...commissioning(),
+    schedule: [
+      { activityId: "P-1", name: "Valve witness" },
+      { activityId: "P-10", name: "Witness extension" },
+    ],
+  });
+  const projectId = "project & 1";
+  const result = searchSavedSchedule(index, projectId, 5, { query: "P-1" });
+  const aggregate = new URL(result.href, "https://local.test").searchParams;
+  assert.equal(aggregate.get("q"), "p-1");
+  assert.equal(
+    querySourceProgrammeIndex(index, { q: aggregate.get("q")! }).total,
+    2,
+  );
+  assert.deepEqual(
+    result.records.map((r) => r.activityId),
+    ["P-1", "P-10"],
+  );
+  for (const row of result.records) {
+    const params = new URL(row.href, "https://local.test").searchParams;
+    assert.equal(params.get("projectId"), projectId);
+    assert.equal(params.get("focus"), "managed:" + row.activityId);
+    assert.deepEqual(
+      querySourceProgrammeIndex(index, {
+        focus: params.get("focus")!,
+      }).activities.map((r) => r.activityId),
+      [row.activityId],
+    );
+  }
+  const single = searchSavedSchedule(index, projectId, 5, {
+    query: "Valve witness",
+  });
+  const reply = savedScheduleSearchReply(single);
+  assert(
+    reply.includes(
+      "[Open this Schedule record](" + single.records[0].href + ")",
+    ),
+  );
+  assert(
+    reply.includes("[open matching Schedule activities](" + single.href + ")"),
+  );
 });
 test("empty Schedule search distinguishes zero matching activity names from empty equipment inventory", () => {
   const result = searchSavedSchedule(source(80), "p", 1, {

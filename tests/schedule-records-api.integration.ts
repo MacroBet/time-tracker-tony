@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { parseP6Xer } from "../src/lib/p6-xer";
+import { scheduleAreaQuery } from "../src/lib/schedule-area";
 
 test("Working activity IDs agree across report, timeline, CSV and Dashboard in an isolated mixed programme", async () => {
   const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3107";
@@ -182,6 +183,8 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
   assert.deepEqual(summary.l3, { yes: 0, no: 1, unknown: 1 });
   assert(!("rows" in summary));
   assert.equal(summary.late, 1);
+  assert.deepEqual(summary.overdueByArea, [{ area: null, count: 1 }]);
+  assert.equal(summary.overdueInMultipleAreas, 0);
   assert.equal(summary.completed, 1);
   const missing = await read(
     await get("/schedule-records?mode=summary&area=__missing__"),
@@ -194,6 +197,7 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
   assert.equal(other.total, 2);
   assert.equal(other.completed, 0);
   assert.equal(other.late, 0);
+  assert.deepEqual(other.overdueByArea, []);
   assert.deepEqual(other.l3, { yes: 0, no: 0, unknown: 0 });
   const copilot = await read(
     await request(path + "/copilot", admin, "POST", {
@@ -258,6 +262,76 @@ test("Working activity IDs agree across report, timeline, CSV and Dashboard in a
     409,
     "Another revision cannot overwrite this binding",
   );
-  await read(await edit({ version: bound.version, reference: null }));
+  const released = await read(
+    await edit({ version: bound.version, reference: null }),
+  );
   assert.deepEqual((await metrics()).summary.milestones, {});
+  const sharedAreas = ["__missing__", "North hall", "South hall"];
+  const sharedCode = "SHARED-PLANT-TEST";
+  await read(
+    await request(path + "/commissioning", admin, "PATCH", {
+      action: "import",
+      version: released.version,
+      reason: "Verify area drilldowns and shared programme work",
+      data: {
+        schedule: [
+          {
+            activityId: sharedCode,
+            name: "Synthetic shared test",
+            start: "2025-01-02",
+            finish: "2025-01-03",
+            progress: 10,
+          },
+        ],
+        assets: [...sharedAreas, sharedAreas[0]].map((area, i) => ({
+          id: "QA-AREA-" + i,
+          name: "Synthetic plant " + i,
+          equipmentType: "Pump",
+          location: "Test",
+          area,
+          levels: [],
+          programmeActivityId: sharedCode,
+        })),
+      },
+    }),
+  );
+  const grouped = (await metrics()).summary;
+  assert.equal(grouped.late, 2);
+  assert.equal(grouped.overdueInMultipleAreas, 1);
+  assert.deepEqual(
+    grouped.overdueByArea,
+    [...sharedAreas, null].map((area) => ({ area, count: 1 })),
+  );
+  for (const { area, count } of grouped.overdueByArea) {
+    const filter = new URLSearchParams({
+      ...scheduleAreaQuery(area),
+      attention: "late",
+    });
+    const records = await read(await get("/schedule-records?" + filter));
+    assert.equal(records.matching, count);
+    if (area === "__missing__") assert.equal(filter.get("areaMatch"), "exact");
+    if (area === null) {
+      assert.equal(filter.get("area"), "__missing__");
+      assert.equal(filter.has("areaMatch"), false);
+      assert.deepEqual(
+        records.rows.map((r: { activityId: string }) => r.activityId),
+        ["CODE1"],
+      );
+    }
+    const gantt = await read(await get("/schedule-working?" + filter));
+    assert.deepEqual(
+      gantt.activities.map((r: { internalId: string }) => r.internalId),
+      records.rows.map((r: { internalId: string }) => r.internalId),
+    );
+    if (area)
+      assert.deepEqual(
+        records.rows.map((r: { activityId: string }) => r.activityId),
+        [sharedCode],
+      );
+    const scoped = await read(
+      await get("/schedule-records?mode=summary&" + filter),
+    );
+    assert.deepEqual(scoped.overdueByArea, [{ area, count }]);
+    assert.equal(scoped.overdueInMultipleAreas, 0);
+  }
 });

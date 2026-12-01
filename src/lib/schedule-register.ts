@@ -23,6 +23,7 @@ export const scheduleReadFilters = z.object({
   l3: l3FilterSchema.optional(),
   attention: z.enum(["late", "completed"]).optional(),
   area: z.string().max(250).optional(),
+  areaMatch: z.literal("exact").optional(),
   q: z.string().max(500).optional(),
   dueFrom: z.iso.date().optional(),
   dueTo: z.iso.date().optional(),

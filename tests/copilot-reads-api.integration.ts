@@ -33,6 +33,7 @@ async function session(id: string) {
   await json(response);
   return response.headers.get("set-cookie")!.split(";")[0];
 }
+type ScheduleRead = { rows: { activityId: string; href: string }[] };
 type Reply = {
   text: string;
   mode: string;
@@ -72,6 +73,40 @@ test("the two observed questions return authorized saved-data results without an
     "Never run with an AI provider enabled.",
   );
   const message = "Show me the next two weeks look ahead.";
+  const briefing = { message: "Brief me on this project", briefingVersion: 0 };
+  const emptyBrief = await json<Reply>(
+    await request(endpoint, admin, "POST", briefing),
+  );
+  assert.equal(emptyBrief.mode, "saved-data");
+  assert.match(emptyBrief.text, /No Schedule activities are recorded/);
+  assert.match(emptyBrief.text, /No required asset tags are recorded/);
+  assert.match(emptyBrief.text, /0 open and 0 closed/);
+  assert.equal(
+    emptyBrief.proposals.length + emptyBrief.scheduleProposals.length,
+    0,
+  );
+  assert.equal((await request(endpoint, "", "POST", briefing)).status, 401);
+  assert.equal(
+    (await request(endpoint, await session("u1"), "POST", briefing)).status,
+    403,
+  );
+  assert.equal(
+    (await request(endpoint, await session("u3"), "POST", briefing)).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(endpoint, admin, "POST", {
+        ...briefing,
+        briefingVersion: 5,
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (await request(endpoint, admin, "POST", { ...briefing, message })).status,
+    400,
+  );
   const empty = await json<Reply>(
     await request(endpoint, admin, "POST", { message }),
   );
@@ -135,6 +170,14 @@ test("the two observed questions return authorized saved-data results without an
     },
   );
   await json(upload);
+  assert.equal((await request(endpoint, admin, "POST", briefing)).status, 409);
+  const sourceBrief = await json<Reply>(
+    await request(endpoint, admin, "POST", { ...briefing, briefingVersion: 1 }),
+  );
+  assert.equal(sourceBrief.mode, "saved-data");
+  assert.match(sourceBrief.text, /0 of 61 activities complete/);
+  assert.match(sourceBrief.text, /Planned dates cover 0 of 61/);
+  assert.doesNotMatch(sourceBrief.text, /behind plan|ahead of plan|on plan/);
   const response = await request(endpoint, admin, "POST", { message });
   assert(response.headers.get("server-timing")?.includes("read;dur="));
   const reply = await json<Reply>(response),
@@ -236,6 +279,24 @@ test("the two observed questions return authorized saved-data results without an
     ),
   );
   assert.equal(page.total, search.sources.length);
+  const original = await json<ScheduleRead>(
+    await request(
+      `/api/projects/${created.id}/schedule-records?projection=source&q=chiller`,
+      admin,
+    ),
+  );
+  for (const [i, row] of original.rows.entries()) {
+    const destination = new URL(row.href, base).searchParams;
+    const fromCopilot = new URL(search.sources[i].href, base).searchParams;
+    assert.equal(destination.get("projection"), "source");
+    assert.equal(destination.get("activity"), search.sources[i].id);
+    assert.equal(fromCopilot.get("activity"), destination.get("activity"));
+    assert.equal(
+      destination.get("focus"),
+      "source:" + source.source.sha256 + ":" + search.sources[i].id,
+    );
+    assert.equal(fromCopilot.get("focus"), destination.get("focus"));
+  }
   const noMatch = await json<Reply>(
     await request(endpoint, admin, "POST", {
       message: "Show me all pumps on the schedule.",
@@ -306,6 +367,14 @@ test("the two observed questions return authorized saved-data results without an
       }),
     );
     const supervisor = await session("u3");
+    const limitedBrief = await json<Reply>(
+      await request("/api/projects/p-demo-rich/copilot", supervisor, "POST", {
+        message: "Give me the project briefing",
+      }),
+    );
+    assert.equal(limitedBrief.mode, "saved-data");
+    assert.match(limitedBrief.text, /View programme curve/);
+    assert.doesNotMatch(limitedBrief.text, /panel=report/);
     assert.equal(
       (
         await request("/api/projects/p-demo-rich/copilot", supervisor, "POST", {
@@ -333,5 +402,90 @@ test("the two observed questions return authorized saved-data results without an
   assert.equal(
     (await request(endpoint, admin, "POST", { message })).status,
     401,
+  );
+});
+
+test("Copilot and the records register open P-1 alone, while the aggregate still includes P-10", async () => {
+  assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname));
+  assert.equal(
+    (await json<{ mode: string }>(await request("/api/auth/session"))).mode,
+    "demo",
+  );
+  const admin = await session("u-admin");
+  const user = (await json<Bootstrap>(await request("/api/bootstrap", admin)))
+    .currentUser;
+  const project = await json<{ id: string }>(
+    await request("/api/projects", admin, "POST", {
+      name: "Synthetic exact activity links",
+      location: "Local only",
+      companyId: user.companyId,
+      requestId: randomUUID(),
+    }),
+    201,
+  );
+  const path = "/api/projects/" + project.id;
+  assert.notEqual(
+    (
+      await json<{ configuration: { state: string } }>(
+        await request(path + "/copilot", admin),
+      )
+    ).configuration.state,
+    "ready",
+  );
+  await json(
+    await request(path + "/commissioning", admin, "PATCH", {
+      action: "import",
+      version: 0,
+      reason: "Verify exact managed Schedule destinations",
+      data: {
+        schedule: [
+          { activityId: "P-1", name: "Valve witness" },
+          { activityId: "P-10", name: "Witness extension" },
+        ],
+      },
+    }),
+  );
+  const reply = await json<Reply>(
+    await request(path + "/copilot", admin, "POST", {
+      message: "Find P-1 on the schedule",
+    }),
+  );
+  const records = await json<ScheduleRead>(
+    await request(path + "/schedule-records?mode=records&q=P-1", admin),
+  );
+  assert.deepEqual(
+    records.rows.map((r) => r.activityId),
+    ["P-1", "P-10"],
+  );
+  assert.equal(reply.mode, "saved-data");
+  assert.equal(reply.sources.length, 2);
+  assert(reply.text.includes("q=p-1"));
+  for (const [i, row] of records.rows.entries()) {
+    const individual = new URL(row.href, base).searchParams;
+    assert.equal(individual.get("projectId"), project.id);
+    assert.equal(individual.get("focus"), "managed:" + row.activityId);
+    assert.equal(reply.sources[i].href, row.href);
+    const view = await json<{ activities: { activityId: string }[] }>(
+      await request(
+        path +
+          "/schedule-working?" +
+          new URLSearchParams({ focus: individual.get("focus")! }),
+        admin,
+      ),
+    );
+    assert.deepEqual(
+      view.activities.map((a) => a.activityId),
+      [row.activityId],
+    );
+  }
+  const single = await json<Reply>(
+    await request(path + "/copilot", admin, "POST", {
+      message: "Find valve witness on the schedule",
+    }),
+  );
+  assert(
+    single.text.includes(
+      "[Open this Schedule record](" + records.rows[0].href + ")",
+    ),
   );
 });

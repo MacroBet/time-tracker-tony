@@ -108,7 +108,11 @@ export function ContextualAssistant() {
             className="truncate text-xs text-slate-600"
           >
             {project.name} ·{" "}
-            {request.sourceView ? "Current Schedule view" : "Current project"}
+            {request.briefingVersion !== undefined
+              ? "Project-wide briefing"
+              : request.sourceView
+                ? "Current Schedule view"
+                : "Current project"}
           </p>
         </div>
         <div className="flex shrink-0">
@@ -138,6 +142,7 @@ export function ContextualAssistant() {
           input={request.input}
           voiceIntent={voiceIntent}
           sourceView={request.sourceView}
+          briefingVersion={request.briefingVersion}
         />
       </div>
     </section>

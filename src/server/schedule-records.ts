@@ -1,4 +1,5 @@
 import "server-only";
+import { readScheduleArea, type ScheduleArea } from "@/lib/schedule-area";
 import { z } from "zod";
 import { loadScheduleData, snapshotProgress } from "./project-progress";
 import { json } from "./http";
@@ -16,6 +17,8 @@ import {
 import { csvCell } from "@/lib/csv";
 import { hasModule } from "@/lib/commissioning";
 import { dashboardMilestones } from "@/lib/dashboard-milestones";
+import { scheduleActivityIdentity } from "@/lib/schedule-search";
+import { taskScheduleHref } from "@/lib/task-schedule-links";
 
 export async function getScheduleRecords(request: Request, projectId: string) {
   const params = Object.fromEntries(new URL(request.url).searchParams);
@@ -56,6 +59,7 @@ export async function getScheduleRecords(request: Request, projectId: string) {
     state.version,
     Boolean(source),
     projectDate(),
+    readScheduleArea(query.area, query.areaMatch),
   );
   if (query.mode === "summary")
     return json({
@@ -94,9 +98,7 @@ export async function getScheduleRecords(request: Request, projectId: string) {
       row.registerActivity || !detail.sourceLine
         ? managedByCode.get(row.activityId)
         : undefined;
-    const id = row.registerActivity
-      ? "managed:" + row.activityId
-      : "source:" + index.summary.sha256 + ":" + row.internalId;
+    const id = scheduleActivityIdentity(row, index.summary.sha256);
     return {
       id,
       internalId: row.internalId,
@@ -129,13 +131,13 @@ export async function getScheduleRecords(request: Request, projectId: string) {
       soo: managed?.worksheet?.soo,
       tasks: canSeeTasks ? (counts.get(row.internalId) ?? 0) : null,
       href: hasModule(user, "commissioning")
-        ? "/schedule?" +
-          new URLSearchParams({
+        ? taskScheduleHref(
             projectId,
-            ...(source
+            id,
+            source
               ? { activity: row.internalId, projection: query.projection }
-              : { activityId: row.activityId }),
-          })
+              : undefined,
+          )
         : null,
     };
   });
@@ -206,21 +208,57 @@ function scheduleTotals(
   version: number,
   hasOriginal: boolean,
   asOf: string,
+  selectedArea?: ScheduleArea,
 ) {
   const counted = filteredSummary ? matching : index.activities;
+  const overdueByArea = new Map<string | null, number>();
+  let overdueInMultipleAreas = 0;
   let completed = 0,
     late = 0;
   for (const row of counted) {
     const status = scheduleAttention(row, asOf);
     if (status === "completed") completed++;
     if (status === "late") late++;
+    if (filteredSummary) {
+      const areas =
+        selectedArea !== undefined
+          ? [selectedArea]
+          : row.areas?.length
+            ? row.areas
+            : [null];
+      if (status === "late" && areas.length > 1) overdueInMultipleAreas++;
+      for (const area of areas)
+        overdueByArea.set(
+          area,
+          (overdueByArea.get(area) ?? 0) + Number(status === "late"),
+        );
+    }
   }
-  const areas = [
-    ...new Set(index.activities.flatMap((row) => row.areas ?? [])),
-  ].sort();
+  // The unfiltered Overview already visited every area in its authorised working register.
+  const areas = (
+    filteredSummary &&
+    selectedArea === undefined &&
+    counted.length === index.activities.length
+      ? [...overdueByArea.keys()].filter((area) => area !== null)
+      : [...new Set(index.activities.flatMap((row) => row.areas ?? []))]
+  ).sort();
   return {
     completed,
     late,
+    ...(filteredSummary && {
+      overdueByArea: [...overdueByArea]
+        .map(([area, count]) => ({ area, count }))
+        .sort(
+          (a, b) =>
+            b.count - a.count ||
+            (a.area === null
+              ? 1
+              : b.area === null
+                ? -1
+                : a.area.localeCompare(b.area, "en-GB")),
+        ),
+      overdueInMultipleAreas,
+    }),
     areas,
     asOf,
     total: index.activities.length,

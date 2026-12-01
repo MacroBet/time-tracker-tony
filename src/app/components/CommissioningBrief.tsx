@@ -30,6 +30,7 @@ export function CommissioningBrief({
   actualLabel = "Recorded completion",
   planLabel = "Planned",
   actions,
+  areaBreakdown,
   plotLink,
   notice,
   onRetry,
@@ -46,6 +47,7 @@ export function CommissioningBrief({
   actualLabel?: string;
   planLabel?: string;
   actions?: ReactNode;
+  areaBreakdown?: ReactNode;
   plotLink?: ReactNode;
   notice?: string;
   onRetry?: () => void;
@@ -67,12 +69,16 @@ export function CommissioningBrief({
         })
         .join(" ");
     const recorded = points.filter((p) => p.actual !== null);
+    const firstActual = points.findIndex((p) => p.actual !== null);
+    const lastActual = points.findLastIndex((p) => p.actual !== null);
     return {
       positions,
       x,
       actualPath: path("actual"),
       plannedPath: path("planned"),
       recorded,
+      continuousActual:
+        recorded.length > 1 && lastActual - firstActual + 1 === recorded.length,
       hasFigures: points.some((p) => p.planned !== null || p.actual !== null),
       dateIndex: Math.max(
         0,
@@ -86,6 +92,7 @@ export function CommissioningBrief({
     actualPath,
     plannedPath,
     recorded,
+    continuousActual,
     hasFigures,
     dateIndex,
   } = geometry;
@@ -93,6 +100,12 @@ export function CommissioningBrief({
   const grad = useId();
   const index = Math.min(selected ?? dateIndex, points.length - 1);
   const point = points[index];
+  const actualSeries =
+    actualLabel === "Recorded completion" ? "Actual" : "Completed";
+  const direct =
+    selected === null &&
+    point?.date === asOf &&
+    (point.planned !== null || point.actual !== null);
   const y = (value: number) => 100 - value;
   const delta =
     actual !== null && planned !== null
@@ -117,7 +130,11 @@ export function CommissioningBrief({
   };
   const Heading = heading;
   return (
-    <section className={styles.brief} aria-label="Project overview">
+    <section
+      className={styles.brief}
+      data-areas={areaBreakdown ? "true" : undefined}
+      aria-label="Project overview"
+    >
       <div className={styles.identity}>
         <Heading>{title}</Heading>
         <div className={styles.meta}>
@@ -173,12 +190,12 @@ export function CommissioningBrief({
       <div className={styles.plotPanel}>
         <div className={styles.plotHeader}>
           <h3>{plotLink ?? "Programme curve"}</h3>
-          <div className={styles.legend}>
-            <span>{planLabel}</span>
-            <span>
-              {actualLabel === "Recorded completion" ? "Actual" : "Completed"}
-            </span>
-          </div>
+          {!direct && (
+            <div className={styles.legend}>
+              <span>{planLabel}</span>
+              <span>{actualSeries}</span>
+            </div>
+          )}
         </div>
         {point && hasFigures ? (
           <>
@@ -255,7 +272,7 @@ export function CommissioningBrief({
                       vectorEffect="non-scaling-stroke"
                     />
                   ))}
-                  {recorded.length > 1 && (
+                  {continuousActual && (
                     <path
                       d={`${actualPath} L${x(recorded[recorded.length - 1].date)},100 L${x(recorded[0].date)},100 Z`}
                       fill={`url(#${grad})`}
@@ -297,6 +314,49 @@ export function CommissioningBrief({
                       />
                     ),
                 )}
+                {direct &&
+                  (["planned", "actual"] as const).map((field) => {
+                    const value = point[field];
+                    if (value === null) return null;
+                    const other =
+                      field === "planned" ? point.actual : point.planned;
+                    const joined = other === value;
+                    if (joined && field === "actual") return null;
+                    const at = x(point.date) / 10;
+                    let top = `clamp(7px, ${y(value)}%, calc(100% - 7px))`;
+                    if (
+                      other !== null &&
+                      !joined &&
+                      Math.abs(value - other) < 23
+                    ) {
+                      const mid = y((value + other) / 2);
+                      top =
+                        value > other
+                          ? `clamp(7px, calc(${mid}% - 8px), calc(100% - 23px))`
+                          : `clamp(23px, calc(${mid}% + 8px), calc(100% - 7px))`;
+                    }
+                    const label = joined
+                      ? `${planLabel} / ${actualSeries}`
+                      : field === "planned"
+                        ? planLabel
+                        : actualSeries;
+                    return (
+                      <span
+                        aria-hidden="true"
+                        key={field}
+                        className={styles.directLabel}
+                        data-field={joined ? "both" : field}
+                        style={{
+                          [at > 60 ? "right" : "left"]:
+                            `calc(${at > 60 ? 100 - at : at}% + 6px)`,
+                          maxWidth: `calc(${at > 60 ? at : 100 - at}% - 7px)`,
+                          top,
+                        }}
+                      >
+                        {label}
+                      </span>
+                    );
+                  })}
                 {selected !== null &&
                   point.date !== asOf &&
                   actual !== null && (
@@ -306,23 +366,25 @@ export function CommissioningBrief({
                       style={{ left: `${x(asOf) / 10}%`, top: `${y(actual)}%` }}
                     />
                   )}
-                {selected === null && (
-                  <span
-                    aria-hidden
-                    className={styles.asOfMarker}
-                    style={{
-                      [x(asOf) > 780 ? "right" : "left"]:
-                        `${(x(asOf) > 780 ? 1000 - x(asOf) : x(asOf)) / 10}%`,
-                    }}
-                  >
-                    As of{" "}
-                    {dateFormatter
-                      .format(new Date(asOf + "T00:00:00Z"))
-                      .split(" ")
-                      .slice(0, 2)
-                      .join(" ")}
-                  </span>
-                )}
+                {selected === null &&
+                  point.date === asOf &&
+                  Math.min(point.actual ?? 100, point.planned ?? 100) >= 14 && (
+                    <span
+                      aria-hidden
+                      className={styles.asOfMarker}
+                      style={{
+                        [x(asOf) > 780 ? "right" : "left"]:
+                          `${(x(asOf) > 780 ? 1000 - x(asOf) : x(asOf)) / 10}%`,
+                      }}
+                    >
+                      As of{" "}
+                      {dateFormatter
+                        .format(new Date(asOf + "T00:00:00Z"))
+                        .split(" ")
+                        .slice(0, 2)
+                        .join(" ")}
+                    </span>
+                  )}
                 {selected !== null && (
                   <output
                     className={styles.tooltip}
@@ -351,6 +413,7 @@ export function CommissioningBrief({
           </div>
         )}
       </div>
+      {areaBreakdown}
     </section>
   );
 }

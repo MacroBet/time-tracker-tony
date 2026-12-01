@@ -1,0 +1,25 @@
+# Dashboard manageriale e tour commerciale del prodotto
+
+Il 1 dicembre Marco ha chiesto una nuova verifica dei feedback di Tony, una dashboard leggibile durante una riunione e slide commerciali in inglese che dimostrino le funzioni. L’audit collega le richieste disponibili alle superfici e ai collaudi, con le decisioni ancora necessarie per il sito. [Matrice di copertura](coverage-20261201-product-audit.md)
+
+## Dal ritardo alla prova
+
+- **Dashboard.** La prima vista riunisce avanzamento registrato e pianificato, curva con etichette dirette e classifica dei ritardi per area. Ogni area conduce alle attività corrispondenti. Il nome letterale `__missing__` e l’assenza di area sono selezioni distinte anche nel Gantt. L’assenza di area è visibile e il totale progetto conta una volta le attività condivise.
+- **Assistente di progetto.** “Brief me” apre il briefing sui record salvati con data e revisione. Mette insieme scostamento, ritardi, approvazioni dei tag e issue. I link portano alle popolazioni di riferimento e la ricerca attività conserva l’identità della riga del programma. Il briefing funziona con il provider generativo disattivato. I collegamenti dello storico aprono i record correnti. Il conteggio degli approvati mantiene il criterio delle versioni storiche. Il briefing identifica i task legacy completati senza review e le firme RACI esplicite quando presenti. La chat generativa continua a dipendere da un provider disponibile.
+- **Dalla scheda attività.** Per un task legato ad asset e livello, il dettaglio apre il checksheet RACI applicato e la riga del Gantt. Un omonimo o una scheda di un altro asset non soddisfano il collegamento. Il responsabile nominativo compare sul passo anche quando il sito lascia vuoto il titolo di ruolo.
+- **Presentazione inglese.** Percorso manageriale attraverso i KPI e le funzioni operative. Le schermate di Northbank e degli altri progetti di formazione riproducono dati sintetici. Il tour porta alla demo pubblica in sola lettura. Tre approfondimenti mostrano readiness dei report, libreria e assistente sul campo. Slide, PDF, manifest delle immagini e ricevute tecniche sono conservati come artefatti privati.
+
+## Scelte di design
+
+La vista iniziale mostra quanto lavoro è completato, quanto era pianificato e dove si concentrano i ritardi. Le barre condividono lo zero, le serie hanno etichette dirette e i controlli si possono seguire con tastiera e touch. Per il programma con più aree la somma delle barre può superare il totale progetto. [Microsoft, Dashboard design tips](https://learn.microsoft.com/en-us/power-bi/create-reports/service-dashboards-design-tips) · [ONS, Annotations](https://service-manual.ons.gov.uk/data-visualisation/guidance/annotations) · [UK Analysis Function, Testing dashboards](https://analysisfunction.civilservice.gov.uk/policy-store/data-visualisation-testing-dashboards-for-design-and-accessibility/)
+
+Le prove di prodotto locali e lo smoke anonimo di produzione hanno perimetri distinti. Le condizioni di Project Health, la propagazione della firma tra asset di un gruppo e il gate CQV provvisorio/finale restano decisioni di cantiere. La versione originale del programma P6 mantiene i dati importati e il progetto di destinazione determina livelli, colori e nominativi.
+
+## Collaudi riproducibili
+
+- Demo in sola lettura. Area A apre 7 attività completate su 12, 2 scadute e il Torque Report di AHU-01. Area B apre 3 completate su 6 e zero scadute. Il denominatore del registro segue l’area selezionata.
+- Manager nella demo autenticata. 32 attività completate su 100, 74% pianificato, 30 scadute, 14 tag registrati come approvati su 90 e 38 test superati. Il briefing apre i rispettivi registri. La prova della proposta P3→P1 mostra il prima/dopo, il motivo, la conferma e lo scarto. È stato verificato lo scarto con preservazione di versione e priorità.
+- Identità del programma. I link per il singolo record P-1 aprono una riga, anche in presenza di P-10. Il comando aggregato mantiene la ricerca su entrambe le righe. Sono coperti working, fonte P6 e vista originale.
+- Verifica visiva. Schermi da 320 a 1440 px, tastiera, movimento ridotto e risoluzione di ex aequo. Le prove e il manifest delle slide sono in `output/tony/commercial-review-20261201/`. Il PDF inglese per l’inoltro è `output/pdf/fieldtrack-commercial-product-tour-en.pdf`. Sono state usate soltanto immagini dimostrative o di formazione per i record del prodotto.
+
+La build di produzione in modalità demo ha superato 463 test unitari/database e 28 test API. TypeScript, ESLint e controllo di formattazione dei file applicativi modificati sono passati. In Chrome locale con 80 ms di latenza simulata, la mediana su nove coppie è stata di **595 ms** per una sessione nuova e **163 ms** alla riapertura. Il cronometro si ferma al primo frame con curva, classifica aree e link ai record. Nessuna chiamata aggiuntiva del browser ai KPI o all’assistente per dipingere la prima vista. Le misure usano il progetto sintetico con 100 attività e server caldo.

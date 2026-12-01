@@ -30,6 +30,20 @@ export function tagTemplateId(level: Level) {
   return `fieldtrack-tag-requirements:${level}`;
 }
 
+export function taskTagChecksheets(
+  sheets: readonly ChecksheetInstance[],
+  assetId: string,
+  level?: Level,
+) {
+  return sheets.filter(
+    (sheet) =>
+      sheet.assetId === assetId &&
+      (!level || sheet.level === level) &&
+      (sheet.raciAssignment ||
+        (sheet.level && sheet.templateId === tagTemplateId(sheet.level))),
+  );
+}
+
 export function initialTagSteps(level: Level): ChecksheetRequirement[] {
   if (level !== "L2") return [];
   return l2Steps.map((requirement, index) => ({

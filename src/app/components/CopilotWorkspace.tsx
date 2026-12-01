@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useSyncExternalStore,
@@ -26,7 +27,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { apiRequest } from "@/lib/api-client";
+import { apiRequest, ApiRequestError } from "@/lib/api-client";
+import { canFollowAssistantLink } from "@/lib/assistant-link-access";
 import {
   canUseCopilot,
   type CopilotAnswer,
@@ -149,19 +151,25 @@ export function CopilotSession({
   input,
   voiceIntent = 0,
   sourceView = false,
+  briefingVersion,
 }: {
   projectId: string;
   embedded?: boolean;
   input?: "voice" | "text";
   voiceIntent?: number;
   sourceView?: boolean;
+  briefingVersion?: number;
 }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const dashboardContext =
     embedded && ["/overview", "/dashboard"].includes(pathname);
-  const { isOnline, refreshData, currentUser } = useApp();
+  const { isOnline, refreshData, currentUser, projects } = useApp();
+  const canFollow = useCallback(
+    (href: string) => canFollowAssistantLink(href, currentUser, projects),
+    [currentUser, projects],
+  );
   const [context, setContext] = useState<ContextResponse | null>(null);
   const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -294,8 +302,9 @@ export function CopilotSession({
   const [historyRetry, setHistoryRetry] = useState(0);
   const entryInput = input ?? params.get("input");
   useEffect(() => {
-    if (!loading && entryInput === "text") composer.current?.focus();
-  }, [loading, entryInput, voiceIntent]);
+    if (!loading && entryInput === "text" && briefingVersion === undefined)
+      composer.current?.focus();
+  }, [loading, entryInput, voiceIntent, briefingVersion]);
   const endpoint = `/api/projects/${encodeURIComponent(projectId)}/copilot`;
   const historyEndpoint = `${endpoint}/conversations`;
   const [embeddedChat, setEmbeddedChat] = useState<string | null>(null);
@@ -618,7 +627,11 @@ export function CopilotSession({
     event.preventDefault();
     await sendMessage(draft.trim());
   }
-  async function sendMessage(text: string, retryId?: string) {
+  async function sendMessage(
+    text: string,
+    retryId?: string,
+    dashboardRevision?: number,
+  ) {
     const dashboardIntent = dashboardContext
       ? parseDashboardViewCommand(text)
       : null;
@@ -683,7 +696,7 @@ export function CopilotSession({
     };
     const withQuestion = [...baseMessages, question];
     replaceMessages(withQuestion);
-    if (!retryId) setDraft("");
+    if (!retryId && dashboardRevision === undefined) setDraft("");
     followReply.current = true;
     setAnnouncement("Assistant is working on your question.");
     let replyReceived = false;
@@ -743,6 +756,10 @@ export function CopilotSession({
             history,
             reportState,
             scheduleView,
+            briefingVersion:
+              savedRead?.kind === "project-briefing"
+                ? (dashboardRevision ?? context.project.version)
+                : undefined,
           }),
         });
       }
@@ -843,6 +860,12 @@ export function CopilotSession({
           ),
         );
         setAnnouncement("The reply could not load. Your question is kept.");
+        if (
+          error instanceof ApiRequestError &&
+          error.status === 409 &&
+          savedRead?.kind === "project-briefing"
+        )
+          void refreshContext().catch(() => {});
       }
     } finally {
       if (generation === turnGeneration.current) {
@@ -860,6 +883,38 @@ export function CopilotSession({
     setSuggestion({ draft: value, key: suggestionSequence.current });
     setManualOpen(true);
   }
+  const consumedBriefing = useRef<number | null>(null);
+  const sendBriefing = useEffectEvent((revision: number) => {
+    void sendMessage("Brief me on this project", undefined, revision);
+  });
+  useEffect(() => {
+    if (
+      !dashboardContext ||
+      briefingVersion === undefined ||
+      !context ||
+      openingChat ||
+      chatBusy ||
+      historySaving ||
+      unsavedReply ||
+      voiceCapturing ||
+      !isOnline ||
+      consumedBriefing.current === voiceIntent
+    )
+      return;
+    consumedBriefing.current = voiceIntent;
+    sendBriefing(briefingVersion);
+  }, [
+    dashboardContext,
+    briefingVersion,
+    context,
+    openingChat,
+    chatBusy,
+    historySaving,
+    unsavedReply,
+    voiceCapturing,
+    isOnline,
+    voiceIntent,
+  ]);
   if (loading)
     return (
       <div
@@ -1324,6 +1379,7 @@ export function CopilotSession({
                 {message.role === "assistant" ? (
                   <div className="mt-2">
                     <AssistantReply
+                      canFollow={canFollow}
                       text={message.text}
                       animate={revealingId === message.id}
                       onComplete={() => {
@@ -1356,7 +1412,11 @@ export function CopilotSession({
                       </p>
                       <Button
                         variant="outline"
-                        disabled={!ready || !isOnline || unsavedReply}
+                        disabled={
+                          (!ready && !parseCopilotReadCommand(message.text)) ||
+                          !isOnline ||
+                          unsavedReply
+                        }
                         onClick={() =>
                           void sendMessage(message.text, message.id)
                         }
@@ -1502,8 +1562,9 @@ export function CopilotSession({
         )}
         {activeId && !chatBusy && (
           <p className="text-xs leading-5 text-slate-600">
-            Saved replies are snapshots. Reopen a report or ask again to check
-            current records. Change proposals are not stored with past messages.
+            Saved replies are snapshots. Links open the current records. Ask
+            again for updated figures. Change proposals are not stored with past
+            messages.
           </p>
         )}
 
@@ -1886,26 +1947,16 @@ function ProjectChecks({ context }: { context: CopilotContext }) {
 function SourceList({ sources }: { sources: CopilotSource[] }) {
   return sources.length ? (
     <ul className="space-y-2">
-      {sources.map((source, index) => {
-        const href =
-          source.kind === "task"
-            ? `/tasks/${encodeURIComponent(source.id)}`
-            : source.kind === "programme"
-              ? "/schedule"
-              : source.kind === "asset"
-                ? source.href
-                : "/overview";
-        return (
-          <li key={`${source.kind}-${source.id}-${index}`}>
-            <Link
-              href={href}
-              className="inline-flex min-h-11 max-w-full items-center text-sm text-blue-700 underline underline-offset-4"
-            >
-              <span className="min-w-0 break-words">{source.label}</span>
-            </Link>
-          </li>
-        );
-      })}
+      {sources.map((source, index) => (
+        <li key={`${source.kind}-${source.id}-${index}`}>
+          <Link
+            href={source.href}
+            className="inline-flex min-h-11 max-w-full items-center text-sm text-blue-700 underline underline-offset-4"
+          >
+            <span className="min-w-0 break-words">{source.label}</span>
+          </Link>
+        </li>
+      ))}
     </ul>
   ) : null;
 }

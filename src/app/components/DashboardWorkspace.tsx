@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { LayoutDashboard, FileCheck2 } from "lucide-react";
+import { LayoutDashboard, FileCheck2, MessageSquareText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import { canManage } from "@/lib/permissions";
+import { canUseCopilot } from "@/lib/copilot";
+import {
+  ASSISTANT_OPEN_EVENT,
+  type AssistantEntryRequest,
+} from "@/lib/assistant-entry";
 import type { ProjectReportQuery } from "@/lib/project-reports";
 import {
   canRequestDashboardView,
@@ -404,6 +409,33 @@ export function DashboardWorkspace({
               })}
             </SelectContent>
           </Select>
+          {view.kind === "overview" &&
+            canDashboard &&
+            canUseCopilot(currentUser) && (
+              <Button
+                variant="outline"
+                className="min-h-11 border-teal-300 bg-teal-50 text-teal-950 hover:bg-teal-100"
+                aria-label="Brief me on this project"
+                onClick={() =>
+                  window.dispatchEvent(
+                    new CustomEvent<AssistantEntryRequest>(
+                      ASSISTANT_OPEN_EVENT,
+                      {
+                        detail: {
+                          projectId: project.id,
+                          input: "text",
+                          sourceView: false,
+                          briefingVersion: version,
+                        },
+                      },
+                    ),
+                  )
+                }
+              >
+                <MessageSquareText aria-hidden className="size-4" />
+                Brief me
+              </Button>
+            )}
           {view.kind !== "readiness" && (
             <Button
               className="hidden sm:inline-flex"

@@ -765,6 +765,13 @@ function SheetDetail({
           )
             return null;
           const saved = sheet.responses.find((r) => r.stepId === step.id);
+          const assignee = step.assigneeId
+            ? (users.find((member) => member.id === step.assigneeId)?.name ??
+              "Project member")
+            : undefined;
+          const responsible =
+            [step.responsibleRole, assignee].filter(Boolean).join(" · ") ||
+            "Unassigned";
           const canAnswer =
             !disabled &&
             (raci
@@ -785,7 +792,7 @@ function SheetDetail({
                     <strong>
                       {index + 1}. {step.requirement}
                     </strong>{" "}
-                    · {step.responsibleRole ?? "Unassigned"} ·{" "}
+                    · {responsible} ·{" "}
                     {saved?.result === "not-applicable"
                       ? "N/A"
                       : (saved?.result ??
@@ -822,12 +829,9 @@ function SheetDetail({
                   </p>
                   {native && (
                     <p className="text-sm text-slate-700">
-                      Responsible · {step.responsibleRole ?? "Unassigned"}
+                      Responsible · {responsible}
                       {step.verificationRole
                         ? ` · Verify: ${step.verificationRole}`
-                        : ""}
-                      {step.assigneeId
-                        ? ` · Assigned to ${users.find((u) => u.id === step.assigneeId)?.name ?? "project member"}`
                         : ""}
                       {raci && step.consultedRole
                         ? ` · Consulted: ${step.consultedRole}`

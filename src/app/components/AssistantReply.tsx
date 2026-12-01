@@ -8,10 +8,12 @@ export function AssistantReply({
   text,
   animate = false,
   onComplete,
+  canFollow,
 }: {
   text: string;
   animate?: boolean;
   onComplete?: () => void;
+  canFollow?: (href: string) => boolean;
 }) {
   const [visible, setVisible] = useState(animate ? 0 : text.length);
   const completed = useRef(onComplete);
@@ -39,7 +41,10 @@ export function AssistantReply({
   }, [text, animate]);
   return (
     <div aria-busy={animate && visible < text.length}>
-      <AssistantMarkdown text={animate ? text.slice(0, visible) : text} />
+      <AssistantMarkdown
+        text={animate ? text.slice(0, visible) : text}
+        canFollow={canFollow}
+      />
     </div>
   );
 }

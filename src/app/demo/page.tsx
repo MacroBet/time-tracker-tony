@@ -17,6 +17,8 @@ import {
 } from "../components/DashboardMetricStrip";
 import metricStyles from "../components/DashboardOperations.module.css";
 import { CommissioningBrief } from "../components/CommissioningBrief";
+import { DashboardOverdueAreas } from "../components/DashboardOverdueAreas";
+import { DashboardSampleBriefing } from "../components/DashboardSampleBriefing";
 
 export const metadata = { title: "Explore Northbank" };
 
@@ -178,21 +180,31 @@ export default async function DemoPage({
     (row) => status === "all" || (status === "late" ? late(row) : row.done),
   );
   const selected = visible.find((row) => row.id === params.activity);
+  const completed = scoped.filter((row) => row.done).length;
+  const overdue = scoped.filter(late).length;
+  const scheduled = scoped.filter((row) => row.finish <= asOf).length;
   const metrics: { label: string; value: number; status: Filter }[] = [
     { label: "Schedule activities", value: scoped.length, status: "all" },
     {
       label: "Completed",
-      value: scoped.filter((row) => row.done).length,
+      value: completed,
       status: "completed",
     },
     {
       label: "Open and late",
-      value: scoped.filter(late).length,
+      value: overdue,
       status: "late",
     },
   ];
   const dates = [...new Set([asOf, ...scoped.map((row) => row.finish)])].sort();
-  const completed = scoped.filter((row) => row.done).length;
+  const lateByArea = [...new Set(scoped.map((row) => row.area))]
+    .map((id) => ({
+      id,
+      label: "Area " + id,
+      count: scoped.filter((row) => row.area === id && late(row)).length,
+      href: demoHref(id, "late", undefined, "#records"),
+    }))
+    .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
   const pct = (count: number) =>
     scoped.length ? (100 * count) / scoped.length : null;
   const points = dates.map((date) => ({
@@ -207,18 +219,53 @@ export default async function DemoPage({
     <main className="min-h-dvh bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-10 border-b border-slate-300 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-2 sm:px-8">
-          <div className="flex items-center gap-2 font-semibold">
-            <HardHat aria-hidden="true" className="size-5 text-teal-800" />
-            FieldTrack{" "}
-            <span className="border-l pl-2 text-xs font-medium text-teal-800">
-              Demo · sample data
+          <div className="flex shrink-0 items-center gap-2 font-semibold">
+            <HardHat
+              aria-hidden="true"
+              className="hidden size-5 shrink-0 text-teal-800 min-[420px]:block"
+            />
+            <span className="flex min-w-0 flex-col leading-tight sm:flex-row sm:items-center sm:gap-2">
+              FieldTrack
+              <span className="whitespace-nowrap text-xs font-medium text-teal-800 sm:border-l sm:pl-2">
+                Demo · sample data
+              </span>
             </span>
           </div>
-          <Button variant="ghost" asChild>
-            <Link href="/" prefetch={false}>
-              Leave demo <ArrowRight />
-            </Link>
-          </Button>
+          <div className="ml-auto flex items-center gap-1 sm:gap-3">
+            <DashboardSampleBriefing
+              key={area}
+              scope={area ? "Area " + area : "All areas"}
+              asOf={asOf}
+              completed={completed}
+              planned={scheduled}
+              total={scoped.length}
+              overdue={overdue}
+              completedHref={demoHref(area, "completed", undefined, "#records")}
+              overdueHref={demoHref(area, "late", undefined, "#records")}
+              evidence={requiredEvidence.map((row) => ({
+                id: row.id,
+                ...row.evidence,
+                href: demoHref(area, "all", row.id, "#record"),
+              }))}
+            />
+            <Button variant="ghost" asChild>
+              <Link
+                href="/"
+                prefetch={false}
+                aria-label="Leave demo"
+                title="Leave demo"
+              >
+                <span className="hidden sm:inline">Leave demo</span>
+                <span
+                  aria-hidden="true"
+                  className="hidden min-[380px]:inline sm:hidden"
+                >
+                  Leave
+                </span>{" "}
+                <ArrowRight />
+              </Link>
+            </Button>
+          </div>
         </div>
       </header>
       <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:px-8 sm:py-6">
@@ -234,8 +281,9 @@ export default async function DemoPage({
           actualLabel="Activities completed"
           planLabel="Scheduled"
           actual={pct(completed)}
-          planned={points.find((point) => point.date === asOf)?.planned ?? null}
+          planned={pct(scheduled)}
           points={points}
+          areaBreakdown={<DashboardOverdueAreas rows={lateByArea} />}
           actions={
             <Link href={demoHref(area, "late", undefined, "#records")}>
               Review late activities <ArrowUpRight size={14} />
@@ -416,7 +464,7 @@ export default async function DemoPage({
                       : "Schedule activities"}
                 </h2>
                 <p className="text-sm text-slate-600">
-                  {visible.length} of {activities.length} activities ·{" "}
+                  {visible.length} of {scoped.length} activities ·{" "}
                   {area ? "Area " + area : "All areas"}
                 </p>
               </div>

@@ -13,6 +13,32 @@ import {
   scheduleL3Counts,
 } from "../src/lib/schedule-register";
 import { mergeRegister } from "../src/lib/commissioning-import";
+import {
+  areaFromOption,
+  readScheduleArea,
+  scheduleAreaOption,
+  scheduleAreaQuery,
+} from "../src/lib/schedule-area";
+
+test("named areas, missing mappings and all areas round-trip without changing historic area URLs", () => {
+  const areas = [
+    undefined,
+    null,
+    "__missing__",
+    "=__missing__",
+    "==北 / A",
+    "Hall",
+  ];
+  assert.equal(new Set(areas.map(scheduleAreaOption)).size, areas.length);
+  for (const area of areas) {
+    assert.equal(areaFromOption(scheduleAreaOption(area)), area);
+    const filter = scheduleAreaQuery(area);
+    assert.equal(readScheduleArea(filter.area, filter.areaMatch), area);
+  }
+  assert.equal(readScheduleArea("__missing__"), null);
+  assert.equal(readScheduleArea("=__missing__"), "=__missing__");
+  assert.deepEqual(scheduleAreaQuery("Hall"), { area: "Hall" });
+});
 
 const sha = "b".repeat(64);
 const source = indexSourceProgramme({

@@ -10,6 +10,7 @@ import {
 } from "../src/lib/checksheets";
 import { commissioning, tagRows } from "../src/lib/commissioning";
 import { scopeData } from "../src/lib/permissions";
+import { tagTemplateId, taskTagChecksheets } from "../src/lib/tag-requirements";
 import { emptyData, type User, type Project } from "../src/lib/domain";
 import {
   raciApprovalReadiness,
@@ -100,6 +101,36 @@ function act(
 function assigned() {
   return act(act(undefined, publish).state, standard);
 }
+test("a tag task opens its assigned RACI and legacy checksheets only for the selected asset, level and user's visible records", () => {
+  const state = act(assigned().state, {
+    kind: "apply-equipment-raci",
+    assetId: "pump-b",
+    plan: { mode: "custom", draft },
+  }).state;
+  const [standardSheet, customSheet] = state.sheets;
+  const legacy = {
+    ...standardSheet,
+    id: "legacy",
+    raciAssignment: undefined,
+    templateId: tagTemplateId("L3"),
+  };
+  state.sheets.push(legacy, {
+    ...legacy,
+    id: "general",
+    templateId: "inspection",
+  });
+  assert.deepEqual(
+    taskTagChecksheets(state.sheets, "pump-a", "L3").map((s) => s.id),
+    [standardSheet.id, legacy.id],
+  );
+  assert.deepEqual(
+    taskTagChecksheets(state.sheets, "pump-b", "L3").map((s) => s.id),
+    [customSheet.id],
+  );
+  assert.deepEqual(taskTagChecksheets(state.sheets, "pump-a", "L1"), []);
+  const hidden = scopeChecksheetState(state, { ...ctx, actor: other });
+  assert.deepEqual(taskTagChecksheets(hidden.sheets, "pump-a", "L3"), []);
+});
 test("standard RACI adds missing tag levels alongside existing requirements and pins equipment revisions; explicit custom overrides stay on one asset", () => {
   const ready = assigned();
   assert.deepEqual(ready.requiredTags, {

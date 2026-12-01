@@ -28,6 +28,7 @@ export const scheduleViewSnapshotSchema = z
         l3: z.enum(["yes", "no", "unknown"]).optional(),
         attention: z.enum(["completed", "late"]).optional(),
         area: z.string().max(250).optional(),
+        areaMatch: z.literal("exact").optional(),
         dueFrom: z.iso.date().optional(),
         dueTo: z.iso.date().optional(),
         critical: z.enum(["all", "yes", "no", "unknown"]).optional(),

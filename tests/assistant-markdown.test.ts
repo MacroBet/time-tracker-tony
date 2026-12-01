@@ -3,6 +3,61 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AssistantMarkdown } from "../src/app/components/AssistantMarkdown";
+import { canFollowAssistantLink } from "../src/lib/assistant-link-access";
+import type { User } from "../src/lib/domain";
+
+test("saved briefing links follow current project and module access when a conversation reopens", () => {
+  const user: User = {
+    id: "manager",
+    role: "manager",
+    name: "Manager",
+    companyId: "C",
+    email: "",
+    modules: ["dashboard", "commissioning", "tasks"],
+  };
+  const projects = [{ id: "ours" }];
+  const schedule =
+    "/overview?projectId=ours&panel=report&view=schedule&attention=late";
+  const issues = "/overview?projectId=ours&panel=issues&issueStatus=open";
+  const checksheet = "/checksheets?projectId=ours&sheet=s1";
+  const task = "/tasks/t1?projectId=ours";
+  assert.equal(canFollowAssistantLink(schedule, user, projects), false);
+  assert.equal(
+    canFollowAssistantLink(
+      schedule,
+      { ...user, modules: [...user.modules!, "reports"] },
+      projects,
+    ),
+    true,
+  );
+  assert.equal(canFollowAssistantLink(issues, user, projects), true);
+  assert.equal(
+    canFollowAssistantLink(
+      checksheet,
+      { ...user, modules: ["dashboard", "tasks"] },
+      projects,
+    ),
+    false,
+  );
+  assert.equal(
+    canFollowAssistantLink(
+      task,
+      { ...user, modules: ["dashboard", "commissioning"] },
+      projects,
+    ),
+    false,
+  );
+  assert.equal(canFollowAssistantLink(issues, user, []), false);
+  const markup = renderToStaticMarkup(
+    createElement(AssistantMarkdown, {
+      text: `[Review overdue activities](${schedule}) · [Review open issues](${issues})`,
+      canFollow: (href: string) => canFollowAssistantLink(href, user, projects),
+    }),
+  );
+  assert.match(markup, /Review overdue activities/);
+  assert.doesNotMatch(markup, /attention=late/);
+  assert.match(markup, /href="[^"]+issueStatus=open"/);
+});
 import {
   parseAssistantInline,
   parseAssistantMarkdown,

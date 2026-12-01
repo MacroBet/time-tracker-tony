@@ -30,6 +30,7 @@ export type DeliveryRecord = {
   asset: Asset;
   level: Level;
   state: "approved" | "underway" | "notStarted" | "unrecorded";
+  approvalBasis?: "raci" | "review" | "legacy";
   passed: boolean;
   stepsPassed: number;
   stepsApplicable: number;
@@ -101,6 +102,13 @@ export function dashboardDelivery(
       asset: row.asset,
       level: row.level,
       task: row.task,
+      approvalBasis: row.approved
+        ? row.raci
+          ? "raci"
+          : row.review === "approved"
+            ? "review"
+            : "legacy"
+        : undefined,
       state: row.approved
         ? "approved"
         : underway

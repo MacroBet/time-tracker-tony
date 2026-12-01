@@ -7,11 +7,16 @@ import {
 import type { ProjectReportResult } from "./project-reports";
 import type { ReportReadiness } from "./report-readiness";
 import { recoverableCopilotNarration } from "./copilot-provider";
-import { normalizeSavedScheduleQuery } from "./schedule-search";
+import {
+  normalizeSavedScheduleQuery,
+  scheduleActivityIdentity,
+} from "./schedule-search";
+import { taskScheduleHref } from "./task-schedule-links";
 export { matchesSavedScheduleQuery } from "./schedule-search";
 
 /** A deliberately small read-command grammar. Anything else goes to the real provider. */
 export type CopilotReadCommand =
+  | { kind: "project-briefing" }
   | { kind: "lookahead"; from: string }
   | { kind: "report-readiness" }
   | {
@@ -29,6 +34,12 @@ export function parseCopilotReadCommand(
     .trim()
     .replace(/[.!?]+$/, "")
     .trim();
+  if (
+    /^(?:brief me(?: on (?:this|the) project)?|(?:give me|show me) (?:a|the) (?:project|commissioning) briefing|(?:project|commissioning) briefing)$/i.test(
+      text,
+    )
+  )
+    return { kind: "project-briefing" };
   if (
     /^(?:please )?(?:(?:review|check) (?:the |my )?(?:project )?import|(?:show(?: me)?|check|review) (?:the )?(?:report readiness|missing report criteria))$/i.test(
       text,
@@ -184,7 +195,11 @@ export function searchSavedSchedule(
             type: relationship.type,
             lagHours: relationship.lagHours,
           })) ?? [],
-      href: `/schedule?projectId=${encodeURIComponent(projectId)}&${source ? "activity" : "activityId"}=${encodeURIComponent(source ? activity.internalId : activity.activityId)}`,
+      href: taskScheduleHref(
+        projectId,
+        scheduleActivityIdentity(activity, index.summary.sha256),
+        source ? { activity: activity.internalId } : undefined,
+      ),
     })),
     calendars: index.filters.calendars.slice(0, 30),
     recalculation: "explicit-dates-only",
@@ -212,6 +227,9 @@ export function savedScheduleSearchReply(result: SavedScheduleSearch) {
   return [
     "Saved Schedule search · no AI generation.",
     `${result.total} matching activities in the complete ${result.population}-activity working Schedule (P6, independent managed activities and working additions). Showing ${result.records.length}; [open matching Schedule activities](${result.href}).`,
+    ...(result.total === 1 && result.records.length === 1
+      ? [`[Open this Schedule record](${result.records[0].href})`]
+      : []),
     result.l3 || result.attention || result.area
       ? `Filters: ${[result.l3 && "L3 sign-off = " + result.l3, result.attention && "Activity status = " + result.attention, result.area && "Area = " + result.area].filter(Boolean).join(", ")}.`
       : result.total === 0

@@ -3,4 +3,5 @@ export type AssistantEntryRequest = {
   input: "voice" | "text";
   projectId: string;
   sourceView: boolean;
+  briefingVersion?: number;
 };

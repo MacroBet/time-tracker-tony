@@ -1,5 +1,7 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { readScheduleArea, scheduleAreaQuery } from "@/lib/schedule-area";
 import { ArrowUpRight, ListTodo } from "lucide-react";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import { projectDate, type Project } from "@/lib/domain";
@@ -7,19 +9,45 @@ import { dashboardViewHref } from "@/lib/dashboard-views";
 import type { ProjectProgress } from "@/lib/project-progress";
 import { useApp } from "../contexts/AppContext";
 import { CommissioningBrief } from "./CommissioningBrief";
+import { DashboardOverdueAreas } from "./DashboardOverdueAreas";
+import type { OverviewMetrics } from "@/lib/overview-metrics";
 
 export function DashboardProgrammeBriefing({
   project,
   result,
+  summary,
   error,
   onRetry,
 }: {
   project: Project;
   result?: ProjectProgress;
+  summary?: OverviewMetrics["summary"];
   error?: string;
   onRetry: () => void;
 }) {
   const { currentUser } = useApp();
+  const search = useSearchParams();
+  const selectedArea = readScheduleArea(
+    search.get("scheduleArea"),
+    search.get("scheduleAreaMatch"),
+  );
+  const areas = (summary?.overdueByArea ?? [])
+    .filter(({ area }) => selectedArea === undefined || area === selectedArea)
+    .map(({ area, count }) => ({
+      id: area,
+      label: area ?? "Area not recorded",
+      count,
+      href: hasModule(currentUser, "reports")
+        ? "/overview?" +
+          new URLSearchParams({
+            projectId: project.id,
+            panel: "report",
+            view: "schedule",
+            attention: "late",
+            ...scheduleAreaQuery(area),
+          })
+        : undefined,
+    }));
   const state = commissioning(project);
   const available =
     result && !result.sourceUnavailable && !error ? result : undefined;
@@ -44,6 +72,17 @@ export function DashboardProgrammeBriefing({
           : false
       }
       points={available?.points ?? []}
+      areaBreakdown={
+        areas.length ? (
+          <DashboardOverdueAreas
+            rows={areas}
+            shared={
+              selectedArea !== undefined ? 0 : summary?.overdueInMultipleAreas
+            }
+            workspace
+          />
+        ) : undefined
+      }
       notice={
         error ??
         (result?.sourceUnavailable

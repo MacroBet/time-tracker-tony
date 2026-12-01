@@ -47,6 +47,8 @@ import {
   type SavedScheduleSearch,
 } from "@/lib/copilot-reads";
 import { canRequestDashboardView } from "@/lib/copilot-extension-tools";
+import { savedProjectBriefing } from "@/lib/copilot-briefing";
+import { readDashboardMetrics } from "./schedule-records";
 
 const safeToolError = (error: unknown): never => {
   if (
@@ -348,6 +350,7 @@ async function performCopilotChat(
   const input = z
     .object({
       message: z.string().trim().min(1).max(4000),
+      briefingVersion: z.number().int().nonnegative().optional(),
       reportState: assistantReportStateSchema.optional(),
       scheduleView: scheduleViewSnapshotSchema.optional(),
       history: z
@@ -364,6 +367,19 @@ async function performCopilotChat(
     })
     .strict()
     .parse(await readJson(request, 96000));
+  const read = parseCopilotReadCommand(input.message);
+  if (input.briefingVersion !== undefined) {
+    requireCondition(
+      read?.kind === "project-briefing",
+      400,
+      "A dashboard revision applies only to a project briefing.",
+    );
+    requireCondition(
+      input.briefingVersion === subject.projectVersion,
+      409,
+      "The Dashboard revision changed. Refresh and request a new briefing.",
+    );
+  }
   requireCondition(
     !input.reportState || input.reportState.projectId === projectId,
     400,
@@ -409,6 +425,13 @@ async function performCopilotChat(
     const access = await loadCopilotProjectAccess(actor, projectId, true);
     const issue = copilotSnapshotIssue(subject, actor, access);
     if (issue) throw new HttpError(issue.status, issue.message);
+    if (read?.kind === "project-briefing")
+      requireCondition(
+        hasModule(actor, "dashboard") &&
+          (!hasModule(user, "reports") || hasModule(actor, "reports")),
+        403,
+        "Dashboard access changed. Reopen the project.",
+      );
     requireCondition(
       !request.signal.aborted,
       499,
@@ -449,9 +472,25 @@ async function performCopilotChat(
     });
     return result;
   };
-  const read = parseCopilotReadCommand(input.message);
   if (read) {
     const started = performance.now();
+    if (read.kind === "project-briefing") {
+      const metrics = await readDashboardMetrics(projectId, user);
+      requireCondition(
+        metrics.summary.version === subject.projectVersion,
+        409,
+        "Project records changed. Refresh before asking again.",
+      );
+      const project = data.projects.find((item) => item.id === projectId)!;
+      const text = savedProjectBriefing(
+        project,
+        data.tasks,
+        metrics,
+        hasModule(user, "reports"),
+      );
+      timings.read = performance.now() - started;
+      return finish(text, "saved-data");
+    }
     if (read.kind === "report-readiness") {
       await extensions.execute("review_import", {});
       timings.read = performance.now() - started;
@@ -544,7 +583,10 @@ async function performCopilotChat(
                   kind: "project",
                   id: projectId,
                   label: context.project.name,
-                  href: "/supervisor",
+                  href:
+                    (hasModule(user, "dashboard")
+                      ? "/overview?"
+                      : "/commissioning?") + new URLSearchParams({ projectId }),
                 },
               ]);
               return {
@@ -599,7 +641,9 @@ async function performCopilotChat(
                   kind: "asset",
                   id: group.id,
                   label: group.name,
-                  href: "/commissioning",
+                  href:
+                    "/commissioning?" +
+                    new URLSearchParams({ projectId, asset: group.id }),
                 })),
               );
               return {

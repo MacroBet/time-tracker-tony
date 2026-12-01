@@ -5,7 +5,9 @@ import {
   type AssistantInline,
 } from "@/lib/assistant-markdown";
 
-function inline(nodes: AssistantInline[]): ReactNode[] {
+type LinkAccess = (href: string) => boolean;
+
+function inline(nodes: AssistantInline[], canFollow?: LinkAccess): ReactNode[] {
   return nodes.map((node, index) => {
     if (node.type === "text") return node.text;
     if (node.type === "break") return <br key={index} />;
@@ -21,11 +23,14 @@ function inline(nodes: AssistantInline[]): ReactNode[] {
     if (node.type === "strong")
       return (
         <strong key={index} className="font-semibold">
-          {inline(node.children)}
+          {inline(node.children, canFollow)}
         </strong>
       );
-    if (node.type === "em") return <em key={index}>{inline(node.children)}</em>;
+    if (node.type === "em")
+      return <em key={index}>{inline(node.children, canFollow)}</em>;
     if (node.type === "link") {
+      if (canFollow && !canFollow(node.href))
+        return <span key={index}>{inline(node.children, canFollow)}</span>;
       const external = /^(?:https?:)?\/\//iu.test(node.href);
       return (
         <a
@@ -40,7 +45,7 @@ function inline(nodes: AssistantInline[]): ReactNode[] {
             : {})}
           className="rounded-sm text-blue-700 underline underline-offset-2 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
         >
-          {inline(node.children)}
+          {inline(node.children, canFollow)}
         </a>
       );
     }
@@ -48,10 +53,10 @@ function inline(nodes: AssistantInline[]): ReactNode[] {
   });
 }
 
-function blocks(nodes: AssistantBlock[]): ReactNode[] {
+function blocks(nodes: AssistantBlock[], canFollow?: LinkAccess): ReactNode[] {
   return nodes.map((node, index) => {
     if (node.type === "paragraph")
-      return <p key={index}>{inline(node.children)}</p>;
+      return <p key={index}>{inline(node.children, canFollow)}</p>;
     if (node.type === "heading")
       return createElement(
         `h${node.level}`,
@@ -59,7 +64,7 @@ function blocks(nodes: AssistantBlock[]): ReactNode[] {
           key: index,
           className: `font-semibold leading-snug ${node.level <= 2 ? "text-base" : "text-sm"}`,
         },
-        inline(node.children),
+        inline(node.children, canFollow),
       );
     if (node.type === "rule")
       return <hr key={index} className="border-slate-200" />;
@@ -69,7 +74,7 @@ function blocks(nodes: AssistantBlock[]): ReactNode[] {
           key={index}
           className="space-y-2 border-l border-slate-300 pl-3 text-slate-700"
         >
-          {blocks(node.children)}
+          {blocks(node.children, canFollow)}
         </blockquote>
       );
     if (node.type === "code")
@@ -88,7 +93,7 @@ function blocks(nodes: AssistantBlock[]): ReactNode[] {
     if (node.type === "list") {
       const items = node.items.map((item, itemIndex) => (
         <li key={itemIndex} className="space-y-2 pl-1">
-          {blocks(item)}
+          {blocks(item, canFollow)}
         </li>
       ));
       return node.ordered ? (
@@ -127,7 +132,7 @@ function blocks(nodes: AssistantBlock[]): ReactNode[] {
                     style={{ textAlign: node.align[column] }}
                     className="min-w-28 border-b border-slate-200 px-3 py-2 align-top font-semibold"
                   >
-                    {inline(cell)}
+                    {inline(cell, canFollow)}
                   </th>
                 ))}
               </tr>
@@ -144,7 +149,7 @@ function blocks(nodes: AssistantBlock[]): ReactNode[] {
                       style={{ textAlign: node.align[column] }}
                       className="min-w-28 px-3 py-2 align-top"
                     >
-                      {inline(cell)}
+                      {inline(cell, canFollow)}
                     </td>
                   ))}
                 </tr>
@@ -160,12 +165,14 @@ function blocks(nodes: AssistantBlock[]): ReactNode[] {
 /** Untrusted Markdown renders as React text/elements, never raw HTML. */
 export const AssistantMarkdown = memo(function AssistantMarkdown({
   text,
+  canFollow,
 }: {
   text: string;
+  canFollow?: LinkAccess;
 }) {
   return (
     <div className="min-w-0 space-y-3 break-words text-sm leading-6 [overflow-wrap:anywhere]">
-      {blocks(parseAssistantMarkdown(text))}
+      {blocks(parseAssistantMarkdown(text), canFollow)}
     </div>
   );
 });
