@@ -70,6 +70,15 @@ export const assetSchema = z
     levelActivities: z.partialRecord(z.enum(LEVELS), key).optional(),
   })
   .strict();
+export const MAX_SCHEDULE_PREDECESSORS = 100;
+export const scheduleDependencySchema = z
+  .object({
+    activityId: key,
+    lagDays: z.number().int().min(0).max(365).default(0),
+  })
+  .strict();
+export type ScheduleDependency = z.infer<typeof scheduleDependencySchema>;
+
 export const scheduleSchema = z
   .object({
     activityId: key,
@@ -82,15 +91,8 @@ export const scheduleSchema = z
     notBefore: date,
     durationDays: z.number().int().min(1).max(3650).optional(),
     predecessors: z
-      .array(
-        z
-          .object({
-            activityId: key,
-            lagDays: z.number().int().min(0).max(365).default(0),
-          })
-          .strict(),
-      )
-      .max(100)
+      .array(scheduleDependencySchema)
+      .max(MAX_SCHEDULE_PREDECESSORS)
       .optional(),
     progress: z.number().min(0).max(100).optional(),
     worksheet: z

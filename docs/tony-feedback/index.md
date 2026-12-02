@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Dipendenze della bozza.** Predecessori e successori nella stessa sezione, lag nell’editor dell’attività salvata. [Richiesta, consegna e prove](intake-20261202-draft-dependencies.md).
+
 **2 dicembre · Nuova attività nello Schedule.** Nota facoltativa, bozza esplicita e apertura della riga appena salvata. [Richiesta, consegna e prove](intake-20261202-schedule-creation.md).
 
 **2 dicembre · Activity ID nel setup.** Codice modificabile prima di confermare la prima attività. [Richiesta, consegna e prove](intake-20261202-activity-id.md).

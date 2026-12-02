@@ -6,7 +6,10 @@ import {
   nextWorkday,
   workingDuration,
 } from "../src/lib/scheduling";
-import { mergeRegister } from "../src/lib/commissioning-import";
+import {
+  mergeRegister,
+  mergeScheduleActivity,
+} from "../src/lib/commissioning-import";
 import {
   commissioning,
   scheduleSchema,
@@ -129,6 +132,127 @@ test("missing links, cycles and dependency failures reject merges without alteri
   ]);
   assert(undated.errors.some((error) => error.includes("finish date")));
 });
+test("managed activity successors recalculate the target and preserve unrelated links and the target baseline", () => {
+  const saved = {
+    ...commissioning(),
+    schedule: recalculateSchedule([
+      {
+        activityId: "PRE",
+        name: "Delivery",
+        start: "2026-10-19",
+        durationDays: 2,
+      },
+      {
+        activityId: "OTHER",
+        name: "Inspection",
+        start: "2026-10-19",
+        durationDays: 1,
+      },
+      {
+        activityId: "POST",
+        name: "Start-up",
+        start: "2026-10-19",
+        durationDays: 1,
+        progress: 10,
+        predecessors: [{ activityId: "OTHER", lagDays: 1 }],
+      },
+    ]).schedule,
+  };
+  const snapshot = structuredClone(saved);
+  const activity: ScheduleActivity = {
+    activityId: "NEW",
+    name: "Install",
+    start: "2026-10-19",
+    durationDays: 1,
+    predecessors: [{ activityId: "PRE", lagDays: 0 }],
+  };
+  const created = mergeScheduleActivity(saved, activity, [
+    { activityId: "POST", lagDays: 0 },
+  ]);
+  assert.deepEqual(created.errors, []);
+  const scheduled = (id: string, rows = created.schedule) =>
+    rows.find((row) => row.activityId === id)!;
+  assert.equal(scheduled("NEW").start, "2026-10-21");
+  const successor = scheduled("POST");
+  assert.equal(successor.start, "2026-10-22");
+  assert.equal(successor.progress, 10);
+  assert.equal(successor.baselineStart, "2026-10-21");
+  assert.deepEqual(successor.predecessors, [
+    { activityId: "OTHER", lagDays: 1 },
+    { activityId: "NEW", lagDays: 0 },
+  ]);
+  assert(created.changes.includes("NEW → POST: successor added"));
+  assert.deepEqual(saved, snapshot);
+
+  const state = { ...saved, schedule: created.schedule };
+  const change = { activityId: "NEW", name: "Install and inspect" };
+  const legacy = mergeScheduleActivity(state, change);
+  assert.deepEqual(scheduled("POST", legacy.schedule), successor);
+  const delayed = mergeScheduleActivity(state, change, [
+    { activityId: "POST", lagDays: 2 },
+  ]);
+  assert.deepEqual(delayed.errors, []);
+  assert.equal(scheduled("POST", delayed.schedule).start, "2026-10-26");
+  assert.equal(scheduled("POST", delayed.schedule).baselineStart, "2026-10-21");
+  assert.equal(
+    scheduled("POST", delayed.schedule).predecessors?.[1].lagDays,
+    2,
+  );
+  assert(
+    delayed.changes.includes("NEW → POST: lag changed from 0 to 2 workdays"),
+  );
+  const cleared = mergeScheduleActivity(
+    { ...state, schedule: delayed.schedule },
+    change,
+    [],
+  );
+  assert.deepEqual(cleared.errors, []);
+  assert.equal(scheduled("POST", cleared.schedule).start, "2026-10-21");
+  assert.deepEqual(scheduled("POST", cleared.schedule).predecessors, [
+    { activityId: "OTHER", lagDays: 1 },
+  ]);
+  assert(cleared.changes.includes("NEW → POST: successor removed"));
+});
+
+test("invalid outgoing dependencies leave the original managed schedule intact", () => {
+  const saved = {
+    ...commissioning(),
+    schedule: recalculateSchedule([
+      {
+        activityId: "A",
+        name: "Delivery",
+        start: "2026-10-19",
+        durationDays: 1,
+      },
+      {
+        activityId: "B",
+        name: "Start-up",
+        start: "2026-10-19",
+        durationDays: 1,
+      },
+    ]).schedule,
+  };
+  const row: ScheduleActivity = {
+    activityId: "NEW",
+    name: "Install",
+    start: "2026-10-19",
+    durationDays: 1,
+    predecessors: [{ activityId: "A", lagDays: 0 }],
+  };
+  const link = (activityId: string) => ({ activityId, lagDays: 0 });
+  for (const [successors, error] of [
+    [[link("B"), link("B")], /duplicate successor/i],
+    [[link("B"), link("foreign-project-id")], /not found in this schedule/i],
+    [[link("NEW")], /cannot depend on itself/i],
+    [[link("A")], /cycle/i],
+  ] as const) {
+    const result = mergeScheduleActivity(saved, row, [...successors]);
+    assert.match(result.errors.join(" "), error);
+    assert.deepEqual(result.changes, []);
+    assert.equal(result.schedule, saved.schedule);
+  }
+});
+
 test("legacy finish-only records remain unchanged and baseline dates survive managed forecast revisions", () => {
   const legacy = {
     activityId: "Legacy",

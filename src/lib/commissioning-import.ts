@@ -7,9 +7,12 @@ import {
 } from "./scheduling";
 import {
   assetSchema,
+  MAX_SCHEDULE_PREDECESSORS,
   scheduleSchema,
   type Asset,
   type Commissioning,
+  type ScheduleActivity,
+  type ScheduleDependency,
 } from "./commissioning";
 
 export const registerImportSchema = z
@@ -25,6 +28,86 @@ export const registerImportSchema = z
     "No records or programme metadata to import",
   );
 export type RegisterImport = z.infer<typeof registerImportSchema>;
+
+/** Successors are stored as reciprocal predecessor entries on their target rows. */
+export function mergeScheduleActivity(
+  state: Commissioning,
+  activity: ScheduleActivity,
+  successors?: ScheduleDependency[],
+) {
+  const schedule = [activity];
+  if (!successors) return mergeRegister(state, { assets: [], schedule });
+
+  const desired = new Map(
+    successors.map((link) => [link.activityId, link.lagDays]),
+  );
+  const managed = new Set(state.schedule.map((row) => row.activityId));
+  const errors: string[] = [];
+  const relationshipChanges: string[] = [];
+  if (desired.size !== successors.length)
+    errors.push(`${activity.activityId}: duplicate successor.`);
+  for (const id of desired.keys()) {
+    if (id === activity.activityId)
+      errors.push(`${id}: an activity cannot depend on itself.`);
+    else if (!managed.has(id))
+      errors.push(
+        `${activity.activityId}: successor ${id} not found in this schedule.`,
+      );
+  }
+  for (const row of state.schedule) {
+    if (row.activityId === activity.activityId) continue;
+    const predecessors = row.predecessors ?? [];
+    const existing = predecessors.find(
+      (link) => link.activityId === activity.activityId,
+    );
+    const lagDays = desired.get(row.activityId);
+    if (lagDays === undefined ? !existing : existing?.lagDays === lagDays)
+      continue;
+
+    const next = predecessors.flatMap((link) => {
+      if (link.activityId !== activity.activityId) return [link];
+      return lagDays === undefined ? [] : [{ ...link, lagDays }];
+    });
+    if (!existing && lagDays !== undefined)
+      next.push({ activityId: activity.activityId, lagDays });
+    if (next.length > MAX_SCHEDULE_PREDECESSORS) {
+      errors.push(
+        `${row.activityId}: maximum ${MAX_SCHEDULE_PREDECESSORS} predecessors.`,
+      );
+      continue;
+    }
+    schedule.push({
+      activityId: row.activityId,
+      name: row.name,
+      predecessors: next,
+    });
+    const edge = `${activity.activityId} → ${row.activityId}`;
+    if (lagDays === undefined)
+      relationshipChanges.push(`${edge}: successor removed`);
+    else if (existing)
+      relationshipChanges.push(
+        `${edge}: lag changed from ${existing.lagDays} to ${lagDays} workdays`,
+      );
+    else
+      relationshipChanges.push(
+        `${edge}: successor added${lagDays ? ` (${lagDays} workdays lag)` : ""}`,
+      );
+  }
+
+  const result = errors.length
+    ? null
+    : mergeRegister(state, { assets: [], schedule });
+  if (!result || result.errors.length)
+    return {
+      errors: result?.errors ?? errors,
+      changes: [],
+      programmeId: state.programmeId,
+      assets: state.assets,
+      schedule: state.schedule,
+    };
+  return { ...result, changes: [...result.changes, ...relationshipChanges] };
+}
+
 function equivalent(a: unknown, b: unknown): boolean {
   const canonical = (v: unknown): unknown =>
     v && typeof v === "object"

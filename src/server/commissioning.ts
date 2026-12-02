@@ -29,10 +29,12 @@ import {
   hasModule,
   LEVELS,
   MODULES,
+  scheduleDependencySchema,
   scheduleSchema,
 } from "@/lib/commissioning";
 import {
   mergeRegister,
+  mergeScheduleActivity,
   registerImportSchema,
 } from "@/lib/commissioning-import";
 import {
@@ -56,6 +58,7 @@ const scheduleInput = z
     ...base,
     action: z.literal("schedule"),
     activity: scheduleSchema,
+    successors: z.array(scheduleDependencySchema).optional(),
     preview: z.boolean().default(false),
   })
   .strict();
@@ -410,13 +413,9 @@ export async function updateRegister(request: Request, projectId: string) {
         !!state.workingSchedule?.addedActivities.some(matches) ||
         !!source?.activities.some(matches);
     }
-    const registerData =
-      input.action === "schedule"
-        ? { assets: [], schedule: [input.activity] }
-        : input.data;
     const applicabilityErrors = assetTagEditErrors(
       state,
-      registerData.assets,
+      input.action === "schedule" ? [] : input.data.assets,
       data.tasks.filter((task) => task.projectId === projectId),
     );
     const result = duplicateActivityId
@@ -429,7 +428,9 @@ export async function updateRegister(request: Request, projectId: string) {
           assets: state.assets,
           schedule: state.schedule,
         }
-      : mergeRegister(state, registerData);
+      : input.action === "schedule"
+        ? mergeScheduleActivity(state, input.activity, input.successors)
+        : mergeRegister(state, input.data);
     result.errors.push(...applicabilityErrors);
     if (input.preview)
       return json({

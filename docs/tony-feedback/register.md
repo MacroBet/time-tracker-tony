@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Dipendenze della bozza.** Aggiunta di predecessori e successori nello Schedule gestito, con lag modificabile dopo la creazione. [Consegna e prove](intake-20261202-draft-dependencies.md).
+
 **2 dicembre · Nuova attività nello Schedule.** Revisione della bozza, errori visibili e apertura della nuova riga anche dalla vista Linked activity. [Consegna e prove](intake-20261202-schedule-creation.md).
 
 **2 dicembre · Activity ID nel setup.** Proposta automatica modificabile, anteprima con codice scelto e controllo dei duplicati. [Consegna e prove](intake-20261202-activity-id.md).

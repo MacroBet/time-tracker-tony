@@ -45,7 +45,9 @@ import {
   commissioning,
   filterTasks,
   hasModule,
+  MAX_SCHEDULE_PREDECESSORS,
   type ScheduleActivity,
+  type ScheduleDependency,
 } from "@/lib/commissioning";
 import { calendarDays, dayNumber, workingDuration } from "@/lib/scheduling";
 import { formatScheduleDate } from "@/lib/schedule-date";
@@ -93,6 +95,11 @@ type Preview = {
   errors: string[];
   activities: ScheduleActivity[];
 };
+const dependencyDirections = [
+  ["predecessor", "Predecessor"],
+  ["successor", "Successor"],
+] as const;
+type DependencyDirection = (typeof dependencyDirections)[number][0];
 const formatDate = (date: string) =>
   new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",
@@ -894,11 +901,26 @@ function ActivityEditor({
   const canConfirm =
     currentUser.role === "admin" || currentUser.role === "manager";
   const state = commissioning(project);
-  const [links, setLinks] = useState(activity.predecessors ?? []);
+  const [links, setLinks] = useState<
+    Record<DependencyDirection, ScheduleDependency[]>
+  >(() => ({
+    predecessor: activity.predecessors ?? [],
+    successor: creating
+      ? []
+      : state.schedule.flatMap((row) => {
+          const link = row.predecessors?.find(
+            ({ activityId }) => activityId === activity.activityId,
+          );
+          return link
+            ? [{ activityId: row.activityId, lagDays: link.lagDays }]
+            : [];
+        }),
+  }));
   const [preview, setPreview] = useState<Preview | null>(null);
   const [proposal, setProposal] = useState<{
     version: number;
     activity: ScheduleActivity;
+    successors: ScheduleDependency[];
     reason: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -919,6 +941,16 @@ function ActivityEditor({
   const reviewingCreation = creating && !!preview && !!proposal;
   const endpoint = `/api/projects/${project.id}/commissioning`;
   const createOnly = creating ? { createOnly: true } : {};
+  const activityChoices = state.schedule
+    .filter((row) => row.activityId !== activity.activityId)
+    .map((row) => ({
+      value: row.activityId,
+      label: `${row.activityId} · ${row.name}`,
+    }));
+  const linkCount = links.predecessor.length + links.successor.length;
+  const linkedIds = new Set(
+    [...links.predecessor, ...links.successor].map((link) => link.activityId),
+  );
   let referenceNumber = state.schedule.length + 1;
   while (
     state.schedule.some(
@@ -941,7 +973,7 @@ function ActivityEditor({
         ? activity.start
         : String(form.get("notBefore")),
       durationDays: Number(form.get("durationDays")),
-      predecessors: links,
+      predecessors: links.predecessor,
       progress:
         form.get("progress") === "" ? undefined : Number(form.get("progress")),
     };
@@ -956,6 +988,7 @@ function ActivityEditor({
     const data = {
       version: creating ? state.version : version,
       activity: next,
+      successors: links.successor,
       reason: String(form.get("reason")).trim(),
     };
     setBusy(true);
@@ -1025,6 +1058,25 @@ function ActivityEditor({
     setProposal(null);
     setError("");
   };
+  function changeLinks(
+    direction: DependencyDirection,
+    next: ScheduleDependency[],
+  ) {
+    invalidate();
+    setLinks((current) => ({ ...current, [direction]: next }));
+  }
+  function updateLink(
+    direction: DependencyDirection,
+    index: number,
+    patch: Partial<ScheduleDependency>,
+  ) {
+    changeLinks(
+      direction,
+      links[direction].map((link, i) =>
+        i === index ? { ...link, ...patch } : link,
+      ),
+    );
+  }
   const initialDuration =
     activity.durationDays ??
     (activity.start && activity.finish
@@ -1120,98 +1172,109 @@ function ActivityEditor({
               />
             </label>
           </div>
-          {state.schedule.some(
-            (row) => row.activityId !== activity.activityId,
-          ) && (
-            <details open={links.length > 0} className="border-t pt-3">
+          {activityChoices.length > 0 && (
+            <details open={linkCount > 0} className="border-t pt-3">
               <summary className="cursor-pointer min-h-11 text-sm font-medium">
                 Dependencies
-                {links.length ? ` (${links.length})` : " · optional"}
+                {linkCount ? ` (${linkCount})` : " · optional"}
               </summary>
               <fieldset className="space-y-3">
                 <legend className="sr-only">
-                  Finish-to-start predecessors
+                  Finish-to-start dependencies
                 </legend>
                 <p className="text-xs text-slate-600">
-                  Choose work that must finish before this activity can start.
-                  Dates update together when a linked activity moves.
+                  A predecessor finishes before this activity starts. A
+                  successor starts after it finishes.
                 </p>
-                {links.map((link, index) => (
-                  <div key={index} className="flex flex-wrap items-end gap-2">
-                    <label className="text-sm grow min-w-48">
-                      Predecessor
-                      <FieldSelect
-                        aria-label={`Predecessor ${index + 1}`}
-                        className="mt-1"
-                        required
-                        value={link.activityId}
-                        onValueChange={(selectedValue) => {
-                          invalidate();
-                          setLinks(
-                            links.map((p, i) =>
-                              i === index
-                                ? { ...p, activityId: selectedValue }
-                                : p,
-                            ),
-                          );
-                        }}
-                        options={[
-                          { value: "", label: "Choose activity" },
-                          ...state.schedule
-                            .filter((r) => r.activityId !== activity.activityId)
-                            .map((r) => ({
-                              value: r.activityId,
-                              label: `${r.activityId} · ${r.name}`,
-                            })),
-                        ]}
-                      />
-                    </label>
-                    <label className="text-sm w-32">
-                      Lag (workdays)
-                      <Input
-                        aria-label={`Lag ${index + 1}`}
-                        type="number"
-                        min={0}
-                        max={365}
-                        required
-                        value={link.lagDays}
-                        onChange={(e) => {
-                          invalidate();
-                          setLinks(
-                            links.map((p, i) =>
-                              i === index
-                                ? { ...p, lagDays: Number(e.target.value) }
-                                : p,
-                            ),
-                          );
-                        }}
-                      />
-                    </label>
+                {dependencyDirections.flatMap(([direction, label]) =>
+                  links[direction].map((link, index) => {
+                    const rowLabel = `${label} ${index + 1}`;
+                    return (
+                      <div
+                        key={`${direction}-${index}`}
+                        className={`grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 ${creating ? "" : "sm:grid-cols-[minmax(0,1fr)_8rem_auto]"}`}
+                      >
+                        <label
+                          className={`min-w-0 text-sm ${creating ? "" : "col-span-2 sm:col-span-1"}`}
+                        >
+                          {label}
+                          <FieldSelect
+                            aria-label={rowLabel}
+                            className="mt-1 w-full"
+                            required
+                            placeholder="Choose activity"
+                            value={link.activityId}
+                            onValueChange={(activityId) =>
+                              updateLink(direction, index, { activityId })
+                            }
+                            options={activityChoices.filter(
+                              ({ value }) =>
+                                value === link.activityId ||
+                                !linkedIds.has(value),
+                            )}
+                          />
+                        </label>
+                        {!creating && (
+                          <label className="min-w-0 text-sm">
+                            Lag (workdays)
+                            <Input
+                              aria-label={`${rowLabel} lag`}
+                              className="mt-1"
+                              type="number"
+                              min={0}
+                              max={365}
+                              required
+                              value={link.lagDays}
+                              onChange={(e) =>
+                                updateLink(direction, index, {
+                                  lagDays: Number(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-11"
+                          aria-label={`Remove ${direction} ${index + 1}`}
+                          onClick={() =>
+                            changeLinks(
+                              direction,
+                              links[direction].filter((_, i) => i !== index),
+                            )
+                          }
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      </div>
+                    );
+                  }),
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {dependencyDirections.map(([direction]) => (
                     <Button
+                      key={direction}
                       type="button"
-                      variant="ghost"
-                      aria-label={`Remove predecessor ${index + 1}`}
-                      onClick={() => {
-                        invalidate();
-                        setLinks(links.filter((_, i) => i !== index));
-                      }}
+                      variant="outline"
+                      className="min-h-11"
+                      disabled={
+                        linkCount >= activityChoices.length ||
+                        (direction === "predecessor" &&
+                          links.predecessor.length >= MAX_SCHEDULE_PREDECESSORS)
+                      }
+                      onClick={() =>
+                        changeLinks(direction, [
+                          ...links[direction],
+                          { activityId: "", lagDays: 0 },
+                        ])
+                      }
                     >
-                      <X className="size-4" />
+                      Add {direction}
                     </Button>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={links.length >= 100 || state.schedule.length === 0}
-                  onClick={() => {
-                    invalidate();
-                    setLinks([...links, { activityId: "", lagDays: 0 }]);
-                  }}
-                >
-                  Add predecessor
-                </Button>
+                  ))}
+                </div>
               </fieldset>
             </details>
           )}
@@ -1293,6 +1356,26 @@ function ActivityEditor({
                 {calculated.start} → {calculated.finish}
               </strong>
             </p>
+          )}
+          {creating && linkCount > 0 && (
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              {dependencyDirections.map(([direction, label]) => {
+                const references =
+                  direction === "predecessor"
+                    ? proposal.activity.predecessors
+                    : proposal.successors;
+                return references?.length ? (
+                  <div key={direction}>
+                    <dt className="text-slate-600">{label}s</dt>
+                    <dd className="break-words font-medium">
+                      {references
+                        .map(({ activityId }) => activityId)
+                        .join(", ")}
+                    </dd>
+                  </div>
+                ) : null;
+              })}
+            </dl>
           )}
           {creating && proposal.reason && (
             <p className="break-words text-sm text-slate-600">
