@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Activity ID nel setup.** Codice modificabile prima di confermare la prima attività. [Richiesta, consegna e prove](intake-20261202-activity-id.md).
+
 **2 dicembre · Ordine della Dashboard.** Attività, tag, curva e issue nella vista Overview. [Richiesta, consegna e prove](intake-20261202-dashboard-order.md).
 
 **2 dicembre · Import, export e scansione asset.** Un solo pannello, verifica con posizione nel file e template in fondo. [Richiesta, regole e prove](intake-20261202-asset-file-scan.md).

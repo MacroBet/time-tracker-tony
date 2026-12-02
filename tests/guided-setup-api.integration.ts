@@ -74,11 +74,13 @@ test("guided setup previews one schedule activity, resumes the same project and 
     );
   }
   const state = await project();
+  const activityId = "CX-0010a";
   const payload = {
     action: "schedule",
+    createOnly: true,
     version: state.version,
     activity: {
-      activityId: "FT-00001",
+      activityId: `  ${activityId}  `,
       name: "Inspect first air handling unit",
     },
     reason: "First schedule activity reviewed in guided project setup.",
@@ -88,7 +90,9 @@ test("guided setup previews one schedule activity, resumes the same project and 
     preview: true,
   });
   assert.equal(preview.status, 200);
-  assert.deepEqual((await preview.json()).errors, []);
+  const proposal = await preview.json();
+  assert.deepEqual(proposal.errors, []);
+  assert.equal(proposal.activities[0].activityId, activityId);
   assert.deepEqual((await project()).schedule, []);
   const saved = await request(base + "/commissioning", admin, "PATCH", payload);
   assert.equal(saved.status, 200);
@@ -96,10 +100,34 @@ test("guided setup previews one schedule activity, resumes the same project and 
     (await request(base + "/commissioning", admin, "PATCH", payload)).status,
     409,
   );
+  const afterSave = await project();
   assert.deepEqual(
-    (await project()).schedule.map((row) => [row.activityId, row.name]),
-    [["FT-00001", payload.activity.name]],
+    afterSave.schedule.map((row) => [row.activityId, row.name]),
+    [[activityId, payload.activity.name]],
   );
+  const duplicate = {
+    ...payload,
+    version: afterSave.version,
+    activity: { activityId: activityId.toLowerCase(), name: "Unexpected edit" },
+  };
+  const duplicatePreview = await request(
+    base + "/commissioning",
+    admin,
+    "PATCH",
+    {
+      ...duplicate,
+      preview: true,
+    },
+  );
+  assert.equal(duplicatePreview.status, 200);
+  const blocked = await duplicatePreview.json();
+  assert.match(blocked.errors.join(" "), /activity id already exists/i);
+  assert.deepEqual(blocked.changes, []);
+  assert.equal(
+    (await request(base + "/commissioning", admin, "PATCH", duplicate)).status,
+    409,
+  );
+  assert.deepEqual(await project(), afterSave);
   assert.equal(
     (await (await request("/api/projects", admin, "POST", input)).json()).id,
     id,

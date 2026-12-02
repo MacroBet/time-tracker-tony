@@ -132,6 +132,7 @@ export async function updateRegister(request: Request, projectId: string) {
           ...base,
           action: z.literal("schedule"),
           activity: scheduleSchema,
+          createOnly: z.literal(true).optional(),
           preview: z.boolean().default(false),
         })
         .strict(),
@@ -382,6 +383,24 @@ export async function updateRegister(request: Request, projectId: string) {
       inventoryBatches: result.batches,
     };
   } else {
+    let duplicateActivityId = false;
+    if (input.action === "schedule" && input.createOnly) {
+      const source = state.sourceProgrammeSummary
+        ? await loadProgrammeSourceIndex(projectId, user.id)
+        : undefined;
+      requireCondition(
+        source?.summary.sha256 === state.sourceProgrammeSummary?.sha256,
+        409,
+        "The source schedule changed or could not be loaded. Refresh and preview again.",
+      );
+      const code = input.activity.activityId.toUpperCase();
+      const matches = (row: { activityId: string }) =>
+        row.activityId.trim().toUpperCase() === code;
+      duplicateActivityId =
+        state.schedule.some(matches) ||
+        !!state.workingSchedule?.addedActivities.some(matches) ||
+        !!source?.activities.some(matches);
+    }
     const registerData =
       input.action === "schedule"
         ? { assets: [], schedule: [input.activity] }
@@ -391,7 +410,17 @@ export async function updateRegister(request: Request, projectId: string) {
       registerData.assets,
       data.tasks.filter((task) => task.projectId === projectId),
     );
-    const result = mergeRegister(state, registerData);
+    const result = duplicateActivityId
+      ? {
+          changes: [],
+          errors: [
+            "Activity ID already exists in this project. Choose a different ID.",
+          ],
+          programmeId: state.programmeId,
+          assets: state.assets,
+          schedule: state.schedule,
+        }
+      : mergeRegister(state, registerData);
     result.errors.push(...applicabilityErrors);
     if (input.preview)
       return json({
@@ -402,7 +431,11 @@ export async function updateRegister(request: Request, projectId: string) {
         schedule: result.schedule.length,
         activities: input.action === "schedule" ? result.schedule : undefined,
       });
-    requireCondition(!result.errors.length, 400, result.errors.join(" "));
+    requireCondition(
+      !result.errors.length,
+      duplicateActivityId ? 409 : 400,
+      result.errors.join(" "),
+    );
     changes = result.changes;
     next = {
       ...next,

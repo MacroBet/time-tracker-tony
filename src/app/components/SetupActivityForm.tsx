@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import type { Project } from "@/lib/domain";
 import { commissioning, type ScheduleActivity } from "@/lib/commissioning";
@@ -29,6 +29,7 @@ export function SetupActivityForm({
   const [ai, setAI] = useState(initialAI);
   const [brief, setBrief] = useState("");
   const [name, setName] = useState("");
+  const [activityId, setActivityId] = useState<string | null>(null);
   const [start, setStart] = useState("");
   const [finish, setFinish] = useState("");
   const [notice, setNotice] = useState("");
@@ -49,6 +50,7 @@ export function SetupActivityForm({
   const code = nextWorkingActivityCode(
     state.schedule.map((row) => row.activityId),
   );
+  const activityIdField = useId();
   const reason = "First schedule activity reviewed in guided project setup.";
   const missingYear = dateNeedingYear(brief);
   async function perform(
@@ -134,7 +136,7 @@ export function SetupActivityForm({
     setNotice("");
     void perform("preview", async () => {
       const activity: ScheduleActivity = {
-        activityId: code,
+        activityId: activityId?.trim() || code,
         name: name.trim(),
         ...(start ? { start } : {}),
         ...(finish ? { finish } : {}),
@@ -146,6 +148,7 @@ export function SetupActivityForm({
           method: "PATCH",
           body: JSON.stringify({
             action: "schedule",
+            createOnly: true,
             version,
             activity,
             reason,
@@ -165,6 +168,7 @@ export function SetupActivityForm({
           method: "PATCH",
           body: JSON.stringify({
             action: "schedule",
+            createOnly: true,
             version: preview.version,
             activity: preview.activity,
             reason,
@@ -243,7 +247,13 @@ export function SetupActivityForm({
             <div>
               <dt className="text-slate-600">Activity</dt>
               <dd className="mt-1 break-words font-medium">
-                {preview.activity.activityId} · {preview.activity.name}
+                {preview.activity.name}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-600">Activity ID</dt>
+              <dd className="mt-1 break-words font-medium">
+                {preview.activity.activityId}
               </dd>
             </div>
             <div>
@@ -306,6 +316,29 @@ export function SetupActivityForm({
                 placeholder="Inspect the air handling unit"
               />
             </label>
+            <div className="space-y-1 sm:col-span-2">
+              <label htmlFor={activityIdField} className="block text-sm">
+                Activity ID
+              </label>
+              <Input
+                id={activityIdField}
+                className="sm:max-w-xs"
+                value={activityId ?? code}
+                placeholder={code}
+                maxLength={150}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoComplete="off"
+                aria-describedby={`${activityIdField}-help`}
+                onChange={(e) => setActivityId(e.target.value)}
+              />
+              <p
+                id={`${activityIdField}-help`}
+                className="text-sm text-slate-600"
+              >
+                Enter your own ID or leave the field blank to use {code}.
+              </p>
+            </div>
             <label className="space-y-1 text-sm">
               Planned start (optional)
               <Input
@@ -336,10 +369,6 @@ export function SetupActivityForm({
               full date before saving, or leave the activity unscheduled.
             </p>
           )}
-          <p className="text-sm text-slate-600">
-            FieldTrack will assign activity ID <strong>{code}</strong>. You can
-            add dates later in Schedule.
-          </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy || !name.trim() || !isOnline}>
               {pending === "preview" ? "Checking…" : "Preview activity"}
