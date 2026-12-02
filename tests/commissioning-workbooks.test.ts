@@ -11,7 +11,11 @@ import {
 } from "../src/lib/bim-progress";
 import { equipmentRaciDraftSchema } from "../src/lib/equipment-raci";
 import { readEquipmentRaciWorkbook } from "../src/lib/equipment-raci-xlsx";
-import { readInventoryWorkbook } from "../src/lib/inventory-xlsx";
+import {
+  readInventoryWorkbook,
+  scanInventoryWorkbook,
+} from "../src/lib/inventory-xlsx";
+import { scanInventoryJson } from "../src/lib/inventory-batch";
 import { commissioning, type Asset } from "../src/lib/commissioning";
 import { deleteAssetPreview } from "../src/lib/asset-register-mutations";
 import { scopeData } from "../src/lib/permissions";
@@ -260,21 +264,22 @@ test("matrix keeps both L1 stage names and the source party without conferring a
   assert.equal(profile.tags[2].steps[0].required, false);
   assert.ok(warnings.some((w) => w.includes("Close Out")));
 });
+const inventoryHeaders = [
+  "Commissionable Asset",
+  "Product/System",
+  "Location / Area",
+  "Discipline",
+  "FR Zone",
+  "Room",
+  "QCx Tagged",
+];
+const pump = ["P-01.", "Pump", "West", "M", "Phase 1", "W2", "Yes"];
+
 test("inventory source retains repeated names, stable identities and no implicit tag levels", async () => {
-  const inventoryHeaders = [
-    "Commissionable Asset",
-    "Product/System",
-    "Location / Area",
-    "Discipline",
-    "FR Zone",
-    "Room",
-    "QCx Tagged",
-  ];
-  const row = ["P-01", "Pump", "West", "M", "Phase 1", "W2", "Yes"];
   const bytes = sheet("Simplified list", [
     inventoryHeaders,
-    row,
-    row,
+    pump,
+    pump,
     ["Planning note"],
   ]);
   const { assets, notes } = await readInventoryWorkbook(bytes, "p");
@@ -286,4 +291,131 @@ test("inventory source retains repeated names, stable identities and no implicit
   assert.notEqual(assets[0].id, assets[1].id);
   assert.deepEqual((await readInventoryWorkbook(bytes, "p")).assets, assets);
   assert.throws(() => parseAssetXlsx(bytes), /header|column/i);
+  const { data, diagnostics } = await scanInventoryWorkbook(bytes, "p", assets);
+  assert.deepEqual(data, { assets, notes });
+  assert.equal(assets[0].name, "P-01.");
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "Row 2" &&
+        issue.severity === "warning" &&
+        /full stop/.test(issue.message),
+    ),
+  );
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "Row 3" &&
+        issue.severity === "warning" &&
+        /duplicate of row 2/i.test(issue.message),
+    ),
+  );
+});
+
+test("inventory workbook scan locates blank rows, missing required values and register name clashes", async () => {
+  const bytes = sheet("Simplified list", [
+    inventoryHeaders,
+    pump,
+    [],
+    ["", "Pump", "West"],
+    ["P-02", "", "West"],
+  ]);
+  const { data, diagnostics } = await scanInventoryWorkbook(bytes, "p", [
+    { id: "another-id", name: "p-01." },
+  ]);
+  assert.equal(data, null);
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "Row 2" &&
+        issue.severity === "error" &&
+        /existing asset/.test(issue.message),
+    ),
+  );
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "Row 3" &&
+        issue.severity === "warning" &&
+        /blank row/i.test(issue.message),
+    ),
+  );
+  assert.deepEqual(
+    diagnostics.filter((issue) => /is blank/.test(issue.message)),
+    [
+      {
+        severity: "error",
+        location: "Row 4",
+        message: "Commissionable Asset is blank. Enter a value.",
+      },
+      {
+        severity: "error",
+        location: "Row 5",
+        message: "Product/System is blank. Enter a value.",
+      },
+    ],
+  );
+});
+
+test("inventory JSON scan locates duplicate IDs, blank values and links in add-only imports", () => {
+  const source = JSON.stringify({
+    assets: [
+      { ...asset, id: "pump-id." },
+      { ...asset, id: "pump-id.", name: " ", levels: ["L2"] },
+      null,
+    ],
+  });
+  const { data, diagnostics } = scanInventoryJson(source);
+  assert.equal(data, null);
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "assets[0]" &&
+        issue.severity === "warning" &&
+        /full stop/.test(issue.message),
+    ),
+  );
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "assets[1]" &&
+        issue.severity === "error" &&
+        /Duplicate asset IDs.*assets\[0\]/.test(issue.message),
+    ),
+  );
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "assets[1].name" &&
+        issue.severity === "error" &&
+        /Required value is blank/.test(issue.message),
+    ),
+  );
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "assets[1]" &&
+        issue.severity === "error" &&
+        /programme links/.test(issue.message),
+    ),
+  );
+  assert.ok(
+    diagnostics.some(
+      (issue) =>
+        issue.location === "assets[2]" &&
+        issue.severity === "error" &&
+        /Asset record is blank/.test(issue.message),
+    ),
+  );
+  assert.equal(
+    scanInventoryJson(JSON.stringify({ assets: [asset], schedule: [1] })).data,
+    null,
+  );
+  assert.deepEqual(
+    scanInventoryJson(JSON.stringify({ assets: [asset], schedule: [] })),
+    {
+      data: { assets: [asset], notes: [] },
+      diagnostics: [],
+    },
+  );
 });

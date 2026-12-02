@@ -1,10 +1,116 @@
 import { additionalProjectAssetReferences } from "./project-asset-references";
+import {
+  AssetScanDiagnostics,
+  jsonScanError,
+  scanAssetFields,
+  scanError,
+  type AssetFileScan,
+} from "./asset-file-scan";
 import { z } from "zod";
 import { assetSchema, type Asset, type Commissioning } from "./commissioning";
 import type { Task } from "./domain";
 
 const key = z.string().trim().min(1).max(150);
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/, "Use a SHA256 digest");
+const INVENTORY_ASSET_LIMIT = 10_000;
+
+export const inventoryAssetSchema = assetSchema.refine(
+  (asset) =>
+    !asset.levels.length &&
+    !asset.programmeActivityId &&
+    !asset.deliveryActivityId &&
+    !Object.keys(asset.levelActivities ?? {}).length &&
+    !asset.parentAssetId,
+  "Inventory batches add equipment only, without commissioning levels, hierarchy or programme links.",
+);
+
+export type InventoryScanData = { assets: Asset[]; notes: number[] };
+
+export function scanInventoryJson(
+  source: string,
+): AssetFileScan<InventoryScanData> {
+  let input: unknown;
+  try {
+    input = JSON.parse(source);
+  } catch (error) {
+    return { data: null, diagnostics: [jsonScanError(error, source)] };
+  }
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return {
+      data: null,
+      diagnostics: [scanError("Use a JSON object with an assets array.")],
+    };
+
+  const raw = input as Record<string, unknown>;
+  const diagnostics = new AssetScanDiagnostics();
+  const schedule = raw.schedule as { length?: number } | null | undefined;
+  if (schedule?.length || raw.programmeId !== undefined)
+    diagnostics.add(
+      scanError(
+        "Choose an inventory-only file without schedule records.",
+        raw.programmeId !== undefined ? "programmeId" : "schedule",
+      ),
+    );
+  if (
+    !Array.isArray(raw.assets) ||
+    !raw.assets.length ||
+    raw.assets.length > INVENTORY_ASSET_LIMIT
+  ) {
+    diagnostics.add(
+      scanError("Include between 1 and 10,000 equipment records.", "assets"),
+    );
+    return { data: null, diagnostics: diagnostics.list() };
+  }
+
+  const assets: Asset[] = [];
+  const seenIds = new Map<string, string>();
+  raw.assets.forEach((entry: unknown, index) => {
+    const location = `assets[${index}]`;
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      diagnostics.add(
+        scanError(
+          entry === null
+            ? "Asset record is blank. Enter an asset or remove this record."
+            : "Use an asset object for this record.",
+          location,
+        ),
+      );
+      return;
+    }
+
+    const fields = entry as Record<string, unknown>;
+    diagnostics.addAll(scanAssetFields(fields, location, seenIds));
+    const parsed = inventoryAssetSchema.safeParse(fields);
+    if (parsed.success) {
+      assets.push(parsed.data);
+      return;
+    }
+    for (const issue of parsed.error.issues) {
+      const field = issue.path[0];
+      const value = typeof field === "string" ? fields[field] : undefined;
+      const blank =
+        (field === "id" || field === "name" || field === "equipmentType") &&
+        (value == null || (typeof value === "string" && !value.trim()));
+      const path =
+        location +
+        issue.path
+          .map((part) =>
+            typeof part === "number" ? `[${part}]` : `.${String(part)}`,
+          )
+          .join("");
+      diagnostics.add(
+        scanError(
+          blank ? "Required value is blank. Enter a value." : issue.message,
+          path,
+        ),
+      );
+    }
+  });
+  return {
+    data: diagnostics.hasErrors ? null : { assets, notes: [] },
+    diagnostics: diagnostics.list(),
+  };
+}
 
 /** A bounded add-only import. Commissioning work and programme links are separate. */
 export const inventoryApplySchema = z
@@ -12,7 +118,7 @@ export const inventoryApplySchema = z
     batchId: key,
     sourceSha256: sha256,
     payloadSha256: sha256,
-    assets: z.array(assetSchema).min(1).max(10000),
+    assets: z.array(inventoryAssetSchema).min(1).max(INVENTORY_ASSET_LIMIT),
   })
   .strict()
   .superRefine((input, ctx) => {
@@ -25,19 +131,6 @@ export const inventoryApplySchema = z
           message: "Duplicate asset ID",
         });
       seen.add(asset.id);
-      if (
-        asset.levels.length ||
-        asset.programmeActivityId ||
-        asset.deliveryActivityId ||
-        Object.keys(asset.levelActivities ?? {}).length ||
-        asset.parentAssetId
-      )
-        ctx.addIssue({
-          code: "custom",
-          path: ["assets", index],
-          message:
-            "Inventory batches add equipment only, without commissioning levels, hierarchy or programme links.",
-        });
     });
   });
 

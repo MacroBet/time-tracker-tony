@@ -10,6 +10,7 @@ import {
   exportRegisterJson,
   parseAssetCsv,
   parseRegisterFile,
+  scanRegisterFile,
 } from "../src/lib/asset-transfer";
 import {
   mergeRegister,
@@ -142,6 +143,145 @@ test("CSV rejects duplicate IDs, bad headers, mismatched rows and malformed quot
   );
   assert.throws(() => parseAssetCsv(`${header}\nA,One,AHU,L21`), /CSV row 2/);
   assert.throws(() => parseAssetCsv(`${header}\n`), /at least one asset/);
+});
+
+test("CSV scan reports punctuation, blank rows and duplicate IDs at physical file lines", () => {
+  const rows = [
+    "id,name,equipmentType,levels,area",
+    'P.01.,"North ""pump""\r\nroom",Pump,L3,',
+    "",
+    "P.01.,Second pump,Pump,L3,",
+    "P.02,,Pump,L3,",
+    "P.03,South pump,Pump,L3",
+    "",
+  ];
+  const { data, diagnostics } = scanRegisterFile(
+    "register.csv",
+    "\uFEFF" + rows.join("\r\n"),
+  );
+  assert.equal(data, null);
+  assert.deepEqual(
+    diagnostics.map(({ severity, location }) => [severity, location]),
+    [
+      ["warning", "Line 2"],
+      ["warning", "Line 4"],
+      ["error", "Line 5"],
+      ["warning", "Line 5"],
+      ["error", "Line 6"],
+      ["error", "Line 7"],
+    ],
+  );
+  assert.match(diagnostics[0].message, /id ends with a full stop/);
+  assert.match(diagnostics[1].message, /Blank row skipped/);
+  assert.match(diagnostics[2].message, /first occurrence is at Line 2/);
+  assert.match(diagnostics[4].message, /name is blank/);
+  assert.match(diagnostics[5].message, /cells; expected 5/);
+  const warningOnly = scanRegisterFile(
+    "register.csv",
+    rows.slice(0, 2).join("\r\n"),
+  );
+  assert.equal(warningOnly.data?.assets[0].id, "P.01.");
+  assert.equal(warningOnly.diagnostics.length, 1);
+});
+
+test("CSV syntax errors report the physical line after multiline data", () => {
+  const scan = scanRegisterFile(
+    "register.csv",
+    'id,name,equipmentType,levels\nP1,"First\nline",Pump,L3\nP2,"Second"bad,Pump,L3',
+  );
+  assert.equal(scan.data, null);
+  assert.equal(scan.diagnostics[0].location, "Line 4");
+  assert.match(scan.diagnostics[0].message, /Invalid CSV quoting/);
+});
+
+test("CSV scan reports trailing blank records without treating a final newline as a row", () => {
+  const content = "id,name,equipmentType,levels\r\nP1,Pump,Pump,L3\r\n";
+  assert.deepEqual(scanRegisterFile("register.csv", content).diagnostics, []);
+  const scan = scanRegisterFile("register.csv", content + ",,,\r\n");
+  assert.equal(scan.data?.assets.length, 1);
+  assert.deepEqual(scan.diagnostics, [
+    { severity: "warning", location: "Line 3", message: "Blank row skipped." },
+  ]);
+});
+
+test("JSON scan reports record paths and preserves advisory identifier punctuation", () => {
+  const row = { ...asset, id: "P.01.", programmeActivityId: "ACT.01" };
+  const source = JSON.stringify({
+    assets: [row, { ...row, name: "" }, {}],
+    schedule: [state.schedule[0], state.schedule[0]],
+  });
+  const scan = scanRegisterFile("register.JSON", source);
+  assert.equal(scan.data, null);
+  assert(
+    scan.diagnostics.some(
+      ({ location, message }) =>
+        location === "assets[1]" && message.includes("assets[0]"),
+    ),
+  );
+  assert(
+    scan.diagnostics.some(({ location }) => location === "assets[1].name"),
+  );
+  assert(scan.diagnostics.some(({ location }) => location === "assets[2].id"));
+  assert(
+    scan.diagnostics.some(
+      ({ location, message }) =>
+        location === "schedule[1]" && message.includes("schedule[0]"),
+    ),
+  );
+
+  const warningOnly = scanRegisterFile(
+    "register.json",
+    JSON.stringify({ assets: [row] }),
+  );
+  assert.equal(warningOnly.data?.assets[0].id, "P.01.");
+  assert.equal(warningOnly.diagnostics.length, 1);
+  assert.equal(warningOnly.diagnostics[0].severity, "warning");
+
+  const invalid = scanRegisterFile(
+    "register.json",
+    '{\n  "assets": [\n    invalid\n  ]\n}',
+  );
+  assert.equal(invalid.data, null);
+  assert.equal(invalid.diagnostics[0].location, "Line 3");
+  const truncated = scanRegisterFile("register.json", '{\n  "assets": [\n');
+  assert.equal(truncated.diagnostics[0].location, "Line 3");
+});
+
+test("JSON scanning bounds issue details and reports over-limit collections before row validation", () => {
+  const rows = Array.from({ length: 140 }, (_, i) => ({
+    id: `P${i}.`,
+    name: "",
+    equipmentType: "Pump",
+    levels: [],
+  }));
+  const scan = scanRegisterFile(
+    "register.json",
+    JSON.stringify({ assets: rows }),
+  );
+  assert.equal(scan.data, null);
+  for (const severity of ["error", "warning"] as const) {
+    const findings = scan.diagnostics.filter(
+      (issue) => issue.severity === severity,
+    );
+    assert.equal(findings.length, 101);
+    assert.equal(
+      findings.reduce((count, item) => count + (item.count ?? 1), 0),
+      140,
+    );
+    assert.match(findings.at(-1)?.message ?? "", /40 more/);
+  }
+  const oversized = scanRegisterFile(
+    "register.json",
+    JSON.stringify({
+      assets: Array(10001).fill(null),
+      schedule: Array(15001).fill(null),
+    }),
+  );
+  assert.equal(oversized.data, null);
+  assert.deepEqual(
+    oversized.diagnostics.map(({ location }) => location),
+    ["assets", "schedule"],
+  );
 });
 
 test("complete JSON register is importable and cannot overwrite an existing baseline", () => {

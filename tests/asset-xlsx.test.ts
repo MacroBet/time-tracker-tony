@@ -4,6 +4,7 @@ import { strToU8, strFromU8, unzipSync, zipSync } from "fflate";
 import {
   exportAssetXlsxTemplate,
   parseAssetXlsx,
+  scanAssetXlsx,
   XLSX_LIMITS,
 } from "../src/lib/asset-xlsx";
 import { assetSchema } from "../src/lib/commissioning";
@@ -194,8 +195,46 @@ test("XLSX rejects ambiguous sheets, formulas (including namespaced), external l
       ),
     ),
   ];
-  for (const variant of variants)
+  for (const variant of variants) {
     assert.throws(() => parseAssetXlsx(workbook(undefined, variant)));
+    const scan = scanAssetXlsx(workbook(undefined, variant));
+    assert.equal(scan.data, null);
+    assert.equal(scan.diagnostics[0].severity, "error");
+  }
+});
+
+test("XLSX scan uses worksheet coordinates for gaps, blank fields and duplicate IDs", () => {
+  const sourceRows = [
+    { row: 1, values: header },
+    { row: 2, values: ["P.01.", "First pump", "Pump", "L3"] },
+    { row: 3, values: ["", "", "", ""] },
+    { row: 4, values: ["P.01.", "", "Pump", "L3"] },
+    { row: 7, values: ["P.02", "Second pump", "", "L3"] },
+  ];
+  const bytes = workbook([], {
+    "xl/worksheets/sheet1.xml": `<worksheet xmlns="${ns}"><sheetData>${sourceRows
+      .map(({ row, values }) => `<row r="${row}">${cells(values, row)}</row>`)
+      .join("")}</sheetData></worksheet>`,
+  });
+  const scan = scanAssetXlsx(bytes);
+  assert.equal(scan.data, null);
+  assert.deepEqual(
+    scan.diagnostics.map(({ severity, location }) => [severity, location]),
+    [
+      ["warning", "Row 2"],
+      ["warning", "Row 3"],
+      ["error", "Row 4"],
+      ["warning", "Row 4"],
+      ["error", "Row 4"],
+      ["warning", "Rows 5–6"],
+      ["error", "Row 7"],
+    ],
+  );
+  assert.match(scan.diagnostics[2].message, /first occurrence is at Row 2/);
+  assert.match(scan.diagnostics[4].message, /name is blank/);
+  assert.match(scan.diagnostics[6].message, /equipmentType is blank/);
+  const warningOnly = scanAssetXlsx(workbook([sourceRows[1].values]));
+  assert.equal(warningOnly.data?.assets[0].id, "P.01.");
 });
 
 test("XLSX shares strict asset headers, schema and duplicate-ID checks without numeric ID coercion", () => {
@@ -228,6 +267,9 @@ test("XLSX shares strict asset headers, schema and duplicate-ID checks without n
   const numeric = changedPart("xl/worksheets/sheet1.xml", (s) =>
     s.replace(/<c r="A2"[\s\S]*?<\/c>/, '<c r="A2"><v>1</v></c>'),
   );
+  const scan = scanAssetXlsx(workbook(undefined, numeric));
+  assert.equal(scan.data, null);
+  assert.equal(scan.diagnostics[0].location, "Cell A2");
   assert.throws(
     () => parseAssetXlsx(workbook(undefined, numeric)),
     /must contain text/,

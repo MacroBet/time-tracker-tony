@@ -1,21 +1,25 @@
-import { readInventoryWorkbook } from "./inventory-xlsx";
+import { scanError } from "./asset-file-scan";
+import type { Asset } from "./commissioning";
+import { scanInventoryWorkbook } from "./inventory-xlsx";
 
 self.onmessage = async (
-  event: MessageEvent<{ buffer: ArrayBuffer; projectId: string }>,
+  event: MessageEvent<{
+    buffer: ArrayBuffer;
+    projectId: string;
+    existingAssets?: Pick<Asset, "id" | "name">[];
+  }>,
 ) => {
   try {
     self.postMessage({
-      result: await readInventoryWorkbook(
+      result: await scanInventoryWorkbook(
         new Uint8Array(event.data.buffer),
         event.data.projectId,
+        event.data.existingAssets,
       ),
     });
   } catch (error) {
     self.postMessage({
-      error:
-        error instanceof Error
-          ? error.message
-          : "The inventory workbook could not be read.",
+      result: { data: null, diagnostics: [scanError(error)] },
     });
   }
 };

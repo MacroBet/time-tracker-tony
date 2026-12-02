@@ -1,6 +1,6 @@
 "use client";
 import { FieldSelect } from "./ui/field-select";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { matchesCopilotAssetFilters } from "@/lib/copilot";
@@ -10,7 +10,6 @@ import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { Textarea } from "./ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -30,7 +29,6 @@ import {
   type ScheduleActivity,
 } from "@/lib/commissioning";
 import { type RegisterImport } from "@/lib/commissioning-import";
-import { exportAssetCsv, parseRegisterFile } from "@/lib/asset-transfer";
 import { assetFieldOptions, filterAssetRegister } from "@/lib/asset-register";
 import { duplicateAssetDraft } from "@/lib/asset-register-mutations";
 import { AssetRaciPanel } from "./EquipmentRaci";
@@ -47,7 +45,7 @@ import { ProjectGettingStarted } from "./ProjectGettingStarted";
 import { TagLevel } from "./TagLevel";
 import { TagWorkDialog } from "./TagWorkDialog";
 import { DocumentRequirementsEditor } from "./DocumentRequirements";
-import { InventoryBatchControls } from "./InventoryBatchControls";
+import { AssetTransferControls, RevisionReason } from "./AssetTransferControls";
 import { CommissioningReport, type ReportView } from "./CommissioningReport";
 import { useLinkedProject } from "./useLinkedProject";
 import { ProjectReportView } from "./ProjectReportView";
@@ -295,8 +293,7 @@ function ProjectWorkspace({
   const params = useSearchParams();
   const router = useRouter();
   const linkedAssetId = params.get("asset");
-  const { mutate, isOnline, currentUser, tasks, attachments, refreshData } =
-      useApp(),
+  const { mutate, isOnline, currentUser, tasks, attachments } = useApp(),
     state = useMemo(() => commissioning(project), [project]);
   const projectTasks = useMemo(
     () => tasks.filter((task) => task.projectId === project.id),
@@ -348,17 +345,23 @@ function ProjectWorkspace({
   const [transferOpen, setTransferOpen] = useState(false),
     [reportsOpen, setReportsOpen] = useState(reports),
     [historyOpen, setHistoryOpen] = useState(false),
+    [inventoryOpen, setInventoryOpen] = useState(false),
     [tagsAssetId, setTagsAssetId] = useState<string | null>(linkedAssetId),
     [generateOpen, setGenerateOpen] = useState(false);
   const editorHeading = useRef<HTMLHeadingElement>(null),
     previewHeading = useRef<HTMLHeadingElement>(null),
-    transferHeading = useRef<HTMLHeadingElement>(null),
+    transferHeading = useRef<HTMLElement>(null),
     tagsHeading = useRef<HTMLHeadingElement>(null);
   const generateDetails = useRef<HTMLDetailsElement>(null);
   const assetTrigger = useRef<HTMLButtonElement | null>(null);
+  const openTransfer = useCallback(() => {
+    setTransferOpen(true);
+    transferHeading.current?.scrollIntoView({ block: "start" });
+    transferHeading.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     const revealImport = () => {
-      if (window.location.hash === "#import-register") setTransferOpen(true);
+      if (window.location.hash === "#import-register") openTransfer();
     };
     const frame = window.requestAnimationFrame(revealImport);
     window.addEventListener("hashchange", revealImport);
@@ -366,7 +369,7 @@ function ProjectWorkspace({
       window.cancelAnimationFrame(frame);
       window.removeEventListener("hashchange", revealImport);
     };
-  }, []);
+  }, [openTransfer]);
   useEffect(() => {
     if (asset?.id) {
       editorHeading.current?.scrollIntoView({ block: "start" });
@@ -379,12 +382,6 @@ function ProjectWorkspace({
       previewHeading.current?.focus({ preventScroll: true });
     }
   }, [preview]);
-  useEffect(() => {
-    if (transferOpen) {
-      transferHeading.current?.scrollIntoView({ block: "start" });
-      transferHeading.current?.focus({ preventScroll: true });
-    }
-  }, [transferOpen]);
   useEffect(() => {
     if (tagsAssetId) {
       tagsHeading.current?.scrollIntoView({ block: "start" });
@@ -555,60 +552,6 @@ function ProjectWorkspace({
         },
       ],
     });
-  }
-  async function downloadAssetTemplate(format: "csv" | "xlsx") {
-    setBusy(true);
-    try {
-      const blob =
-        format === "xlsx"
-          ? new Blob(
-              [(await import("@/lib/asset-xlsx")).exportAssetXlsxTemplate()],
-              {
-                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-              },
-            )
-          : new Blob(["\uFEFF" + exportAssetCsv([])], {
-              type: "text/csv;charset=utf-8;",
-            });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `fieldtrack-assets-template.${format}`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      toast.error("Unable to prepare the template. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function downloadRegister(format: "json" | "csv") {
-    setBusy(true);
-    try {
-      const response = await fetch(`/api/projects/${project.id}/audit`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "export", format }),
-      });
-      if (!response.ok) {
-        const error = await response.json().catch(() => null);
-        throw new Error(
-          error?.error ?? "Export failed. Refresh the project and try again.",
-        );
-      }
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `asset-register-${project.id}.${format}`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.success(`${format.toUpperCase()} export downloaded`);
-      void refreshData().catch(() => {});
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Export failed");
-    } finally {
-      setBusy(false);
-    }
   }
   const inspectedAsset = state.assets.find((row) => row.id === tagsAssetId);
   const inspectedDocumentSummary =
@@ -1283,7 +1226,7 @@ function ProjectWorkspace({
             onAdd={addAsset}
             onEdit={openAsset}
             onInspect={setTagsAssetId}
-            onImport={() => setTransferOpen(true)}
+            onImport={openTransfer}
             onDuplicate={duplicateAsset}
           />
         )}
@@ -1547,127 +1490,22 @@ function ProjectWorkspace({
           onToggle={(event) => setTransferOpen(event.currentTarget.open)}
           className="rounded-xl border bg-white p-4 sm:p-5"
         >
-          <summary className="min-h-11 content-center cursor-pointer font-medium">
+          <summary
+            ref={transferHeading}
+            className="min-h-11 cursor-pointer content-center scroll-mt-52 font-medium"
+          >
             Import / export assets
           </summary>
-          <div className="mt-4 space-y-4">
-            <h3
-              ref={transferHeading}
-              tabIndex={-1}
-              className="text-sm font-medium focus:outline-none scroll-mt-52"
-            >
-              Use an existing asset register
-            </h3>
-            <p className="text-sm text-slate-600">
-              Excel (.xlsx) and CSV import equipment. JSON also includes
-              schedule activities. Include area and phase to filter the asset
-              list after import. You will review a preview before anything is
-              saved. Use one asset sheet with the template headers. Keep IDs and
-              other text columns as text; use YYYY-MM-DD or Excel date cells for
-              expected delivery. Paste values instead of formulas, and remove
-              external links.
-            </p>
-            <label className="block text-sm font-medium">
-              Choose Excel, CSV or JSON
-              <Input
-                className="mt-2 h-11"
-                type="file"
-                accept=".xlsx,.json,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json,text/csv"
-                disabled={busy || !isOnline}
-                onChange={async (event) => {
-                  const input = event.currentTarget;
-                  const file = input.files?.[0];
-                  if (!file) return;
-                  setBusy(true);
-                  try {
-                    if (file.size > 8 * 1024 * 1024)
-                      throw new Error("Maximum file size is 8 MB.");
-                    const payload = file.name.toLowerCase().endsWith(".xlsx")
-                      ? (await import("@/lib/asset-xlsx")).parseAssetXlsx(
-                          new Uint8Array(await file.arrayBuffer()),
-                          state.assets,
-                        )
-                      : parseRegisterFile(
-                          file.name,
-                          await file.text(),
-                          state.assets,
-                        );
-                    await stage(payload);
-                  } catch (error) {
-                    toast.error(
-                      error instanceof Error ? error.message : "Invalid file",
-                    );
-                  } finally {
-                    input.value = "";
-                    setBusy(false);
-                  }
-                }}
+          {transferOpen && (
+            <div className="mt-3">
+              <AssetTransferControls
+                key={project.id}
+                projectId={project.id}
+                state={state}
+                onAssetImported={setTagsAssetId}
               />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                className="min-h-11"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void downloadAssetTemplate("xlsx")}
-              >
-                Download blank Excel template
-              </Button>
-              <Button
-                className="min-h-11"
-                variant="outline"
-                disabled={busy}
-                onClick={() => void downloadAssetTemplate("csv")}
-              >
-                Download blank CSV template
-              </Button>
-              <Button
-                className="min-h-11"
-                variant="outline"
-                disabled={busy || !isOnline || !state.assets.length}
-                onClick={() => void downloadRegister("csv")}
-              >
-                Export assets CSV
-              </Button>
-              <Button
-                className="min-h-11"
-                variant="outline"
-                disabled={
-                  busy ||
-                  !isOnline ||
-                  (!(state.assets.length + state.schedule.length) &&
-                    !state.programmeId)
-                }
-                onClick={() => void downloadRegister("json")}
-              >
-                Export register JSON
-              </Button>
             </div>
-            <details className="text-sm">
-              <summary className="min-h-11 content-center cursor-pointer text-slate-700">
-                Supported columns & import rules
-              </summary>
-              <p className="mt-2 text-xs leading-5 text-slate-600">
-                CSV columns: id, clientAssetId, programmeId,
-                programmeActivityId, name, equipmentType, location, phase,
-                floor, area, discipline, parentAssetId, serialNumber, owner,
-                vendor, clientSupplied, levels, deliveryActivityId,
-                expectedDelivery, levelActivities. Separate required levels with
-                semicolons; use true / false / blank for supply. Stable IDs
-                update existing records. Existing baseline dates are protected.
-                Start from the CSV template for the correct headers. Schedule ID
-                applies to this project. Schedule Activity ID is a primary link
-                to an existing activity in this project; delivery and individual
-                tag links are separate.
-              </p>
-            </details>
-            <InventoryBatchControls
-              key={project.id}
-              projectId={project.id}
-              state={state}
-              embedded
-            />
-          </div>
+          )}
         </details>
       )}
       {canEdit &&
@@ -1940,11 +1778,25 @@ function ProjectWorkspace({
         </details>
       )}
       {canEdit && !reports && admin && (
-        <InventoryBatchControls
-          key={project.id}
-          projectId={project.id}
-          state={state}
-        />
+        <details
+          open={inventoryOpen}
+          onToggle={(event) => setInventoryOpen(event.currentTarget.open)}
+          className="rounded-xl border bg-white p-4 sm:p-5"
+        >
+          <summary className="min-h-11 cursor-pointer content-center font-semibold">
+            Import inventory
+          </summary>
+          {inventoryOpen && (
+            <div className="mt-3">
+              <AssetTransferControls
+                key={project.id}
+                projectId={project.id}
+                state={state}
+                inventoryOnly
+              />
+            </div>
+          )}
+        </details>
       )}
       {canEdit && !reports && admin && (
         <details className="rounded-xl border bg-white p-5">
@@ -2116,32 +1968,5 @@ function ScopedEquipmentStatus({
         </div>
       )}
     </section>
-  );
-}
-
-function RevisionReason({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="block text-sm font-medium">
-      Reason for this change
-      <Textarea
-        className="mt-2 min-h-16"
-        rows={2}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        minLength={10}
-        maxLength={1000}
-        required
-        placeholder="What changed, and why?"
-      />
-      <span className="mt-1 block text-xs font-normal text-slate-600">
-        At least 10 characters. Saved with your name in project history.
-      </span>
-    </label>
   );
 }

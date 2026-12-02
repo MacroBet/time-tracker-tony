@@ -1,7 +1,13 @@
 import { Unzip, UnzipInflate, strToU8, zipSync } from "fflate";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { ASSET_CSV_COLUMNS, parseAssetRows } from "./asset-transfer";
+import {
+  ASSET_CSV_COLUMNS,
+  parseAssetRows,
+  scanAssetRows,
+} from "./asset-transfer";
+import { scanError, type AssetFileScan } from "./asset-file-scan";
 import type { Asset } from "./commissioning";
+import type { RegisterImport } from "./commissioning-import";
 
 const MB = 1024 * 1024;
 export const XLSX_LIMITS = {
@@ -543,6 +549,26 @@ export function parseAssetXlsx(
         )
         .replaceAll("CSV", "XLSX"),
     );
+  }
+}
+
+export function scanAssetXlsx(
+  bytes: Uint8Array,
+  existingAssets: Asset[] = [],
+): AssetFileScan<RegisterImport> {
+  try {
+    const { table, sourceRows } = readRegisterWorksheet(bytes, "assets");
+    return scanAssetRows(table, existingAssets, sourceRows, "XLSX");
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const cell = /\bcell ([A-Z]+[1-9]\d*)\b/i.exec(message)?.[1];
+    const row = /\brow (\d+)\b/i.exec(message)?.[1];
+    return {
+      data: null,
+      diagnostics: [
+        scanError(error, cell ? `Cell ${cell}` : row ? `Row ${row}` : "File"),
+      ],
+    };
   }
 }
 
