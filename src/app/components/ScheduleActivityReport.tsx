@@ -18,7 +18,10 @@ import {
   scheduleAreaQuery,
   type ScheduleArea,
 } from "@/lib/schedule-area";
-import { DashboardProgrammeBriefing } from "./DashboardProgrammeBriefing";
+import {
+  DashboardProgrammeBriefing,
+  DashboardProgrammeIdentity,
+} from "./DashboardProgrammeBriefing";
 import { useOverviewMetrics } from "./OverviewMetrics";
 import {
   DashboardPanelLink,
@@ -29,7 +32,6 @@ import {
 import styles from "./DashboardOperations.module.css";
 import { DashboardLevelDates } from "./DashboardLevelDates";
 import { DashboardTagDelivery } from "./DashboardTagDelivery";
-import { BimOverview } from "./BimProgress";
 import type { DashboardMilestones } from "@/lib/dashboard-milestones";
 import { Button } from "./ui/button";
 
@@ -152,13 +154,10 @@ function ScheduleOverviewContent({
   onRetry?: () => void;
 }) {
   return (
-    <div className={styles.reviewSheet}>
-      <DashboardProgrammeBriefing
+    <section aria-label="Project overview" className={styles.reviewSheet}>
+      <DashboardProgrammeIdentity
         project={project}
-        result={snapshot?.data?.progress}
-        summary={snapshot?.data?.summary}
-        error={snapshot?.error}
-        onRetry={onRetry}
+        asOf={snapshot?.data?.progress.asOf}
       />
       <div className={styles.summaryPair}>
         <ScheduleActivitySummary
@@ -178,8 +177,14 @@ function ScheduleOverviewContent({
           />
         </div>
       )}
-      {showTags && <BimOverview project={project} />}
-    </div>
+      <DashboardProgrammeBriefing
+        project={project}
+        result={snapshot?.data?.progress}
+        summary={snapshot?.data?.summary}
+        error={snapshot?.error}
+        onRetry={onRetry}
+      />
+    </section>
   );
 }
 

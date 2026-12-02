@@ -1,8 +1,12 @@
-.brief {
+.brief,
+.identity {
   --ink: #143b35;
   --muted: #4a6159;
   --rule: #cad3c6;
   --paper: #fafaf4;
+  font-variant-numeric: tabular-nums;
+}
+.brief {
   --petrol: #113d36;
   --trace: #c1eaa6;
   --plan: #d6e5dc;
@@ -10,10 +14,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   color: var(--ink);
-  font-variant-numeric: tabular-nums;
   min-width: 0;
 }
-.brief ::selection {
+:is(.brief, .identity) ::selection {
   background: #d1e5b3;
   color: #173c32;
 }
@@ -45,7 +48,7 @@
 .actions a,
 .gap,
 .plotHeader,
-.plotHeader h3 a,
+.plotHeader a,
 .areaHead,
 .areaValue,
 .areaExpand,
@@ -102,7 +105,7 @@
 .actions > a:not(:first-of-type):hover {
   text-decoration: underline;
 }
-.brief :focus-visible {
+:is(.brief, .identity) :focus-visible {
   outline: 2px solid #176a53;
   outline-offset: 3px;
 }
@@ -121,19 +124,19 @@
   justify-content: space-between;
   margin-bottom: 0.95rem;
 }
-.plotHeader h3,
+.plotHeader :is(h2, h3),
 .areaHead h3 {
   font-size: 1.03rem;
   font-weight: 615;
   line-height: 1.25;
   letter-spacing: -0.014em;
 }
-.plotHeader h3 a {
+.plotHeader a {
   gap: 0.28rem;
   width: fit-content;
   min-height: 26px;
 }
-.plotHeader h3 a:hover,
+.plotHeader a:hover,
 .noChart button:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -599,7 +602,7 @@
     margin: 0;
   }
   .areaHead h3,
-  .plotHeader h3 {
+  .plotHeader :is(h2, h3) {
     font-size: 0.94rem;
   }
   .areaRow {

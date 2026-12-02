@@ -16,6 +16,7 @@ import { ProjectStart } from "./ProjectStart";
 import { DashboardScheduleOverview } from "./ScheduleActivityReport";
 import { DashboardTaskGraphics } from "./DashboardGraphics";
 import { DashboardIssueSummary } from "./DashboardIssueSummary";
+import { BimOverview } from "./BimProgress";
 import { canRequestDashboardView } from "@/lib/dashboard-view-context";
 
 const ExpandedDashboard = dynamic(
@@ -48,6 +49,8 @@ export function Overview() {
       </AppShell>
     );
   const tasks = data.tasks.filter((t) => t.projectId === project.id);
+  const panels = preferences.value.dashboardPanels;
+  const showTags = panels.includes("tags");
   return (
     <AppShell title="Dashboard" wide>
       <DashboardWorkspace
@@ -56,19 +59,14 @@ export function Overview() {
         onOpen={setReport}
       >
         <div className="space-y-5">
-          {preferences.value.dashboardPanels.includes("details") &&
-            canRequestDashboardView(data.currentUser, { kind: "issues" }) && (
-              <DashboardIssueSummary projectId={project.id} />
-            )}
-          <DashboardLayout panels={preferences.value.dashboardPanels}>
-            <DashboardScheduleOverview
-              project={project}
-              showTags={preferences.value.dashboardPanels.includes("tags")}
-            />
-            <DashboardPanel
-              id="summary"
-              panels={preferences.value.dashboardPanels}
-            >
+          <DashboardLayout panels={panels}>
+            <DashboardScheduleOverview project={project} showTags={showTags} />
+            {panels.includes("details") &&
+              canRequestDashboardView(data.currentUser, { kind: "issues" }) && (
+                <DashboardIssueSummary projectId={project.id} />
+              )}
+            {showTags && <BimOverview project={project} />}
+            <DashboardPanel id="summary" panels={panels}>
               <DashboardTaskGraphics
                 project={project}
                 tasks={tasks}
@@ -81,7 +79,7 @@ export function Overview() {
               <ExpandedDashboard
                 project={project}
                 tasks={tasks}
-                panels={preferences.value.dashboardPanels}
+                panels={panels}
                 setReport={setReport}
               />
             </OverviewDetailsData>

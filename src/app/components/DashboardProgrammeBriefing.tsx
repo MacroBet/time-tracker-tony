@@ -8,9 +8,56 @@ import { projectDate, type Project } from "@/lib/domain";
 import { dashboardViewHref } from "@/lib/dashboard-views";
 import type { ProjectProgress } from "@/lib/project-progress";
 import { useApp } from "../contexts/AppContext";
-import { CommissioningBrief } from "./CommissioningBrief";
+import {
+  CommissioningBrief,
+  CommissioningBriefIdentity,
+} from "./CommissioningBrief";
 import { DashboardOverdueAreas } from "./DashboardOverdueAreas";
 import type { OverviewMetrics } from "@/lib/overview-metrics";
+
+export function DashboardProgrammeIdentity({
+  project,
+  asOf = projectDate(),
+}: {
+  project: Project;
+  asOf?: string;
+}) {
+  const { currentUser, overview } = useApp();
+  const state = commissioning(project);
+  const qs = new URLSearchParams({ projectId: project.id });
+  const needsSetup =
+    currentUser.role === "admin" &&
+    !(overview?.managedActivities ?? state.schedule.length) &&
+    !state.sourceProgrammeSummary;
+  return (
+    <CommissioningBriefIdentity
+      title={project.name}
+      location={project.location}
+      asOf={asOf}
+      revision={state.version}
+      actions={
+        <>
+          {needsSetup && (
+            <Link href={`/setup?${qs}`}>
+              Continue setup <ArrowUpRight size={14} />
+            </Link>
+          )}
+          {hasModule(currentUser, "commissioning") && (
+            <Link aria-label="View Schedule" href={`/schedule?${qs}`}>
+              View Schedule <ArrowUpRight size={14} />
+            </Link>
+          )}
+          {hasModule(currentUser, "tasks") && (
+            <Link href={`/supervisor?${qs}&view=tasks&queue=all`}>
+              <ListTodo size={14} />
+              Task list
+            </Link>
+          )}
+        </>
+      }
+    />
+  );
+}
 
 export function DashboardProgrammeBriefing({
   project,
@@ -25,7 +72,7 @@ export function DashboardProgrammeBriefing({
   error?: string;
   onRetry?: () => void;
 }) {
-  const { currentUser, overview } = useApp();
+  const { currentUser } = useApp();
   const search = useSearchParams();
   const selectedArea = readScheduleArea(
     search.get("scheduleArea"),
@@ -48,22 +95,13 @@ export function DashboardProgrammeBriefing({
           })
         : undefined,
     }));
-  const state = commissioning(project);
   const available =
     result && !result.sourceUnavailable && !error ? result : undefined;
-  const qs = new URLSearchParams({ projectId: project.id });
-  const needsSetup =
-    currentUser.role === "admin" &&
-    !(overview?.managedActivities ?? state.schedule.length) &&
-    !state.sourceProgrammeSummary;
   return (
     <CommissioningBrief
       key={`${project.id}:${result?.revision.register}:${result?.asOf}`}
-      title={project.name}
       plotScope="Whole project"
-      location={project.location}
       asOf={result?.asOf ?? projectDate()}
-      revision={state.version}
       actual={available?.actualToday ?? null}
       planned={available?.plannedToday ?? null}
       partial={
@@ -105,26 +143,6 @@ export function DashboardProgrammeBriefing({
         >
           Programme curve <ArrowUpRight size={14} />
         </Link>
-      }
-      actions={
-        <>
-          {needsSetup && (
-            <Link href={`/setup?${qs}`}>
-              Continue setup <ArrowUpRight size={14} />
-            </Link>
-          )}
-          {hasModule(currentUser, "commissioning") && (
-            <Link aria-label="View Schedule" href={`/schedule?${qs}`}>
-              View Schedule <ArrowUpRight size={14} />
-            </Link>
-          )}
-          {hasModule(currentUser, "tasks") && (
-            <Link href={`/supervisor?${qs}&view=tasks&queue=all`}>
-              <ListTodo size={14} />
-              Task list
-            </Link>
-          )}
-        </>
       }
     />
   );

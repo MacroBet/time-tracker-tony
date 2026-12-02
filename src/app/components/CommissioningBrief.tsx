@@ -17,6 +17,46 @@ const number = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 const displayValue = (n: number | null) =>
   n === null ? "—" : number.format(n) + "%";
 
+type ProjectIdentity = {
+  heading?: "h1" | "h2";
+  title: string;
+  location?: string;
+  asOf: string;
+  revision?: number;
+  actions?: ReactNode;
+};
+
+export function CommissioningBriefIdentity({
+  heading: Heading = "h2",
+  title,
+  location,
+  asOf,
+  revision,
+  actions,
+}: ProjectIdentity) {
+  return (
+    <header className={styles.identity}>
+      <div className={styles.project}>
+        <Heading>{title}</Heading>
+        <div className={styles.meta}>
+          {location && (
+            <span>
+              <MapPin size={13} aria-hidden />
+              {location}
+            </span>
+          )}
+          <span>
+            <CalendarDays size={13} aria-hidden />
+            <time dateTime={asOf}>{displayDate(asOf)}</time>
+          </span>
+          {revision !== undefined && <span>Rev {revision}</span>}
+        </div>
+      </div>
+      {actions && <div className={styles.actions}>{actions}</div>}
+    </header>
+  );
+}
+
 export function CommissioningBrief({
   title,
   location,
@@ -26,7 +66,7 @@ export function CommissioningBrief({
   actual,
   planned,
   partial,
-  heading = "h2",
+  heading,
   actualLabel = "Recorded completion",
   planLabel = "Planned",
   actions,
@@ -35,19 +75,14 @@ export function CommissioningBrief({
   plotScope,
   notice,
   onRetry,
-}: {
-  heading?: "h1" | "h2";
-  title: string;
-  location?: string;
+}: Partial<ProjectIdentity> & {
   asOf: string;
-  revision?: number;
   points: Point[];
   actual: number | null;
   planned: number | null;
   partial?: boolean;
   actualLabel?: string;
   planLabel?: string;
-  actions?: ReactNode;
   areaBreakdown?: ReactNode;
   plotLink?: ReactNode;
   plotScope?: string;
@@ -151,35 +186,26 @@ export function CommissioningBrief({
     });
     setSelected(nearest);
   };
-  const Heading = heading;
+  const PlotHeading = title ? "h3" : "h2";
   return (
     <section
       className={styles.brief}
       data-areas={areaBreakdown ? "true" : undefined}
-      aria-label="Project overview"
+      aria-label={title ? "Project overview" : "Programme progress"}
     >
-      <header className={styles.identity}>
-        <div className={styles.project}>
-          <Heading>{title}</Heading>
-          <div className={styles.meta}>
-            {location && (
-              <span>
-                <MapPin size={13} aria-hidden />
-                {location}
-              </span>
-            )}
-            <span>
-              <CalendarDays size={13} aria-hidden />
-              <time dateTime={asOf}>{displayDate(asOf)}</time>
-            </span>
-            {revision !== undefined && <span>Rev {revision}</span>}
-          </div>
-        </div>
-        {actions && <div className={styles.actions}>{actions}</div>}
-      </header>
+      {title && (
+        <CommissioningBriefIdentity
+          heading={heading}
+          title={title}
+          location={location}
+          asOf={asOf}
+          revision={revision}
+          actions={actions}
+        />
+      )}
       <div className={styles.plotPanel}>
         <div className={styles.plotHeader}>
-          <h3>{plotLink ?? "Programme curve"}</h3>
+          <PlotHeading>{plotLink ?? "Programme curve"}</PlotHeading>
           {plotScope && <span className={styles.plotScope}>{plotScope}</span>}
         </div>
         <div className={styles.figure}>

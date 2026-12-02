@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Ordine della Dashboard.** Attività, tag, curva e issue nella vista Overview. [Richiesta, consegna e prove](intake-20261202-dashboard-order.md).
+
 **2 dicembre · Import, export e scansione asset.** Un solo pannello, verifica con posizione nel file e template in fondo. [Richiesta, regole e prove](intake-20261202-asset-file-scan.md).
 
 **2 dicembre · Registro compatto e contenuto dei tag.** Più spazio per le righe, L6 in fondo e checklist in tabella con aggiunte personalizzate. [Richiesta, riferimento e collaudo](intake-20261202-compact-tag-grid.md).

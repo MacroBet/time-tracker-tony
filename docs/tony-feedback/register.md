@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Ordine della Dashboard.** Attività, tag, curva e issue sotto l’intestazione del progetto, su desktop e mobile. [Consegna e prove](intake-20261202-dashboard-order.md).
+
 **2 dicembre · Import, export e scansione asset.** Registro aggiornato per ID e inventario add-only nello stesso pannello. Scansione con errori, avvisi e conferma esplicita. [Consegna e prove](intake-20261202-asset-file-scan.md).
 
 **2 dicembre · Registro compatto e contenuto dei tag.** Colonne ridotte e L6 in coda, con voci del progetto e personalizzate consultabili nella stessa tabella. [Consegna e prove](intake-20261202-compact-tag-grid.md).
