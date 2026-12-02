@@ -60,7 +60,12 @@ export function dashboardDelivery(
   const sheetsByTag = new Map<string, TestSheets>();
   const keyOf = (assetId: string, level: Level) => assetId + "\u0000" + level;
   for (const sheet of checksheetSummaries(state.checksheets)) {
-    if (!sheet.level || !selected.has(sheet.assetId)) continue;
+    if (
+      !sheet.level ||
+      !selected.has(sheet.assetId) ||
+      sheet.documents?.dedicated
+    )
+      continue;
     const key = keyOf(sheet.assetId, sheet.level);
     const sheets = sheetsByTag.get(key) ?? [];
     sheets.push(sheet);

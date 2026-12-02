@@ -167,6 +167,7 @@ export function ProjectQualityWorkspace() {
             {...props}
             initialTemplateId={params.get("templateId") ?? undefined}
             initialSheetId={params.get("sheet") ?? undefined}
+            initialStepId={params.get("step") ?? undefined}
             initialRole={params.get("role") ?? undefined}
             initialLevel={params.get("level") ?? undefined}
             users={projectUsers}

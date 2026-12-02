@@ -82,6 +82,7 @@ export function buildReportReadiness(
     (sheet) => {
       const asset = state.assets.find((row) => row.id === sheet.assetId);
       return (
+        !sheet.documents?.dedicated &&
         sheet.level &&
         asset?.levels.includes(sheet.level) &&
         state.config.levels.includes(sheet.level)

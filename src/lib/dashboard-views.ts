@@ -13,6 +13,7 @@ export const dashboardReportLabels = {
   equipment: "Equipment",
   trend: "Tag trend",
   tagging: "Test step progress",
+  documents: "Document tracking",
   "works-to-go": "Works to go",
   vendors: "Equipment suppliers needed",
 } as const;

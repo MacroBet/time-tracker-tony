@@ -1265,15 +1265,16 @@ export async function loadProjectCommissioning(
     );
   }
   const rows = await db()
-    .select({ state: sql`p.commissioning - 'sourceProgramme' - '_audit'` })
+    .select({
+      state: sql<Commissioning | null>`p.commissioning - 'sourceProgramme' - '_audit'`,
+    })
     .from(sql`projects p`)
     .where(
       sql`p.id = ${projectId} AND EXISTS (SELECT 1 FROM project_memberships m WHERE m.project_id = p.id AND m.user_id = ${userId})`,
     );
   requireCondition(rows.length, 404, "Project not found.");
-  return clean<import("@/lib/commissioning").Commissioning | undefined>(
-    rows[0].state,
-  );
+  // Mutation callers round-trip the JSON. Explicit nested nulls carry register semantics.
+  return rows[0].state ?? undefined;
 }
 
 type ScheduleSnapshot = Pick<

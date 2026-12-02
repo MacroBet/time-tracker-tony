@@ -22,14 +22,19 @@ import { InfoPopover } from "./InfoPopover";
 import { useLinkedProject } from "./useLinkedProject";
 import { useProjectView } from "./ProjectViewSettings";
 import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
-import { GanttProgress } from "./GanttProgress";
+import { GanttProgress, ScheduleDocumentDetails } from "./GanttProgress";
 import { matchesSavedScheduleQuery } from "@/lib/copilot-reads";
 import { scheduleRegister } from "@/lib/schedule-register";
 import { readScheduleArea, matchesScheduleArea } from "@/lib/schedule-area";
 import { scheduleActivityIdentity } from "@/lib/schedule-search";
 import { scheduleAttention } from "@/lib/programme-source";
 import { managedWorkingSourceIndex } from "@/lib/schedule-working";
-import { activityStepProgress } from "@/lib/project-reports";
+import { buildActivityStepProgress } from "@/lib/project-reports";
+import {
+  buildScheduleDocumentProgress,
+  type ScheduleActivityProgress,
+  type ScheduleDocumentProgress,
+} from "@/lib/schedule-document-progress";
 import { SourceProgrammeWorkspace } from "./SourceProgrammeWorkspace";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -248,7 +253,23 @@ function Schedule({ project }: { project: Project }) {
     version: number;
     anchor: HTMLElement;
   } | null>(null);
-  const projectTasks = tasks.filter((t) => t.projectId === project.id);
+  const projectTasks = useMemo(
+    () => tasks.filter((task) => task.projectId === project.id),
+    [tasks, project.id],
+  );
+  const progressFor = useMemo(() => {
+    const stepsFor = buildActivityStepProgress(
+      state,
+      projectTasks,
+      undefined,
+      asOf,
+    );
+    const documentsFor = buildScheduleDocumentProgress(state, projectTasks);
+    return (activityId: string): ScheduleActivityProgress => {
+      const identity = `managed:${activityId}`;
+      return { ...stepsFor(identity), documents: documentsFor(identity) };
+    };
+  }, [state, projectTasks, asOf]);
   const selectedAsset = state.assets.find((a) => a.id === assetId);
   const ids = selectedAsset
     ? assetActivityIds(selectedAsset, projectTasks)
@@ -289,6 +310,9 @@ function Schedule({ project }: { project: Project }) {
     Math.max(0, Math.ceil(rows.length / 50) - 1),
   );
   const visible = rows.slice(currentPage * 50, currentPage * 50 + 50);
+  const visibleProgress = new Map(
+    visible.map((row) => [row.activityId, progressFor(row.activityId)]),
+  );
   const linked = tasks.filter(
     (t) => t.projectId === project.id && t.cx?.activityId,
   ).length;
@@ -331,6 +355,7 @@ function Schedule({ project }: { project: Project }) {
           activity={editing.activity}
           version={editing.version}
           anchor={editing.anchor}
+          documents={progressFor(editing.activity.activityId).documents}
           onClose={() => setEditing(null)}
         />
       )}
@@ -630,40 +655,47 @@ function Schedule({ project }: { project: Project }) {
                   className="md:hidden divide-y border rounded-xl bg-white"
                   aria-label="Schedule activities"
                 >
-                  {visible.map((row) => (
-                    <li key={row.activityId}>
-                      <button
-                        onClick={(event) => edit(row, event.currentTarget)}
-                        className="w-full text-left p-4 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700"
-                      >
-                        <span className="text-xs text-slate-600">
-                          {row.activityId}
-                        </span>
-                        <strong className="block text-sm mt-1">
-                          {row.name}
-                        </strong>
-                        <span className="flex flex-wrap justify-between gap-2 text-sm mt-3">
-                          <span>
-                            {row.start
-                              ? formatDate(row.start)
-                              : "Start not set"}{" "}
-                            →{" "}
-                            {row.finish
-                              ? formatDate(row.finish)
-                              : "Finish not set"}
+                  {visible.map((row) => {
+                    const documents = visibleProgress.get(
+                      row.activityId,
+                    )?.documents;
+                    return (
+                      <li key={row.activityId}>
+                        <button
+                          onClick={(event) => edit(row, event.currentTarget)}
+                          className="w-full text-left p-4 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-700"
+                        >
+                          <span className="text-xs text-slate-600">
+                            {row.activityId}
                           </span>
-                          <span className="text-slate-600">
-                            {row.progress === undefined
-                              ? "Progress not recorded"
-                              : `${row.progress}% complete`}
+                          <strong className="block text-sm mt-1">
+                            {row.name}
+                          </strong>
+                          <span className="flex flex-wrap justify-between gap-2 text-sm mt-3">
+                            <span>
+                              {row.start
+                                ? formatDate(row.start)
+                                : "Start not set"}{" "}
+                              →{" "}
+                              {row.finish
+                                ? formatDate(row.finish)
+                                : "Finish not set"}
+                            </span>
+                            <span className="text-slate-600">
+                              {documents?.percent != null
+                                ? `${documents.percent}% document progress`
+                                : row.progress === undefined
+                                  ? "Progress not recorded"
+                                  : `${row.progress}% complete`}
+                            </span>
                           </span>
-                        </span>
-                        <span className="block text-xs text-blue-700 mt-3">
-                          Edit dates and dependencies →
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                          <span className="block text-xs text-blue-700 mt-3">
+                            Edit dates and dependencies →
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ol>
               )}
               <div className={mobileTimeline ? "block" : "hidden md:block"}>
@@ -676,6 +708,7 @@ function Schedule({ project }: { project: Project }) {
                   mobileVisible={mobileTimeline}
                   onShow={() => setMobileTimeline(true)}
                   rows={visible}
+                  progress={visibleProgress}
                   all={state.schedule}
                   totalMatching={rows.length}
                   onEdit={edit}
@@ -766,12 +799,14 @@ function ActivityDialog({
   activity,
   version,
   anchor,
+  documents,
   onClose,
 }: {
   project: Project;
   activity: ScheduleActivity;
   version: number;
   anchor: HTMLElement;
+  documents?: ScheduleDocumentProgress;
   onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -807,6 +842,12 @@ function ActivityDialog({
             ? `Edit ${activity.activityId}`
             : "New schedule activity"}
         </DialogTitle>
+        {documents && (
+          <ScheduleDocumentDetails
+            documents={documents}
+            projectId={project.id}
+          />
+        )}
         <ActivityEditor
           project={project}
           activity={activity}
@@ -1206,6 +1247,7 @@ function Gantt({
   mobileVisible,
   onShow,
   rows,
+  progress,
   all,
   totalMatching,
   onEdit,
@@ -1217,14 +1259,14 @@ function Gantt({
   mobileVisible: boolean;
   onShow: () => void;
   rows: ScheduleActivity[];
+  progress: ReadonlyMap<string, ScheduleActivityProgress>;
   all: ScheduleActivity[];
   totalMatching: number;
   onEdit: (r: ScheduleActivity, anchor: HTMLElement) => void;
 }) {
-  const { tasks, currentUser, isOnline } = useApp();
+  const { currentUser, isOnline } = useApp();
   const preference = useProjectView(project);
   const progressState = commissioning(project);
-  const progressTasks = tasks.filter((t) => t.projectId === project?.id);
   const managedIndex = useMemo(
     () =>
       managedWorkingSourceIndex(
@@ -1531,8 +1573,8 @@ function Gantt({
                   {showProgress && (
                     <th
                       className="px-1 w-16"
-                      aria-label="Step completion percentage"
-                      title="Passed required applicable steps; approval is separate"
+                      aria-label="Working progress percentage"
+                      title="Required document progress when configured, otherwise applicable steps passed"
                     >
                       %
                     </th>
@@ -1545,11 +1587,7 @@ function Gantt({
               </thead>
               <tbody>
                 {rows.map((r) => {
-                  const stepProgress = activityStepProgress(
-                    progressState,
-                    progressTasks,
-                    r.activityId,
-                  );
+                  const stepProgress = progress.get(r.activityId)!;
                   const successors = all.filter((s) =>
                     s.predecessors?.some((p) => p.activityId === r.activityId),
                   );
@@ -1622,6 +1660,8 @@ function Gantt({
                           <GanttProgress
                             percent={stepProgress.percent}
                             status={stepProgress.status}
+                            projectId={project.id}
+                            documents={stepProgress.documents}
                             href={`/reports?projectId=${encodeURIComponent(project?.id ?? "")}&report=tagging&activity=${encodeURIComponent(`managed:${r.activityId}`)}`}
                             description={stepProgress.unknownReason}
                             notApplicable={

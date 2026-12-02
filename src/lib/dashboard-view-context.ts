@@ -34,6 +34,7 @@ export const dashboardViewRequestSchema = z.discriminatedUnion("kind", [
         "equipment",
         "trend",
         "tagging",
+        "documents",
         "works-to-go",
         "vendors",
       ]),

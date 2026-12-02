@@ -29,6 +29,8 @@ import { apiRequest } from "@/lib/api-client";
 import type { Project } from "@/lib/domain";
 import type { AssetTagsCommand } from "@/lib/asset-register-mutations";
 import type { TagWorkCommand } from "@/lib/tag-work";
+import type { buildTagDocumentIndex } from "@/lib/tag-document-progress";
+import type { buildAssetDocumentRollups } from "@/lib/asset-document-rollup";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -42,6 +44,7 @@ import {
 } from "./ui/dialog";
 import { TagLevel } from "./TagLevel";
 import { TagWorkDialog } from "./TagWorkDialog";
+import { DocumentProgressSummary } from "./AssetDocumentProgress";
 import { InfoPopover } from "./InfoPopover";
 import { useIsMobile } from "./ui/use-mobile";
 import {
@@ -145,6 +148,8 @@ function ColumnResizeHandle({
 }
 export function AssetRegister({
   project,
+  documentIndex,
+  documentRollup,
   onAdd,
   onEdit,
   onInspect,
@@ -152,6 +157,8 @@ export function AssetRegister({
   onDuplicate,
 }: {
   project: Project;
+  documentIndex: ReturnType<typeof buildTagDocumentIndex>;
+  documentRollup: ReturnType<typeof buildAssetDocumentRollups>;
   onAdd: (event: MouseEvent<HTMLButtonElement>) => void;
   onEdit: (asset: Asset) => void;
   onInspect: (id: string) => void;
@@ -167,6 +174,16 @@ export function AssetRegister({
     router = useRouter();
   const canEdit =
     currentUser.role !== "worker" && hasModule(currentUser, "commissioning");
+  const showDocuments = state.config.levels.some(
+    (level) => documentIndex.columns(level).length > 0,
+  );
+  const documentColumnWidth = 160;
+  function documentProgress(assetId: string) {
+    const { counts, descendants } = documentRollup(assetId);
+    return (
+      <DocumentProgressSummary counts={counts} grouped={descendants > 0} />
+    );
+  }
   const [missingTags, setMissingTags] = useState(
     params.get("tags") === "unconfigured",
   );
@@ -902,6 +919,7 @@ export function AssetRegister({
                   0,
                 ) +
                 (canEdit ? 60 : 0) +
+                (showDocuments ? documentColumnWidth : 0) +
                 levels.length * 80,
               minWidth: "100%",
             }}
@@ -916,6 +934,7 @@ export function AssetRegister({
               <col style={{ width: columnWidths.equipment }} />
               <col style={{ width: columnWidths.area }} />
               <col style={{ width: columnWidths.phase }} />
+              {showDocuments && <col style={{ width: documentColumnWidth }} />}
               {levels.map((level) => (
                 <col key={level} style={{ width: 80 }} />
               ))}
@@ -970,6 +989,11 @@ export function AssetRegister({
                   Phase
                   {resizeHandle("phase", "Phase", 128)}
                 </th>
+                {showDocuments && (
+                  <th scope="col" className="p-2">
+                    Document progress
+                  </th>
+                )}
                 {levels.map((level) => (
                   <th key={level} scope="col" className="p-2 text-center">
                     <TagLevel
@@ -1068,6 +1092,9 @@ export function AssetRegister({
                   <td className="break-words p-2">
                     {asset.phase?.trim() || "Not recorded"}
                   </td>
+                  {showDocuments && (
+                    <td className="p-2">{documentProgress(asset.id)}</td>
+                  )}
                   {levels.map((level) => (
                     <td key={level} className="p-1">
                       {tagCheckbox(asset, level)}
@@ -1123,6 +1150,12 @@ export function AssetRegister({
                 </div>
                 <span className="ml-auto">{actions(asset)}</span>
               </div>
+              {showDocuments && (
+                <div className="flex items-start gap-3 border-t py-2 text-sm">
+                  <span className="font-medium">Document progress</span>
+                  {documentProgress(asset.id)}
+                </div>
+              )}
               <div
                 className={styles.mobileTags}
                 aria-label={`Required tags for ${asset.name}`}

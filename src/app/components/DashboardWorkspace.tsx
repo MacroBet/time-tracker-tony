@@ -59,6 +59,11 @@ const ProjectReportView = dynamic(
   () => import("./ProjectReportView").then((m) => m.ProjectReportView),
   { loading: LoadingView },
 );
+const DocumentTrackingReport = dynamic(
+  () =>
+    import("./DocumentTrackingReport").then((m) => m.DocumentTrackingReport),
+  { loading: LoadingView },
+);
 const ReportReadinessPanel = dynamic(
   () => import("./ReportReadinessPanel").then((m) => m.ReportReadinessPanel),
   { loading: LoadingView },
@@ -217,6 +222,16 @@ export function DashboardWorkspace({
     );
   else if (view.kind === "readiness")
     content = <ReportReadinessPanel projectId={project.id} version={version} />;
+  else if (view.kind === "report" && view.report === "documents")
+    content = (
+      <DocumentTrackingReport
+        key={`${project.id}:${params.get("asset") ?? ""}:${params.get("level") ?? ""}:${params.get("group") ?? ""}`}
+        project={project}
+        assetId={params.get("asset") ?? undefined}
+        initialLevel={params.get("level") ?? undefined}
+        group={params.get("group") === "1"}
+      />
+    );
   else if (view.kind === "vendor-progress") {
     const vendor = state.assets.find(
       (asset) =>
@@ -391,6 +406,7 @@ export function DashboardWorkspace({
                 values: [
                   "report:tags",
                   "report:tagging",
+                  "report:documents",
                   "report:equipment",
                   "report:trend",
                   "report:handover",

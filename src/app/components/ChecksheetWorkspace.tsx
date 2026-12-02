@@ -25,6 +25,14 @@ import { Textarea } from "./ui/textarea";
 import { InfoPopover } from "./InfoPopover";
 import { applicableChecks } from "@/lib/tag-requirements";
 import {
+  canReviewChecksheetStep,
+  canWorkOnTagDocuments,
+  canEditTagDocumentSheet,
+  isTagDocumentSheet,
+  isTrackedTagDocumentStep,
+  tagDocumentResponseStatus,
+} from "@/lib/tag-document-progress";
+import {
   raciApprovalReadiness,
   routedRaciEvidence,
 } from "@/lib/equipment-raci";
@@ -42,6 +50,7 @@ export type ChecksheetWorkspaceProps = {
   attachments?: Attachment[];
   initialTemplateId?: string;
   initialSheetId?: string;
+  initialStepId?: string;
   initialRole?: string;
   initialLevel?: string;
   busy?: boolean;
@@ -58,6 +67,7 @@ export function ChecksheetWorkspace({
   attachments = [],
   initialTemplateId,
   initialSheetId,
+  initialStepId,
   initialRole,
   initialLevel,
   busy,
@@ -610,6 +620,9 @@ export function ChecksheetWorkspace({
         <SheetDetail
           key={active.id}
           sheet={active}
+          initialStepId={
+            active.id === initialSheetId ? initialStepId : undefined
+          }
           projectId={projectId}
           slots={data.signatorySlots}
           asset={assets.find((a) => a.id === active.assetId)}
@@ -633,6 +646,7 @@ export function ChecksheetWorkspace({
 function SheetDetail({
   projectId,
   sheet,
+  initialStepId,
   slots,
   asset,
   user,
@@ -646,6 +660,7 @@ function SheetDetail({
 }: {
   projectId: string;
   sheet: ChecksheetInstance;
+  initialStepId?: string;
   slots: SignatorySlot[];
   asset?: Asset;
   user: User;
@@ -668,20 +683,26 @@ function SheetDetail({
     attachments,
   );
   const raci = sheet.raciAssignment;
+  const documentSheet = isTagDocumentSheet(sheet);
   const ready = raci ? raciApprovalReadiness(sheet) : undefined;
   const native =
-    !!raci || sheet.templateId.startsWith("fieldtrack-tag-requirements:");
+    documentSheet ||
+    !!raci ||
+    sheet.templateId.startsWith("fieldtrack-tag-requirements:");
   const StepContent = native ? "details" : "div";
   const equipmentTasks = tasks.filter(
     (t) =>
       t.cx?.assetId === sheet.assetId &&
       (!sheet.level || !t.cx.level || t.cx.level === sheet.level),
   );
+  const documentEditable = canEditTagDocumentSheet(sheet, equipmentTasks);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const stepHeading = useRef<HTMLElement>(null);
   useEffect(() => {
-    detailHeading.current?.scrollIntoView({ block: "start" });
-    detailHeading.current?.focus({ preventScroll: true });
-  }, []);
+    const target = stepHeading.current ?? detailHeading.current;
+    target?.scrollIntoView({ block: "start" });
+    target?.focus({ preventScroll: true });
+  }, [initialStepId]);
   return (
     <section
       className="space-y-5 border-t border-slate-300 pt-6"
@@ -695,14 +716,21 @@ function SheetDetail({
         >
           {asset?.name ?? sheet.assetId} · {sheet.templateName}
         </h3>
-        <p className="mt-1 text-sm text-slate-600">
-          {sheet.configuredForTag
-            ? "Selected checklist items"
-            : `Revision ${sheet.templateRevision}`}{" "}
-          · {progress.answered}/{progress.total} answered. Results and
-          signatures are recorded separately.
-        </p>
-        {native && (
+        {documentSheet ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Submit evidence for each document. A reviewer can approve it or
+            return it for correction.
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-slate-600">
+            {sheet.configuredForTag
+              ? "Selected checklist items"
+              : `Revision ${sheet.templateRevision}`}{" "}
+            · {progress.answered}/{progress.total} answered. Results and
+            signatures are recorded separately.
+          </p>
+        )}
+        {native && !documentSheet && (
           <p className="mt-2 font-medium">
             {checks.passed} of {checks.applicable} applicable checks passed ·{" "}
             {checks.excluded} N/A
@@ -739,7 +767,7 @@ function SheetDetail({
           )}
         </section>
       )}
-      {sheet.level && native && (
+      {sheet.level && native && !documentSheet && (
         <TagDates
           key={JSON.stringify(milestones)}
           values={milestones}
@@ -762,6 +790,11 @@ function SheetDetail({
           )
             return null;
           const saved = sheet.responses.find((r) => r.stepId === step.id);
+          const documentStep = isTrackedTagDocumentStep(sheet, step);
+          const documentStatus = documentStep
+            ? tagDocumentResponseStatus(saved)
+            : undefined;
+          const historicalDocument = documentStep && !documentEditable;
           const assignee = step.assigneeId
             ? (users.find((member) => member.id === step.assigneeId)?.name ??
               "Project member")
@@ -771,6 +804,9 @@ function SheetDetail({
             "Unassigned";
           const canAnswer =
             !disabled &&
+            !historicalDocument &&
+            (!documentStep ||
+              canWorkOnTagDocuments(sheet.assetId, sheet.level, user, tasks)) &&
             (raci
               ? step.assigneeId === user.id &&
                 (!step.verificationRole || !!step.verifierId)
@@ -783,17 +819,21 @@ function SheetDetail({
             : undefined;
           return (
             <li key={step.id} className={native ? "py-2" : "py-5"}>
-              <StepContent>
+              <StepContent
+                open={native && step.id === initialStepId ? true : undefined}
+              >
                 {native && (
-                  <summary className="min-h-11 cursor-pointer content-center text-sm">
+                  <summary
+                    ref={step.id === initialStepId ? stepHeading : undefined}
+                    className="min-h-11 cursor-pointer content-center scroll-mt-40 text-sm"
+                  >
                     <strong>
                       {index + 1}. {step.requirement}
                     </strong>{" "}
-                    · {responsible} ·{" "}
-                    {saved?.result === "not-applicable"
-                      ? "N/A"
-                      : (saved?.result ??
-                        (saved?.answer ? "Answered" : "To do"))}
+                    ·{" "}
+                    {documentStatus
+                      ? documentReviewLabels[documentStatus]
+                      : `${responsible} · ${saved?.result === "not-applicable" ? "N/A" : (saved?.result ?? (saved?.answer ? "Answered" : "To do"))}`}
                   </summary>
                 )}
                 <form
@@ -820,11 +860,17 @@ function SheetDetail({
                     </h4>
                   )}
                   <p className="text-xs text-slate-600">
-                    {step.required ? "Required answer" : "Optional answer"}
+                    {documentStep
+                      ? step.required
+                        ? "Required document"
+                        : "Optional document"
+                      : step.required
+                        ? "Required answer"
+                        : "Optional answer"}
                     {step.equipment ? ` · ${step.equipment}` : ""}
                     {step.discipline ? ` · ${step.discipline}` : ""}
                   </p>
-                  {native && (
+                  {native && !documentSheet && (
                     <p className="text-sm text-slate-700">
                       Responsible · {responsible}
                       {step.verificationRole
@@ -872,12 +918,22 @@ function SheetDetail({
                       Source: {step.sourceRef}
                     </p>
                   )}
+                  {historicalDocument && (
+                    <p className="text-sm text-muted-foreground">
+                      This entry is part of the recorded tag history. Open
+                      document review from the asset to prepare a new
+                      submission.
+                    </p>
+                  )}
                   <label className="block text-sm">
-                    {native
-                      ? "Answer or reason for N/A"
-                      : "Answer / observation"}
+                    {documentStep
+                      ? "Submission note or reason for N/A"
+                      : native
+                        ? "Answer or reason for N/A"
+                        : "Answer / observation"}
                     <Textarea
                       name="answer"
+                      required={documentStep}
                       maxLength={10000}
                       defaultValue={saved?.answer ?? ""}
                       disabled={!canAnswer}
@@ -886,23 +942,42 @@ function SheetDetail({
                   </label>
                   <div className="flex flex-wrap items-end gap-3">
                     <label className="min-w-48 text-sm">
-                      Recorded result
+                      {documentStep ? "Applicability" : "Recorded result"}
                       <FieldSelect
                         name="result"
-                        defaultValue={saved?.result ?? ""}
+                        defaultValue={
+                          documentStep
+                            ? saved?.result === "not-applicable"
+                              ? "not-applicable"
+                              : ""
+                            : (saved?.result ?? "")
+                        }
                         disabled={!canAnswer}
                         className={selectClass}
-                        options={[
-                          { value: "", label: "No result recorded" },
-                          { value: "passed", label: "Passed" },
-                          { value: "failed", label: "Failed" },
-                          { value: "not-applicable", label: "Not applicable" },
-                        ]}
+                        options={
+                          documentStep
+                            ? [
+                                { value: "", label: "Applicable" },
+                                {
+                                  value: "not-applicable",
+                                  label: "Request N/A",
+                                },
+                              ]
+                            : [
+                                { value: "", label: "No result recorded" },
+                                { value: "passed", label: "Passed" },
+                                { value: "failed", label: "Failed" },
+                                {
+                                  value: "not-applicable",
+                                  label: "Not applicable",
+                                },
+                              ]
+                        }
                       />
                     </label>
                     {(native || step.evidenceRequired || saved?.evidenceId) && (
                       <label className="min-w-0 text-sm">
-                        Step evidence
+                        {documentStep ? "Document evidence" : "Step evidence"}
                         {step.evidenceRequired
                           ? " (required for applicable answers)"
                           : ""}
@@ -927,7 +1002,7 @@ function SheetDetail({
                       disabled={!canAnswer}
                       className="min-h-11"
                     >
-                      Save answer
+                      {documentStep ? "Submit for review" : "Save answer"}
                     </Button>
                   </div>
                   {(native || step.evidenceRequired) && (
@@ -965,62 +1040,73 @@ function SheetDetail({
                     </div>
                   )}
                 </form>
-                {native && step.verifierId && (
+                {native && (step.verifierId || documentStep) && (
                   <div className="mt-3 border-t py-3 text-sm">
                     <p>
-                      Step review ·{" "}
+                      {documentStep ? "Document review" : "Step review"} ·{" "}
                       {saved?.review
                         ? `${saved.review.decision} · ${new Date(saved.review.at).toLocaleString()} · ${users.find((u) => u.id === saved.review?.by)?.name ?? "Project member"}`
-                        : "Awaiting review"}
+                        : documentStatus
+                          ? documentReviewLabels[documentStatus]
+                          : "Awaiting review"}
                       {saved?.review?.note ? ` · ${saved.review.note}` : ""}
                     </p>
-                    {user.id === step.verifierId && saved?.answer.trim() && (
-                      <form
-                        className="mt-2 flex flex-wrap items-end gap-2"
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const f = new FormData(e.currentTarget);
-                          await run({
-                            kind: "review-response",
-                            sheetId: sheet.id,
-                            stepId: step.id,
-                            decision:
-                              f.get("decision") === "accepted"
-                                ? "accepted"
-                                : "returned",
-                            note: String(f.get("note") ?? ""),
-                          });
-                        }}
-                      >
-                        <label>
-                          Review decision
-                          <FieldSelect
-                            name="decision"
-                            className={selectClass}
-                            required
-                            defaultValue=""
-                            options={[
-                              { value: "", label: "Choose decision" },
-                              {
-                                value: "accepted",
-                                label: "Accept step evidence / answer",
-                              },
-                              {
-                                value: "returned",
-                                label: "Return for correction",
-                              },
-                            ]}
-                          />
-                        </label>
-                        <label>
-                          Review note
-                          <Input name="note" maxLength={1000} />
-                        </label>
-                        <Button variant="outline" disabled={disabled}>
-                          Save review
-                        </Button>
-                      </form>
-                    )}
+                    {!historicalDocument &&
+                      canReviewChecksheetStep(sheet, step, user) &&
+                      saved?.answer.trim() &&
+                      (!documentStep || documentStatus !== "missing") && (
+                        <form
+                          className="mt-2 flex flex-wrap items-end gap-2"
+                          onSubmit={async (e) => {
+                            e.preventDefault();
+                            const f = new FormData(e.currentTarget);
+                            await run({
+                              kind: "review-response",
+                              sheetId: sheet.id,
+                              stepId: step.id,
+                              decision:
+                                f.get("decision") === "accepted"
+                                  ? "accepted"
+                                  : "returned",
+                              note: String(f.get("note") ?? ""),
+                            });
+                          }}
+                        >
+                          <label>
+                            Review decision
+                            <FieldSelect
+                              name="decision"
+                              className={selectClass}
+                              required
+                              defaultValue=""
+                              options={[
+                                { value: "", label: "Choose decision" },
+                                {
+                                  value: "accepted",
+                                  label: documentStep
+                                    ? "Approve submission"
+                                    : "Accept step evidence / answer",
+                                },
+                                {
+                                  value: "returned",
+                                  label: "Return for correction",
+                                },
+                              ]}
+                            />
+                          </label>
+                          <label>
+                            Review note
+                            <Input name="note" maxLength={1000} />
+                          </label>
+                          <Button
+                            variant="outline"
+                            className="min-h-11"
+                            disabled={disabled}
+                          >
+                            Save review
+                          </Button>
+                        </form>
+                      )}
                   </div>
                 )}
               </StepContent>
@@ -1028,96 +1114,106 @@ function SheetDetail({
           );
         })}
       </ol>
-      <div className="border-t border-slate-200 pt-5">
-        <h4 className="font-semibold">Signatures</h4>
-        <p className="mt-1 text-sm text-slate-600">
-          Signing records your identity and time. Editing an answer invalidates
-          existing signatures; history is retained.
-        </p>
-        <ul className="mt-3 divide-y divide-slate-200">
-          {slots
-            .filter((slot) => signatoryApplies(slot, sheet))
-            .map((slot) => {
-              const signed = sheet.signatures.find(
-                (s) => s.slotId === slot.id && !s.invalidatedAt,
-              );
-              return (
-                <li
-                  key={slot.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div className="min-w-0 break-words">
-                    <p className="font-medium">{slot.label}</p>
-                    <p className="text-sm text-slate-600">
-                      {signed
-                        ? `${signed.userName} · ${new Date(signed.signedAt).toLocaleString()}`
-                        : "Unsigned"}
-                    </p>
-                  </div>
-                  {!signed && canSignChecksheet(slot, user) && (
-                    <div className="max-w-full space-y-1">
-                      <Button
-                        type="button"
-                        className="min-h-11 max-w-full whitespace-normal text-left"
-                        disabled={
-                          disabled ||
-                          (!!raci && !sheet.raciApproval) ||
-                          progress.requiredAnswered < progress.requiredTotal
-                        }
-                        onClick={() =>
-                          void run({
-                            kind: "sign",
-                            sheetId: sheet.id,
-                            slotId: slot.id,
-                          })
-                        }
-                      >
-                        Sign as {user.name}
-                      </Button>
-                      {raci && !sheet.raciApproval && (
-                        <p className="text-xs text-slate-600">
-                          Awaiting the named tag approver.
-                        </p>
-                      )}
-                      {progress.requiredAnswered < progress.requiredTotal && (
-                        <p className="text-xs text-slate-600">
-                          {progress.requiredTotal - progress.requiredAnswered}{" "}
-                          required answers still missing.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-        </ul>
-        {!slots.some((slot) => signatoryApplies(slot, sheet)) && (
-          <p className="mt-3 text-sm text-slate-600">
-            No signatories configured for this level.
+      {!documentSheet && (
+        <div className="border-t border-slate-200 pt-5">
+          <h4 className="font-semibold">Signatures</h4>
+          <p className="mt-1 text-sm text-slate-600">
+            Signing records your identity and time. Editing an answer
+            invalidates existing signatures; history is retained.
           </p>
-        )}
-        {sheet.signatures.some((s) => s.invalidatedAt) && (
-          <details className="mt-4">
-            <summary className="min-h-11 cursor-pointer py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700">
-              Previous signatures
-            </summary>
-            <ul className="mt-2 space-y-2">
-              {sheet.signatures
-                .filter((s) => s.invalidatedAt)
-                .map((sig, index) => (
+          <ul className="mt-3 divide-y divide-slate-200">
+            {slots
+              .filter((slot) => signatoryApplies(slot, sheet))
+              .map((slot) => {
+                const signed = sheet.signatures.find(
+                  (s) => s.slotId === slot.id && !s.invalidatedAt,
+                );
+                return (
                   <li
-                    key={`${sig.slotId}:${sig.signedAt}:${index}`}
-                    className="text-sm text-slate-600"
+                    key={slot.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    {sig.label} · {sig.userName} ·{" "}
-                    {new Date(sig.signedAt).toLocaleString()} · invalidated:{" "}
-                    {sig.invalidationReason}
+                    <div className="min-w-0 break-words">
+                      <p className="font-medium">{slot.label}</p>
+                      <p className="text-sm text-slate-600">
+                        {signed
+                          ? `${signed.userName} · ${new Date(signed.signedAt).toLocaleString()}`
+                          : "Unsigned"}
+                      </p>
+                    </div>
+                    {!signed && canSignChecksheet(slot, user) && (
+                      <div className="max-w-full space-y-1">
+                        <Button
+                          type="button"
+                          className="min-h-11 max-w-full whitespace-normal text-left"
+                          disabled={
+                            disabled ||
+                            (!!raci && !sheet.raciApproval) ||
+                            progress.requiredAnswered < progress.requiredTotal
+                          }
+                          onClick={() =>
+                            void run({
+                              kind: "sign",
+                              sheetId: sheet.id,
+                              slotId: slot.id,
+                            })
+                          }
+                        >
+                          Sign as {user.name}
+                        </Button>
+                        {raci && !sheet.raciApproval && (
+                          <p className="text-xs text-slate-600">
+                            Awaiting the named tag approver.
+                          </p>
+                        )}
+                        {progress.requiredAnswered < progress.requiredTotal && (
+                          <p className="text-xs text-slate-600">
+                            {progress.requiredTotal - progress.requiredAnswered}{" "}
+                            required answers still missing.
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </li>
-                ))}
-            </ul>
-          </details>
-        )}
-      </div>
+                );
+              })}
+          </ul>
+          {!slots.some((slot) => signatoryApplies(slot, sheet)) && (
+            <p className="mt-3 text-sm text-slate-600">
+              No signatories configured for this level.
+            </p>
+          )}
+          {sheet.signatures.some((s) => s.invalidatedAt) && (
+            <details className="mt-4">
+              <summary className="min-h-11 cursor-pointer py-2 text-sm focus-visible:outline-2 focus-visible:outline-blue-700">
+                Previous signatures
+              </summary>
+              <ul className="mt-2 space-y-2">
+                {sheet.signatures
+                  .filter((s) => s.invalidatedAt)
+                  .map((sig, index) => (
+                    <li
+                      key={`${sig.slotId}:${sig.signedAt}:${index}`}
+                      className="text-sm text-slate-600"
+                    >
+                      {sig.label} · {sig.userName} ·{" "}
+                      {new Date(sig.signedAt).toLocaleString()} · invalidated:{" "}
+                      {sig.invalidationReason}
+                    </li>
+                  ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
     </section>
   );
 }
+
+const documentReviewLabels = {
+  missing: "To submit",
+  "in-review": "In review",
+  approved: "Approved",
+  returned: "Returned",
+  "not-applicable": "N/A approved",
+};

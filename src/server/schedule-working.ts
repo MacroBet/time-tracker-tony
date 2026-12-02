@@ -33,7 +33,8 @@ import {
 import { HttpError, requireCondition } from "./errors";
 import { json, readJson } from "./http";
 import type { Task, Activity } from "@/lib/domain";
-import { activityStepProgress } from "@/lib/project-reports";
+import { buildActivityStepProgress } from "@/lib/project-reports";
+import { buildScheduleDocumentProgress } from "@/lib/schedule-document-progress";
 import { csvCell } from "@/lib/csv";
 
 const TTL = 10 * 60 * 1000;
@@ -390,6 +391,16 @@ export async function getWorkingSchedule(request: Request, projectId: string) {
     includeNextPage: params.get("continuous") === "1",
     internalId: params.get("internalId") ?? undefined,
   });
+  const tasks = data.tasks.filter((task) => task.projectId === projectId);
+  const stepsFor = buildActivityStepProgress(state, tasks, stepIndex);
+  const documentsFor = original
+    ? undefined
+    : buildScheduleDocumentProgress(state, tasks, stepIndex);
+  const progressRows = new Map(
+    page.activities.map((row) => [row.internalId, row]),
+  );
+  if (page.detail)
+    progressRows.set(page.detail.activity.internalId, page.detail.activity);
   return json({
     ...page,
     sourceSummary: source.summary,
@@ -398,18 +409,15 @@ export async function getWorkingSchedule(request: Request, projectId: string) {
     projection: original ? "source" : "working",
     canConfirm: canConfirmWorkingSchedule(user.role),
     activityProgress: Object.fromEntries(
-      page.activities.map((row) => [
-        row.internalId,
-        activityStepProgress(
-          state,
-          data.tasks,
+      [...progressRows].map(([internalId, row]) => {
+        const identity =
           row.registerActivity || index.summary.sha256 === "managed"
             ? `managed:${row.activityId}`
-            : `source:${index.summary.sha256}:${row.internalId}`,
-          undefined,
-          stepIndex,
-        ),
-      ]),
+            : `source:${index.summary.sha256}:${row.internalId}`;
+        const progress = stepsFor(identity);
+        const documents = documentsFor?.(identity);
+        return [internalId, documents ? { ...progress, documents } : progress];
+      }),
     ),
   });
 }

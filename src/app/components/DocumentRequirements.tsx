@@ -11,13 +11,46 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 
-type Draft = {
-  id: string;
-  title: string;
-  required: boolean;
+type Draft = NonNullable<DocumentRequirements[Level]>[number] & {
   level: Level;
-  phase?: string;
 };
+
+const starterDocuments: Partial<Record<Level, readonly string[]>> = {
+  L2: [
+    "L2B RAMS Approved",
+    "Sec Inj Testing",
+    "Breaker Settings Report",
+    "BMS P2G Testing",
+    "L2 Test Equipment Calibration Certs",
+    "Torque Report",
+    "As Built Drawings",
+    "Bus-Bar/LV Cable Dead Testing Complete",
+    "HV Cable Pressure Test Complete",
+    "Control Cable/Comms Cable Tested",
+    "Mech Pressure Testing Complete",
+    "Flushing Complete",
+    "Water Quality Report",
+    "Asset L2 ACC Checklist Complete",
+    "Asset Vendor Dead Testing Complete",
+    "Panel White Gloved",
+    "Room Ready Checklist",
+  ],
+  L3: [
+    "SOO Approved",
+    "L3 CX Rams Approved",
+    "Install & Start Up Docs",
+    "L3 Vendor CX Complete",
+    "BMS PTG Complete",
+    "CHW TAB",
+    "HVAC TAB",
+    "LV Cable Live Testing Complete",
+    "Thermal Monitoring Checklist",
+    "L3 Test Equipment Calibration Certs",
+    "Asset L3 ACC Checklist Complete",
+  ],
+};
+const titleKey = (title: string) =>
+  title.trim().replace(/\s+/g, " ").toLowerCase();
 
 export function DocumentRequirementsEditor({
   initial = {},
@@ -35,155 +68,237 @@ export function DocumentRequirementsEditor({
       (initial[level] ?? []).map((item) => ({ ...item, level })),
     ),
   );
-  const values: DocumentRequirements = {};
-  for (const { level, ...item } of rows) {
-    (values[level] ??= []).push(item);
-  }
-  const availableLevel = [defaultLevel, ...LEVELS].find(
-    (level) => (values[level]?.length ?? 0) < 50,
+  const [level, setLevel] = useState<Level>(
+    () =>
+      LEVELS.find((item) => initial[item]?.length) ??
+      (starterDocuments[defaultLevel] ? defaultLevel : "L2"),
   );
+  const [notice, setNotice] = useState("");
+  const values: DocumentRequirements = {};
+  for (const { level: rowLevel, ...item } of rows) {
+    (values[rowLevel] ??= []).push(item);
+  }
+  const visible = rows.filter((row) => row.level === level);
+  const preset = starterDocuments[level] ?? [];
+  const existingTitles = new Set(visible.map((row) => titleKey(row.title)));
+  const missingPreset = preset.filter(
+    (title) => !existingTitles.has(titleKey(title)),
+  );
+  const remaining = 50 - visible.length;
   const phaseOptions = Array.from(
     new Set([
       ...phases,
       ...rows.flatMap((row) => (row.phase ? [row.phase] : [])),
     ]),
   ).sort();
+
   function edit(id: string, patch: Partial<Draft>) {
     setRows((current) =>
       current.map((row) => (row.id === id ? { ...row, ...patch } : row)),
     );
   }
+  function chooseLevel(next: Level) {
+    if (visible.some((row) => !row.title.trim())) {
+      setNotice("Enter a name for each custom column or remove the empty row.");
+      return;
+    }
+    setNotice("");
+    setLevel(next);
+  }
+  function addPreset() {
+    const next = missingPreset.slice(0, remaining).map((title) => ({
+      id: crypto.randomUUID(),
+      title,
+      required: true,
+      level,
+    }));
+    setRows((current) => [...current, ...next]);
+    setNotice(
+      `${next.length} ${level} default ${next.length === 1 ? "column" : "columns"} added to the draft.`,
+    );
+  }
+
   return (
-    <details className="border-t pt-4">
-      <summary className="min-h-11 content-center cursor-pointer text-sm font-medium">
-        Document checklist by tag
+    <details id="document-columns" className="scroll-mt-24 border-t pt-4" open>
+      <summary className="min-h-11 cursor-pointer content-center font-semibold">
+        Document columns
       </summary>
-      <fieldset disabled={disabled} className="mt-4 space-y-4">
-        <legend className="sr-only">Project document checklist</legend>
-        <p className="max-w-prose text-sm text-slate-600">
-          Name the documents for each tag level and choose whether they are
-          required. Apply them to all phases or an asset phase from this
-          project. The current project checklist appears on each tag’s test
-          sheet.
+      <fieldset disabled={disabled} className="mt-2 min-w-0 space-y-4">
+        <legend className="sr-only">Project document columns</legend>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Required documents count toward progress. Optional documents stay
+          visible in the tracker.
         </p>
         <input
           type="hidden"
           name="documentRequirements"
           value={JSON.stringify(values)}
         />
-        {!rows.length && (
-          <p className="text-sm text-slate-600">No documents listed yet.</p>
-        )}
-        <ul className="divide-y divide-slate-200">
-          {rows.map((row, index) => (
-            <li
-              key={row.id}
-              className="grid gap-3 py-4 sm:grid-cols-2 xl:grid-cols-[6rem_10rem_minmax(0,1fr)_auto_auto] sm:items-end"
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="min-w-32 text-sm font-medium">
+            Tag level
+            <FieldSelect
+              aria-label="Document column tag level"
+              className="mt-1 h-11 w-full"
+              value={level}
+              onValueChange={(next) => chooseLevel(next as Level)}
+              options={LEVELS.map((item) => ({
+                value: item,
+                label: item,
+              }))}
+            />
+          </label>
+          {preset.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={remaining === 0 || !missingPreset.length}
+              onClick={addPreset}
             >
-              <label className="text-sm">
-                Tag
-                <FieldSelect
-                  aria-label={`Document ${index + 1} tag`}
-                  className="mt-1"
-                  value={row.level}
-                  onValueChange={(selectedValue) =>
-                    edit(row.id, { level: selectedValue as Level })
-                  }
-                  options={LEVELS.map((level) => ({
-                    value: level,
-                    label: level,
-                    disabled:
-                      level !== row.level && (values[level]?.length ?? 0) >= 50,
-                  }))}
-                />
-              </label>
-              <label className="min-w-0 text-sm">
-                Phase
-                <FieldSelect
-                  aria-label={`Document ${index + 1} phase`}
-                  className="mt-1"
-                  value={row.phase ?? ""}
-                  onValueChange={(selectedValue) =>
-                    edit(row.id, { phase: selectedValue || undefined })
-                  }
-                  options={[
-                    { value: "", label: "All phases" },
-                    ...phaseOptions.map((phase) => ({
-                      value: phase,
-                      label: phase,
-                    })),
-                  ]}
-                />
-              </label>
-              <label className="min-w-0 text-sm">
-                Document name
-                <Input
-                  className="mt-1 h-11"
-                  aria-label={`Document ${index + 1} name`}
-                  maxLength={200}
-                  required
-                  value={row.title}
-                  onChange={(event) =>
-                    edit(row.id, { title: event.target.value })
-                  }
-                />
-              </label>
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="size-4 accent-blue-700"
-                  aria-label={`Document ${index + 1} required`}
-                  checked={row.required}
-                  onChange={(event) =>
-                    edit(row.id, { required: event.target.checked })
-                  }
-                />
-                Required
-              </label>
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 justify-self-start"
-                aria-label={`Remove document ${index + 1}`}
-                onClick={() =>
-                  setRows((current) =>
-                    current.filter((item) => item.id !== row.id),
-                  )
-                }
-              >
-                <Trash2 className="size-4" /> Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-11"
-          disabled={!availableLevel}
-          onClick={() =>
-            availableLevel &&
-            setRows((current) => [
-              ...current,
-              {
-                id: crypto.randomUUID(),
-                level: availableLevel,
-                title: "",
-                required: true,
-              },
-            ])
-          }
-        >
-          <Plus className="size-4" /> Add document
-        </Button>
-        <p className="text-xs text-slate-600">
-          Save project setup below to apply these changes.
-        </p>
-        {LEVELS.some((level) => (values[level]?.length ?? 0) >= 50) && (
-          <p className="text-sm text-slate-600">
-            Tags with 50 documents are full. Choose another tag to add more.
+              <Plus aria-hidden="true" />
+              Add {level} defaults
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={remaining === 0}
+            onClick={() => {
+              const id = crypto.randomUUID();
+              setRows((current) => [
+                ...current,
+                { id, level, title: "", required: true },
+              ]);
+              setNotice("");
+              requestAnimationFrame(() =>
+                document.getElementById(`document-column-${id}`)?.focus(),
+              );
+            }}
+          >
+            <Plus aria-hidden="true" />
+            Add custom column
+          </Button>
+        </div>
+        {preset.length > 0 && missingPreset.length > 0 && (
+          <details className="border-y">
+            <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+              Preview {missingPreset.length} available {level} default{" "}
+              {missingPreset.length === 1 ? "column" : "columns"}
+            </summary>
+            <ul className="grid gap-x-6 gap-y-1 pb-3 text-sm text-muted-foreground sm:grid-cols-2">
+              {missingPreset.map((title) => (
+                <li className="break-words" key={title}>
+                  {title}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {notice && (
+          <p role="status" className="text-sm text-muted-foreground">
+            {notice}
           </p>
         )}
+        {visible.length === 0 && (
+          <p className="text-sm text-muted-foreground">
+            No {level} document columns configured.
+          </p>
+        )}
+        {visible.length > 0 && (
+          <ul className="divide-y border-y">
+            {visible.map((row, index) => (
+              <li
+                key={row.id}
+                className="grid gap-x-3 gap-y-2 py-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.9fr)_minmax(8rem,1fr)_6rem_auto_auto] sm:items-end"
+              >
+                <label className="min-w-0 text-sm sm:col-span-2 xl:col-span-1">
+                  Column title
+                  <Input
+                    id={`document-column-${row.id}`}
+                    className="mt-1 h-11"
+                    aria-label={`Document ${index + 1} name`}
+                    maxLength={200}
+                    required
+                    value={row.title}
+                    onChange={(event) =>
+                      edit(row.id, { title: event.target.value })
+                    }
+                  />
+                </label>
+                <label className="min-w-0 text-sm">
+                  Phase
+                  <FieldSelect
+                    aria-label={`Document ${index + 1} phase`}
+                    className="mt-1 h-11 w-full"
+                    value={row.phase ?? ""}
+                    onValueChange={(selectedValue) =>
+                      edit(row.id, { phase: selectedValue || undefined })
+                    }
+                    options={[
+                      { value: "", label: "All phases" },
+                      ...phaseOptions.map((phase) => ({
+                        value: phase,
+                        label: phase,
+                      })),
+                    ]}
+                  />
+                </label>
+                <label className="min-w-0 text-sm">
+                  Tag
+                  <FieldSelect
+                    aria-label={`Document ${index + 1} tag`}
+                    className="mt-1 h-11 w-full"
+                    disabled={!row.title.trim()}
+                    value={row.level}
+                    onValueChange={(next) => {
+                      edit(row.id, { level: next as Level });
+                      setNotice(`“${row.title}” moved to ${next}.`);
+                    }}
+                    options={LEVELS.map((item) => ({
+                      value: item,
+                      label: item,
+                      disabled:
+                        item !== row.level && (values[item]?.length ?? 0) >= 50,
+                    }))}
+                  />
+                </label>
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 shrink-0 accent-primary"
+                    aria-label={`Document ${index + 1} required`}
+                    checked={row.required}
+                    onChange={(event) =>
+                      edit(row.id, { required: event.target.checked })
+                    }
+                  />
+                  Required
+                </label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="justify-self-start"
+                  title={`Remove ${row.title || "document column"}`}
+                  aria-label={`Remove document ${index + 1}`}
+                  onClick={() =>
+                    setRows((current) =>
+                      current.filter((item) => item.id !== row.id),
+                    )
+                  }
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-sm text-muted-foreground">
+          {remaining === 0
+            ? "This tag level has all 50 column slots filled. "
+            : ""}
+          Save project setup below to publish the columns.
+        </p>
       </fieldset>
     </details>
   );

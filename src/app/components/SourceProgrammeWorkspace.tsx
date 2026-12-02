@@ -52,9 +52,19 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
 import { useApp } from "../contexts/AppContext";
 import { hasModule } from "@/lib/commissioning";
-import type { ActivityStepProgress } from "@/lib/project-reports";
+import type {
+  ScheduleActivityProgress,
+  ScheduleDocumentProgress,
+} from "@/lib/schedule-document-progress";
+import { ScheduleDocumentDetails } from "./GanttProgress";
 
 const number = (value: number) => value.toLocaleString("en-GB");
+type SchedulePage = SourceProgrammePage & {
+  activityProgress?: Record<string, ScheduleActivityProgress>;
+};
+type ScheduleDetail = NonNullable<SourceProgrammePage["detail"]> & {
+  documents?: ScheduleDocumentProgress;
+};
 
 export function SourceProgrammeRestore({
   projectId,
@@ -555,15 +565,14 @@ function SourceProgrammeView({
     refresh,
   ]);
   const [data, setData] = useState<
-    | (SourceProgrammePage & {
+    | (SchedulePage & {
         workingRevision?: number;
         projectVersion?: number;
-        activityProgress?: Record<string, ActivityStepProgress>;
         pagingKey: string;
       })
     | null
   >(null);
-  const [detail, setDetail] = useState<SourceProgrammePage["detail"]>();
+  const [detail, setDetail] = useState<ScheduleDetail>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -814,8 +823,16 @@ function SourceProgrammeView({
         const result = await response.json();
         if (!response.ok)
           throw new Error(result.error || "Could not load activity.");
-        if (!controller.signal.aborted)
-          setDetail((result as SourceProgrammePage).detail);
+        if (!controller.signal.aborted) {
+          const activity = (result as SchedulePage).detail;
+          setDetail(
+            activity && {
+              ...activity,
+              documents: (result as SchedulePage).activityProgress?.[internalId]
+                ?.documents,
+            },
+          );
+        }
       } catch (failure) {
         if (!controller.signal.aborted)
           toast.error(
@@ -1208,6 +1225,7 @@ function SourceProgrammeView({
             showLinks={showLinks}
             loading={loading || !timelineData}
             progress={timelineData?.activityProgress}
+            projection={projection}
             projectId={projectId}
             firstRowNumber={(data?.page ?? 0) * (data?.pageSize ?? 50) + 1}
             durationMode={durationMode}
@@ -1397,6 +1415,12 @@ function SourceProgrammeView({
                 <p className="text-sm text-slate-600">
                   {sourceCriticalityLabel(detail.activity.criticality)}
                 </p>
+                {projection === "working" && detail.documents && (
+                  <ScheduleDocumentDetails
+                    documents={detail.documents}
+                    projectId={projectId}
+                  />
+                )}
                 {projection === "working" &&
                   !detail.activity.registerActivity && (
                     <Button

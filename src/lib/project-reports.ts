@@ -109,6 +109,7 @@ export function assetStepProgress(
     (sheet) =>
       sheet.assetId === assetId &&
       sheet.level &&
+      !sheet.documents?.dedicated &&
       expected.includes(sheet.level),
   );
   const missingSheets = expected.length
@@ -768,7 +769,9 @@ function buildReportPopulation(
           ),
       )
       .map((asset): TaggingReportRow => {
-        const sheets = checksheetSummaries(state.checksheets, asset.id);
+        const sheets = checksheetSummaries(state.checksheets, asset.id).filter(
+          (sheet) => !sheet.documents?.dedicated,
+        );
         const linkedTasks = tasks.filter(
             (task) => task.cx?.assetId === asset.id,
           ),
@@ -1258,7 +1261,7 @@ export type ActivityStepProgress = StepProgress & {
   unknownReason?: string;
   scope: { assetId: string; level?: Level }[];
 };
-/** Gantt stages use only the explicitly linked level, or an explicit primary asset link. */
+/** Gantt stages use the verified project activity-to-asset or level links. */
 export function activityStepProgress(
   state: Commissioning,
   tasks: Task[],
@@ -1266,16 +1269,20 @@ export function activityStepProgress(
   today = projectDate(),
   sourceIndex?: SourceProgrammeIndex,
 ): ActivityStepProgress {
-  const empty: StepProgress = {
-    passed: 0,
-    required: 0,
-    totalRequired: 0,
-    notApplicable: 0,
-    percent: null,
-    missingSheets: 1,
-    complete: false,
-    coverage: "missing",
-  };
+  return buildActivityStepProgress(
+    state,
+    tasks,
+    sourceIndex,
+    today,
+  )(activityId);
+}
+
+function buildActivityScope(
+  state: Commissioning,
+  tasks: Task[],
+  sourceIndex: SourceProgrammeIndex | undefined,
+  documents: boolean,
+) {
   const candidates = new Map<string, Set<string>>();
   const canonical = (reference: string, key: string) => {
     const keys = candidates.get(reference) ?? new Set<string>();
@@ -1314,8 +1321,134 @@ export function activityStepProgress(
     canonical(row.activityId, key);
     canonical(reportActivityKey("managed", row.activityId), key);
   }
-  const target = candidates.get(activityId);
-  const key = target?.size === 1 ? [...target][0] : undefined;
+  const resolve = (reference?: string) => {
+    const keys = reference ? candidates.get(reference) : undefined;
+    return keys?.size === 1 ? keys.values().next().value : undefined;
+  };
+  const primaryByAsset = new Map<string, Set<string>>();
+  function primary(assetId: string, key?: string) {
+    if (!key) return;
+    const links = primaryByAsset.get(assetId) ?? new Set<string>();
+    links.add(key);
+    primaryByAsset.set(assetId, links);
+  }
+  const workingPrimary = new Map<string, readonly string[]>();
+  for (const added of working?.addedActivities ?? []) {
+    const key = workingActivityKey(working!, sourceIndex, added.internalId);
+    if (key) workingPrimary.set(key, [added.assetId]);
+  }
+  for (const patch of working?.activityPatches ?? []) {
+    if (patch.assetIds === undefined) continue;
+    const key = workingActivityKey(working!, sourceIndex, patch.internalId);
+    if (key)
+      workingPrimary.set(
+        key,
+        documents
+          ? patch.assetIds
+          : [...(workingPrimary.get(key) ?? []), ...patch.assetIds],
+      );
+  }
+  for (const [key, assets] of workingPrimary)
+    for (const assetId of assets) primary(assetId, key);
+  const tasksByAsset = new Map<
+    string,
+    { activityId: string; level: Level }[]
+  >();
+  for (const task of tasks) {
+    const { assetId, activityId, level } = task.cx ?? {};
+    if (!assetId || !activityId || !level) continue;
+    const linked = tasksByAsset.get(assetId) ?? [];
+    linked.push({ activityId, level });
+    tasksByAsset.set(assetId, linked);
+  }
+  const mappingsByKey = new Map<string, ActivityStepProgress["scope"]>();
+  function addMapping(key: string, assetId: string, level?: Level) {
+    const existing = mappingsByKey.get(key);
+    const mapping = { assetId, level };
+    if (existing) existing.push(mapping);
+    else mappingsByKey.set(key, [mapping]);
+  }
+  for (const asset of state.assets) {
+    const levelsByKey = new Map<string, Set<Level>>();
+    const activeLevels = activeAssetLevels(state, asset);
+    const addLevel = (level: Level, reference?: string) => {
+      const key = resolve(reference);
+      if (!key || !activeLevels.includes(level)) return;
+      const levels = levelsByKey.get(key) ?? new Set<Level>();
+      levels.add(level);
+      levelsByKey.set(key, levels);
+    };
+    for (const [level, reference] of Object.entries(
+      asset.levelActivities ?? {},
+    ))
+      addLevel(level as Level, reference);
+    for (const { level, activityId } of tasksByAsset.get(asset.id) ?? [])
+      if (!documents || !asset.levelActivities?.[level])
+        addLevel(level, activityId);
+    const primaryKey = resolve(asset.programmeActivityId);
+    if (primaryKey && (!documents || !workingPrimary.has(primaryKey)))
+      primary(asset.id, primaryKey);
+    const primaryKeys = primaryByAsset.get(asset.id);
+    for (const key of primaryKeys ?? [])
+      if (!documents || !levelsByKey.has(key)) addMapping(key, asset.id);
+    for (const [key, levels] of levelsByKey)
+      if (documents || !primaryKeys?.has(key))
+        for (const level of levels) addMapping(key, asset.id, level);
+  }
+  return { candidates, resolve, mappingsByKey };
+}
+
+/** Working document progress uses exact levels and saved replacements of primary equipment links. */
+export function buildActivityDocumentScope(
+  state: Commissioning,
+  tasks: Task[],
+  sourceIndex?: SourceProgrammeIndex,
+) {
+  const { resolve, mappingsByKey } = buildActivityScope(
+    state,
+    tasks,
+    sourceIndex,
+    true,
+  );
+  return (activityId: string) =>
+    mappingsByKey.get(resolve(activityId) ?? "") ?? [];
+}
+
+/** Index the same verified step scope once for a timeline page or detail. */
+export function buildActivityStepProgress(
+  state: Commissioning,
+  tasks: Task[],
+  sourceIndex?: SourceProgrammeIndex,
+  today = projectDate(),
+): (activityId: string) => ActivityStepProgress {
+  const empty: StepProgress = {
+    passed: 0,
+    required: 0,
+    totalRequired: 0,
+    notApplicable: 0,
+    percent: null,
+    missingSheets: 1,
+    complete: false,
+    coverage: "missing",
+  };
+  const { candidates, resolve, mappingsByKey } = buildActivityScope(
+    state,
+    tasks,
+    sourceIndex,
+    false,
+  );
+  const sourceByKey = new Map(
+    sourceIndex?.activities.map((row) => [
+      reportActivityKey("source", row.internalId, sourceIndex.summary.sha256),
+      row.internalId,
+    ]),
+  );
+  const managedByKey = new Map(
+    state.schedule.map((row) => [
+      reportActivityKey("managed", row.activityId),
+      row,
+    ]),
+  );
   const unknown = (reason: string): ActivityStepProgress => ({
     ...empty,
     assetIds: [],
@@ -1324,127 +1457,93 @@ export function activityStepProgress(
     unknownReason: reason,
     scope: [],
   });
-  if (!key)
-    return unknown(
-      target && target.size > 1
-        ? "Activity reference is ambiguous"
-        : "Activity has no verified mapping",
+  return (activityId) => {
+    const key = resolve(activityId);
+    if (!key)
+      return unknown(
+        candidates.has(activityId)
+          ? "Activity reference is ambiguous"
+          : "Activity has no verified mapping",
+      );
+    const mappings = mappingsByKey.get(key) ?? [];
+    if (!mappings.length) return unknown("No asset / checksheet stage mapping");
+    const parts = mappings.map((mapping) =>
+      assetStepProgress(state, mapping.assetId, mapping.level),
     );
-  const refers = (reference?: string) =>
-    Boolean(
-      reference &&
-      candidates.get(reference)?.size === 1 &&
-      candidates.get(reference)?.has(key),
-    );
-  const mappings: { assetId: string; level?: Level }[] = [];
-  const primaryAssets = new Set<string>();
-  if (working) {
-    for (const patch of working.activityPatches)
-      if (workingActivityKey(working, sourceIndex, patch.internalId) === key)
-        for (const assetId of patch.assetIds ?? []) primaryAssets.add(assetId);
-    for (const added of working.addedActivities)
-      if (workingActivityKey(working, sourceIndex, added.internalId) === key)
-        primaryAssets.add(added.assetId);
-  }
-  for (const asset of state.assets) {
-    if (primaryAssets.has(asset.id) || refers(asset.programmeActivityId)) {
-      mappings.push({ assetId: asset.id });
-      continue;
-    }
-    const levels = new Set<Level>();
-    const activeLevels = activeAssetLevels(state, asset);
-    for (const [level, reference] of Object.entries(
-      asset.levelActivities ?? {},
-    ))
-      if (activeLevels.includes(level as Level) && refers(reference))
-        levels.add(level as Level);
-    for (const task of tasks.filter(
-      (task) => task.cx?.assetId === asset.id && refers(task.cx.activityId),
-    ))
-      if (task.cx?.level && activeLevels.includes(task.cx.level))
-        levels.add(task.cx.level);
-    for (const level of levels) mappings.push({ assetId: asset.id, level });
-  }
-  if (!mappings.length) return unknown("No asset / checksheet stage mapping");
-  const parts = mappings.map((mapping) =>
-    assetStepProgress(state, mapping.assetId, mapping.level),
-  );
-  const passed = parts.reduce((total, part) => total + part.passed, 0),
-    required = parts.reduce((total, part) => total + part.required, 0),
-    missingSheets = parts.reduce(
-      (total, part) => total + part.missingSheets,
-      0,
-    );
-  const complete = required > 0 && passed === required && missingSheets === 0;
-  const sourceRow = sourceIndex?.activities.find(
-    (row) =>
-      reportActivityKey(
-        "source",
-        row.internalId,
-        sourceIndex.summary.sha256,
-      ) === key,
-  );
-  const managed = state.schedule.find(
-    (row) => reportActivityKey("managed", row.activityId) === key,
-  );
-  const due = sourceRow
-    ? sourceActivityDeadline(sourceIndex!, sourceRow.internalId)
-    : managed?.finish;
-  const completedAt = complete
-    ? parts
-        .map((part) => part.completedAt)
-        .filter((date): date is string => Boolean(date))
-        .sort()
-        .at(-1)
-    : undefined;
-  const assetIds = [...new Set(mappings.map((mapping) => mapping.assetId))];
-  const openWorks = linkedWorks(state.checksheets).filter(
-    (work) =>
-      work.status === "open" &&
-      (assetIds.includes(work.assetId ?? "") ||
-        tasks.some(
-          (task) =>
-            task.id === work.taskId &&
-            assetIds.includes(task.cx?.assetId ?? ""),
-        )),
-  ).length;
-  return {
-    scope: mappings,
-    passed,
-    required,
-    totalRequired: parts.reduce((total, part) => total + part.totalRequired, 0),
-    notApplicable: parts.reduce((total, part) => total + part.notApplicable, 0),
-    percent: required ? Math.round((passed / required) * 100) : null,
-    missingSheets,
-    complete,
-    coverage: parts.every((part) => part.coverage === "missing")
-      ? "missing"
-      : missingSheets
-        ? "partial"
-        : required === 0 && parts.length > 0
-          ? "not-applicable"
-          : "complete",
-    completedAt,
-    assetIds,
-    levels: [
-      ...new Set(
-        mappings.flatMap((mapping) => (mapping.level ? [mapping.level] : [])),
+    const passed = parts.reduce((total, part) => total + part.passed, 0),
+      required = parts.reduce((total, part) => total + part.required, 0),
+      missingSheets = parts.reduce(
+        (total, part) => total + part.missingSheets,
+        0,
+      );
+    const complete = required > 0 && passed === required && missingSheets === 0;
+    const sourceId = sourceByKey.get(key);
+    const due =
+      sourceId && sourceIndex
+        ? sourceActivityDeadline(sourceIndex, sourceId)
+        : managedByKey.get(key)?.finish;
+    const completedAt = complete
+      ? parts
+          .map((part) => part.completedAt)
+          .filter((date): date is string => Boolean(date))
+          .sort()
+          .at(-1)
+      : undefined;
+    const assetIds = [...new Set(mappings.map((mapping) => mapping.assetId))];
+    const openWorks = linkedWorks(state.checksheets).filter(
+      (work) =>
+        work.status === "open" &&
+        (assetIds.includes(work.assetId ?? "") ||
+          tasks.some(
+            (task) =>
+              task.id === work.taskId &&
+              assetIds.includes(task.cx?.assetId ?? ""),
+          )),
+    ).length;
+    return {
+      scope: mappings,
+      passed,
+      required,
+      totalRequired: parts.reduce(
+        (total, part) => total + part.totalRequired,
+        0,
       ),
-    ],
-    due,
-    status:
-      required === 0 && !missingSheets
-        ? {
-            status: "unknown",
-            colour: null,
-            label: "Required steps not applicable",
-          }
-        : operationalStatus({
-            due,
-            completedAt,
-            completed: complete,
-            openWorks,
-            today,
-          }),
+      notApplicable: parts.reduce(
+        (total, part) => total + part.notApplicable,
+        0,
+      ),
+      percent: required ? Math.round((passed / required) * 100) : null,
+      missingSheets,
+      complete,
+      coverage: parts.every((part) => part.coverage === "missing")
+        ? "missing"
+        : missingSheets
+          ? "partial"
+          : required === 0 && parts.length > 0
+            ? "not-applicable"
+            : "complete",
+      completedAt,
+      assetIds,
+      levels: [
+        ...new Set(
+          mappings.flatMap((mapping) => (mapping.level ? [mapping.level] : [])),
+        ),
+      ],
+      due,
+      status:
+        required === 0 && !missingSheets
+          ? {
+              status: "unknown",
+              colour: null,
+              label: "Required steps not applicable",
+            }
+          : operationalStatus({
+              due,
+              completedAt,
+              completed: complete,
+              openWorks,
+              today,
+            }),
+    };
   };
 }

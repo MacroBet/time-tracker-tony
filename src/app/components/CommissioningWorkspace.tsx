@@ -1,6 +1,6 @@
 "use client";
 import { FieldSelect } from "./ui/field-select";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { matchesCopilotAssetFilters } from "@/lib/copilot";
@@ -36,6 +36,9 @@ import { duplicateAssetDraft } from "@/lib/asset-register-mutations";
 import { AssetRaciPanel } from "./EquipmentRaci";
 import { AssetBimProgress, BimWorkspace } from "./BimProgress";
 import { AssetRegister } from "./AssetRegister";
+import { AssetDocumentProgress } from "./AssetDocumentProgress";
+import { buildTagDocumentIndex } from "@/lib/tag-document-progress";
+import { buildAssetDocumentRollups } from "@/lib/asset-document-rollup";
 import { EquipmentStatusMatrix } from "./EquipmentStatusMatrix";
 import { ProjectAudit } from "./ProjectAudit";
 import { ProjectSetup } from "./ProjectSetup";
@@ -102,7 +105,14 @@ export function CommissioningWorkspace({
         project &&
         !linkedProject.opening &&
         !linkedProject.unavailable && (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <Link
+              className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-primary hover:bg-accent"
+              href="#document-columns"
+            >
+              Document columns
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
             <Link
               className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
               href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
@@ -287,7 +297,19 @@ function ProjectWorkspace({
   const linkedAssetId = params.get("asset");
   const { mutate, isOnline, currentUser, tasks, attachments, refreshData } =
       useApp(),
-    state = commissioning(project);
+    state = useMemo(() => commissioning(project), [project]);
+  const projectTasks = useMemo(
+    () => tasks.filter((task) => task.projectId === project.id),
+    [tasks, project.id],
+  );
+  const documentIndex = useMemo(
+    () => buildTagDocumentIndex(state, projectTasks),
+    [state, projectTasks],
+  );
+  const documentRollup = useMemo(
+    () => buildAssetDocumentRollups(state.assets, documentIndex),
+    [state.assets, documentIndex],
+  );
   const requestedView = params.get("view");
   const equipmentViewRequested = ["status", "equipment"].includes(
     requestedView ?? "",
@@ -589,6 +611,14 @@ function ProjectWorkspace({
     }
   }
   const inspectedAsset = state.assets.find((row) => row.id === tagsAssetId);
+  const inspectedDocumentSummary =
+    inspectedAsset && documentRollup(inspectedAsset.id);
+  const inspectedDocumentLevels = inspectedAsset
+    ? inspectedAsset.levels.flatMap((level) => {
+        const progress = documentIndex.forTag(inspectedAsset.id, level);
+        return progress ? [progress] : [];
+      })
+    : [];
   const raciLevels = new Set(
     (state.checksheets?.sheets ?? [])
       .filter(
@@ -596,7 +626,6 @@ function ProjectWorkspace({
       )
       .map((sheet) => sheet.level),
   );
-  const projectTasks = tasks.filter((task) => task.projectId === project.id);
   const missingInspectedLevels =
     inspectedAsset?.levels.filter(
       (level) =>
@@ -1249,6 +1278,8 @@ function ProjectWorkspace({
         (state.assets.length > 0 || !asset) && (
           <AssetRegister
             project={project}
+            documentIndex={documentIndex}
+            documentRollup={documentRollup}
             onAdd={addAsset}
             onEdit={openAsset}
             onInspect={setTagsAssetId}
@@ -1289,6 +1320,19 @@ function ProjectWorkspace({
               Close
             </Button>
           </div>
+          {inspectedDocumentSummary?.counts && (
+            <AssetDocumentProgress
+              key={inspectedAsset.id}
+              projectId={project.id}
+              version={state.version}
+              assetId={inspectedAsset.id}
+              assetName={inspectedAsset.name}
+              totals={inspectedDocumentSummary.counts}
+              levels={inspectedDocumentLevels}
+              descendants={inspectedDocumentSummary.descendants}
+              showReport={hasModule(currentUser, "reports")}
+            />
+          )}
           <AssetRaciPanel
             key={inspectedAsset.id}
             project={project}

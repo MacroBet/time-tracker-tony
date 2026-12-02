@@ -1,6 +1,10 @@
 import type { ChecksheetInstance, ProjectChecksheetState } from "./checksheets";
+import { summarizeTagDocumentSteps } from "./tag-document-progress";
 
 export function summarizeChecksheet(sheet: ChecksheetInstance) {
+  const documents = summarizeTagDocumentSteps(sheet);
+  const documentIds =
+    documents && new Set(documents.steps.map((step) => step.id));
   const answers = new Map(
     sheet.responses.map((response) => [response.stepId, response]),
   );
@@ -11,6 +15,7 @@ export function summarizeChecksheet(sheet: ChecksheetInstance) {
     requiredAnswered = 0;
   let latestOutcome: string | undefined;
   for (const step of sheet.requirements) {
+    if (documentIds?.has(step.id)) continue;
     const response = answers.get(step.id);
     if (response?.answer.trim()) answered++;
     if (!step.required) continue;
@@ -29,7 +34,7 @@ export function summarizeChecksheet(sheet: ChecksheetInstance) {
     id: sheet.id,
     assetId: sheet.assetId,
     level: sheet.level,
-    total: sheet.requirements.length,
+    total: sheet.requirements.length - (documentIds?.size ?? 0),
     required,
     notApplicable,
     passed,
@@ -48,6 +53,7 @@ export function summarizeChecksheet(sheet: ChecksheetInstance) {
     activeSignatures: sheet.signatures.filter(
       (signature) => !signature.invalidatedAt,
     ).length,
+    ...(documents && { documents }),
   };
 }
 

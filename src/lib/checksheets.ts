@@ -17,7 +17,13 @@ import {
   raciParticipant,
   raciApprovalReadiness,
 } from "./equipment-raci";
-import { LEVELS, hasModule, type Asset, type Level } from "./commissioning";
+import {
+  LEVELS,
+  hasModule,
+  type Asset,
+  type DocumentRequirements,
+  type Level,
+} from "./commissioning";
 import type { Attachment, Task, User } from "./domain";
 import {
   publishedTagTemplate,
@@ -25,6 +31,19 @@ import {
   suggestedProcessRoles,
   tagTemplateId,
 } from "./tag-requirements";
+import {
+  buildTagDocumentIndex,
+  canEditTagDocumentSheet,
+  canReviewChecksheetStep,
+  canWorkOnTagDocuments,
+  isTagDocumentSheet,
+  isTagDocumentStep,
+  isTrackedTagDocumentStep,
+  protectsTagDocumentHistory,
+  tagDocumentChecklistId,
+  tagDocumentResponseStatus,
+  tagWorkDocumentStepId,
+} from "./tag-document-progress";
 
 const id = z.string().trim().min(1).max(150);
 const level = z.enum(LEVELS);
@@ -126,6 +145,7 @@ export const checksheetInstanceSchema = z
     templateName: z.string().min(1).max(300),
     templateRevision: z.string().min(1).max(100),
     configuredForTag: z.literal(true).optional(),
+    documentEvidence: z.literal(true).optional(),
     level: level.optional(),
     requirements,
     raciAssignment: raciAssignmentSchema.optional(),
@@ -188,6 +208,7 @@ export const projectChecksheetStateSchema = z
   );
 export type ChecksheetTemplate = z.infer<typeof checksheetTemplateSchema>;
 export type ChecksheetInstance = z.infer<typeof checksheetInstanceSchema>;
+export type ChecksheetResponse = z.infer<typeof checksheetResponseSchema>;
 export type SignatorySlot = z.infer<typeof signatorySlotSchema>;
 export type WorksToGo = z.infer<typeof worksToGoSchema>;
 export type ProjectChecksheetState = z.infer<
@@ -243,6 +264,14 @@ export const checksheetCommandSchema = z.discriminatedUnion("kind", [
     .strict(),
   z
     .object({
+      kind: z.literal("prepare-document-checklist"),
+      id,
+      assetId: id,
+      level,
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal("save-response"),
       sheetId: id,
       stepId: id,
@@ -288,6 +317,7 @@ export type ChecksheetContext = {
   attachments?: Attachment[];
   routedEvidenceId?: string;
   enabledLevels?: Level[];
+  documentRequirements?: DocumentRequirements;
   activityIds?: string[];
   now: string;
 };
@@ -370,7 +400,14 @@ export function scopeChecksheetState(
   const sheets = worker
     ? s.sheets.filter(
         (sheet) =>
-          assets.has(sheet.assetId) ||
+          (assets.has(sheet.assetId) &&
+            (!isTagDocumentSheet(sheet) ||
+              canWorkOnTagDocuments(
+                sheet.assetId,
+                sheet.level,
+                ctx.actor,
+                ctx.tasks,
+              ))) ||
           (hasModule(ctx.actor, "commissioning") &&
             raciParticipant(sheet, ctx.actor.id)),
       )
@@ -446,6 +483,7 @@ export function applyChecksheetCommand(
   state: ProjectChecksheetState;
   changes: string[];
   requiredTags?: { assetId: string; levels: Level[] };
+  sheetId?: string;
 } {
   const command = checksheetCommandSchema.parse(raw);
   const before = state ?? emptyChecksheetState();
@@ -454,6 +492,7 @@ export function applyChecksheetCommand(
   const manage = ctx.actor.role !== "worker";
   timestamp.parse(ctx.now);
   let requiredTags: { assetId: string; levels: Level[] } | undefined;
+  let sheetId: string | undefined;
   const invalidate = (sheet: ChecksheetInstance, reason: string) => {
     if (sheet.raciApproval) {
       changes.push(
@@ -509,6 +548,10 @@ export function applyChecksheetCommand(
     );
     const roles = next.processRoles ?? suggestedProcessRoles;
     for (const step of command.requirements) {
+      need(
+        !isTagDocumentStep(step.id),
+        "Use the project document catalog to configure tracked documents.",
+      );
       need(
         [step.responsibleRole, step.verificationRole].every(
           (r) => !r || roles.includes(r),
@@ -601,6 +644,7 @@ export function applyChecksheetCommand(
       need(
         !template.id.startsWith("equipment-raci:") &&
           !template.id.startsWith("fieldtrack-tag-requirements:") &&
+          !template.id.startsWith("fieldtrack-tag-documents:") &&
           !template.tagLevel &&
           !template.requirements.some(
             (step) =>
@@ -655,6 +699,85 @@ export function applyChecksheetCommand(
       changes.push(
         "Project signatory configuration updated; previous signatures retained as invalidated",
       );
+    }
+  } else if (command.kind === "prepare-document-checklist") {
+    const asset = assetFor(command.assetId);
+    need(
+      canWorkOnTagDocuments(asset.id, command.level, ctx.actor, ctx.tasks),
+      "Only your assigned asset and tag work is available.",
+    );
+    const tracking = buildTagDocumentIndex(
+      {
+        assets: [asset],
+        config: {
+          levels: ctx.enabledLevels ?? asset.levels,
+          documentRequirements: ctx.documentRequirements,
+        },
+        checksheets: next,
+      },
+      ctx.tasks,
+    ).forTag(asset.id, command.level);
+    need(tracking, "No project documents apply to this asset and tag level.");
+    const templateId = tagDocumentChecklistId(command.level);
+    const dedicated = next.sheets.find(
+      (sheet) =>
+        sheet.assetId === asset.id &&
+        sheet.level === command.level &&
+        isTagDocumentSheet(sheet),
+    );
+    const pending = tracking.documents.filter((doc) => !doc.sheetId);
+    const activeDocs = new Map(
+      tracking.documents.map((doc) => [tagWorkDocumentStepId(doc.id), doc]),
+    );
+    const additions: ChecksheetRequirement[] = pending.map((doc) => ({
+      id: tagWorkDocumentStepId(doc.id),
+      requirement: doc.title,
+      required: doc.required,
+      evidenceRequired: true,
+    }));
+    if (dedicated) {
+      sheetId = dedicated.id;
+      const current = dedicated.requirements.map((step) => {
+        const doc = activeDocs.get(step.id);
+        return doc
+          ? { ...step, requirement: doc.title, required: doc.required }
+          : step;
+      });
+      if (additions.length || !same(current, dedicated.requirements)) {
+        need(
+          !protectsTagDocumentHistory(dedicated),
+          "This document checklist has a signed or routed history and cannot be changed.",
+        );
+        dedicated.requirements = [...current, ...additions];
+        changes.push(
+          `Document checklist updated for ${asset.id} / ${command.level}`,
+        );
+      }
+    } else if (additions.length) {
+      need(
+        !next.sheets.some((sheet) => sheet.id === command.id),
+        "Checksheet ID already exists.",
+      );
+      sheetId = command.id;
+      next.sheets.push({
+        id: sheetId,
+        assetId: asset.id,
+        level: command.level,
+        templateId,
+        templateName: `${command.level} document evidence`,
+        templateRevision: "Project catalog",
+        documentEvidence: true,
+        requirements: additions,
+        responses: [],
+        signatures: [],
+        createdBy: ctx.actor.id,
+        createdAt: ctx.now,
+      });
+      changes.push(
+        `Document checklist prepared for ${asset.id} / ${command.level}`,
+      );
+    } else {
+      sheetId = tracking.documents.find(({ sheetId }) => sheetId)?.sheetId;
     }
   } else if (command.kind === "associate") {
     need(
@@ -750,14 +873,24 @@ export function applyChecksheetCommand(
     } else if (command.kind === "review-response") {
       const step = sheet.requirements.find((s) => s.id === command.stepId);
       need(
-        step && step.verifierId === ctx.actor.id,
-        "Only the assigned verifier can review this step.",
+        step && canReviewChecksheetStep(sheet, step, ctx.actor),
+        "Only the assigned verifier or an authorized document reviewer can review this step.",
       );
       const response = sheet.responses.find((r) => r.stepId === command.stepId);
       need(
         response && response.answer.trim(),
         "Record an answer before requesting a review.",
       );
+      if (isTrackedTagDocumentStep(sheet, step)) {
+        need(
+          tagDocumentResponseStatus(response) !== "missing",
+          "Submit an equipment document or justify N/A before reviewing.",
+        );
+        need(
+          canEditTagDocumentSheet(sheet, ctx.tasks),
+          "Open a document checklist to review evidence for this protected tag.",
+        );
+      }
       if (response.evidenceId)
         need(
           evidenceForStep(
@@ -792,6 +925,27 @@ export function applyChecksheetCommand(
     } else if (command.kind === "save-response") {
       const step = sheet.requirements.find((s) => s.id === command.stepId);
       need(step, "Requirement not found in this checksheet.");
+      if (isTrackedTagDocumentStep(sheet, step)) {
+        need(
+          sheet.raciAssignment ||
+            canWorkOnTagDocuments(
+              sheet.assetId,
+              sheet.level,
+              ctx.actor,
+              ctx.tasks,
+            ),
+          "Only your assigned asset and tag work is available.",
+        );
+        need(
+          canEditTagDocumentSheet(sheet, ctx.tasks),
+          "Open a document checklist to submit evidence for this protected tag.",
+        );
+        if (isTagDocumentSheet(sheet))
+          need(
+            !command.result || command.result === "not-applicable",
+            "Use document review to approve evidence. Only N/A is recorded as a document result.",
+          );
+      }
       need(
         sheet.raciAssignment
           ? step.assigneeId === ctx.actor.id
@@ -855,6 +1009,10 @@ export function applyChecksheetCommand(
           );
       }
     } else {
+      need(
+        !isTagDocumentSheet(sheet),
+        "Document reviews are recorded separately from tag signatures.",
+      );
       const slot = next.signatorySlots.find((s) => s.id === command.slotId);
       need(
         slot && signatoryApplies(slot, sheet),
@@ -947,6 +1105,7 @@ export function applyChecksheetCommand(
     state: projectChecksheetStateSchema.parse(next),
     changes,
     requiredTags,
+    sheetId,
   };
 }
 export function worksToGoSummary(state: ProjectChecksheetState | undefined) {

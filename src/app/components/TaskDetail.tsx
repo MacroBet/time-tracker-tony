@@ -39,6 +39,11 @@ import { Textarea } from "./ui/textarea";
 import { Badge } from "./ui/badge";
 import { inspectMp4Evidence } from "@/lib/video-evidence";
 import { taskTagChecksheets } from "@/lib/tag-requirements";
+import { buildTagDocumentIndex } from "@/lib/tag-document-progress";
+import {
+  DocumentProgressSummary,
+  DocumentReviewButton,
+} from "./AssetDocumentProgress";
 import { TagChecklist } from "./TagChecklist";
 import { TaskScheduleCell, useTaskScheduleLinks } from "./TaskScheduleColumn";
 export function TaskDetail({ taskId }: { taskId: string }) {
@@ -87,6 +92,13 @@ function TaskContent({ task }: { task: Task }) {
     (asset) => asset.id === task.cx?.assetId,
   );
   const canOpenAssets = hasModule(currentUser, "commissioning");
+  const documentProgress =
+    isTag && canOpenAssets && linkedAsset && task.cx?.level
+      ? buildTagDocumentIndex(state, [task]).forTag(
+          linkedAsset.id,
+          task.cx.level,
+        )
+      : undefined;
   const canOpenSchedule = canOpenAssets && currentUser.role !== "worker";
   const schedule = useTaskScheduleLinks(project, [task], canOpenSchedule);
   const tagSheets =
@@ -328,6 +340,22 @@ function TaskContent({ task }: { task: Task }) {
             state={state}
             existingSheets={tagSheets}
           />
+        )}
+        {documentProgress && (
+          <section
+            aria-label="Tag document progress"
+            className="flex flex-wrap items-center justify-between gap-3 border-y py-3"
+          >
+            <div>
+              <h3 className="font-semibold">Document progress</h3>
+              <DocumentProgressSummary counts={documentProgress} expanded />
+            </div>
+            <DocumentReviewButton
+              projectId={task.projectId}
+              version={state.version}
+              progress={documentProgress}
+            />
+          </section>
         )}
         {isTag && (
           <DocumentRequirementsList

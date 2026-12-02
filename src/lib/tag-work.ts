@@ -10,6 +10,10 @@ import {
 } from "./commissioning";
 import type { Project, Task, User } from "./domain";
 import {
+  isTagDocumentSheet,
+  tagWorkDocumentStepId,
+} from "./tag-document-progress";
+import {
   initialTagSteps,
   publishedTagTemplate,
   tagTemplateId,
@@ -111,9 +115,7 @@ export function tagWorkOptions(
   };
 }
 
-export function tagWorkDocumentStepId(documentId: string) {
-  return `document:${documentId}`;
-}
+export { tagWorkDocumentStepId } from "./tag-document-progress";
 
 export type ExistingTagTask = Pick<
   Task,
@@ -233,9 +235,16 @@ export function planTagWork(
   const checkedTasks = new Map<string, number>();
   const checksheets = state.checksheets ?? emptyChecksheetState();
   const sheetsByPair = new Map<string, ChecksheetInstance[]>();
+  const dedicatedDocuments = new Map<string, Set<string>>();
   for (const sheet of checksheets.sheets) {
-    if (!sheet.level || !isTagChecklist(sheet)) continue;
+    if (!sheet.level) continue;
     const key = pair(sheet.assetId, sheet.level);
+    if (isTagDocumentSheet(sheet)) {
+      const stepIds = dedicatedDocuments.get(key) ?? new Set<string>();
+      for (const step of sheet.requirements) stepIds.add(step.id);
+      dedicatedDocuments.set(key, stepIds);
+    }
+    if (!isTagChecklist(sheet)) continue;
     const sheets = sheetsByPair.get(key) ?? [];
     sheets.push(sheet);
     sheetsByPair.set(key, sheets);
@@ -340,13 +349,17 @@ export function planTagWork(
           }
         };
         for (const step of selection.steps) add(step);
-        for (const doc of applicable)
-          add({
-            id: tagWorkDocumentStepId(doc.id),
-            requirement: doc.title,
-            required: doc.required,
-            evidenceRequired: true,
-          });
+        for (const doc of applicable) {
+          const id = tagWorkDocumentStepId(doc.id);
+          if (dedicatedDocuments.get(key)?.has(id)) preview.existingItems++;
+          else
+            add({
+              id,
+              requirement: doc.title,
+              required: doc.required,
+              evidenceRequired: true,
+            });
+        }
         for (const step of selection.customSteps)
           add({ id: step.id, requirement: step.title, required: true }, true);
       }

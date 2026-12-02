@@ -91,6 +91,7 @@ export async function updateChecksheets(request: Request, projectId: string) {
       users: data.users.filter((user) => members.has(user.id)),
       tasks: data.tasks.filter((task) => task.projectId === projectId),
       enabledLevels: state.config.levels,
+      documentRequirements: state.config.documentRequirements,
       activityIds: state.schedule.map((activity) => activity.activityId),
       attachments: data.attachments,
       routedEvidenceId,
@@ -101,7 +102,11 @@ export async function updateChecksheets(request: Request, projectId: string) {
     throw error;
   }
   if (!result.changes.length)
-    return json({ updated: false, version: state.version });
+    return json({
+      updated: false,
+      version: state.version,
+      sheetId: result.sheetId,
+    });
   const next = {
     ...state,
     checksheets: result.state,
@@ -135,5 +140,6 @@ export async function updateChecksheets(request: Request, projectId: string) {
     updated: true,
     version: next.version,
     changes: result.changes,
+    sheetId: result.sheetId,
   });
 }

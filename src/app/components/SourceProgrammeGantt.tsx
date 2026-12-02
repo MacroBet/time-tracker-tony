@@ -29,7 +29,7 @@ import { formatScheduleDate } from "@/lib/schedule-date";
 import { GanttRuler } from "./GanttRuler";
 import { useGanttPan } from "./useGanttPan";
 import { InfoPopover } from "./InfoPopover";
-import type { ActivityStepProgress } from "@/lib/project-reports";
+import type { ScheduleActivityProgress } from "@/lib/schedule-document-progress";
 import { GanttProgress } from "./GanttProgress";
 import { useGanttDateDrag } from "./useGanttDateDrag";
 import type { GanttDateRange, GanttDragRow } from "@/lib/gantt-date-drag";
@@ -53,6 +53,7 @@ export function SourceProgrammeGantt({
   resetViewKey,
   projectId,
   progress,
+  projection,
   firstRowNumber,
   onSelect,
   onGoTo,
@@ -75,7 +76,8 @@ export function SourceProgrammeGantt({
   durationMode: "days" | "hours" | "hidden";
   resetViewKey: number;
   projectId: string;
-  progress?: Record<string, ActivityStepProgress>;
+  progress?: Record<string, ScheduleActivityProgress>;
+  projection: "working" | "source";
   firstRowNumber: number;
   onSelect: (id: string, trigger: HTMLElement) => void;
   onGoTo: (row: SourceActivityView) => void;
@@ -365,8 +367,16 @@ export function SourceProgrammeGantt({
               {show("progress") && (
                 <th
                   className="border-b px-1"
-                  aria-label="Step completion percentage"
-                  title="Passed required applicable steps; approval is separate"
+                  aria-label={
+                    projection === "working"
+                      ? "Working progress percentage"
+                      : "Step completion percentage"
+                  }
+                  title={
+                    projection === "working"
+                      ? "Required document progress when configured, otherwise applicable steps passed"
+                      : "Passed required applicable steps; approval is separate"
+                  }
                 >
                   %
                 </th>
@@ -448,6 +458,8 @@ export function SourceProgrammeGantt({
                   <td className="px-1">
                     <GanttProgress
                       percent={progress?.[row.internalId]?.percent ?? null}
+                      documents={progress?.[row.internalId]?.documents}
+                      projectId={projectId}
                       status={
                         progress?.[row.internalId]?.status ?? {
                           status: "unknown",
