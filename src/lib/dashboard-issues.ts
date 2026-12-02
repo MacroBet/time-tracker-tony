@@ -1,5 +1,7 @@
 import { taskKind } from "./commissioning";
 import { projectDate, type Company, type Task, type User } from "./domain";
+import { dayNumber } from "./scheduling";
+import { recordedIssueType, taskImportFields } from "./task-import-fields";
 
 export type IssueStatus = "open" | "closed" | "notApplicable";
 export const issueStatuses = ["open", "closed", "notApplicable"] as const;
@@ -21,13 +23,27 @@ export type DashboardIssue = {
   age: number | null;
 };
 
-const dayMs = 86_400_000;
-const workDate = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Amsterdam",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+// PostgreSQL can emit '+00' and fractional seconds. The workbook stores project
+// wall time when it supplies no offset. A calendar day never depends on the viewer's time zone.
+const recordedTimestamp =
+  /^(\d{4}-\d{2}-\d{2})(?:[T ]((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?)(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?)?$/i;
+function createdDay(value?: string) {
+  const match = value?.trim().match(recordedTimestamp);
+  if (!match || !Number.isFinite(dayNumber(match[1]))) return "";
+  const [, day, time, offset] = match;
+  if (!offset) return day;
+  const zone =
+    offset.toUpperCase() === "Z"
+      ? "Z"
+      : offset.slice(0, 3) + ":" + (offset.slice(3).replace(":", "") || "00");
+  const timestamp = Date.parse(day + "T" + time.slice(0, 12) + zone);
+  return Number.isFinite(timestamp) ? projectDate(new Date(timestamp)) : "";
+}
+
+function companyName(value?: string) {
+  const name = value?.trim() ?? "";
+  return name.toLowerCase() === "company not mapped" ? "" : name;
+}
 const emptyCounts = (): IssueCounts => ({
   open: 0,
   closed: 0,
@@ -45,27 +61,29 @@ export function projectIssues(
 ): DashboardIssue[] {
   const companyNames = new Map(companies.map(({ id, name }) => [id, name]));
   const userNames = new Map(users.map(({ id, name }) => [id, name]));
+  const asOf = dayNumber(today);
   return tasks
     .filter(
       (task) => task.projectId === projectId && taskKind(task) === "issue",
     )
     .map((task) => {
-      const fields = task.importData?.fields ?? {};
-      const metadata = Object.fromEntries(
-        Object.entries(fields).map(([key, value]) => [
-          key.trim().toLowerCase(),
-          value?.trim(),
-        ]),
-      );
+      const metadata = taskImportFields(task);
+      const assigneeType = task.importData?.assigneeType;
+      const assignee =
+        task.importData?.assignee?.trim() || metadata["assigned to"] || "";
+      // Autodesk user assignments include the company on a second line.
+      const [person, ...companyLines] = assignee.split(/\r?\n/);
       const importedCompany =
-        task.importData?.assigneeType === "Company"
-          ? task.importData.assignee?.trim()
-          : "";
-      const company = companyNames.get(task.companyId)?.trim();
-      const timestamp = Date.parse(task.createdAt);
-      const created = Number.isFinite(timestamp)
-        ? workDate.format(timestamp)
-        : "";
+        assigneeType === "Company"
+          ? assignee
+          : metadata["assigned company"] ||
+            metadata["company name"] ||
+            (assigneeType === "User" ? companyLines.join(" ") : "");
+      const created =
+        createdDay(task.createdAt) ||
+        createdDay(metadata["created on"]) ||
+        createdDay(metadata["created date"]);
+      const age = asOf - dayNumber(created);
       const status: IssueStatus =
         task.status === "completed"
           ? "closed"
@@ -76,26 +94,26 @@ export function projectIssues(
         task,
         status,
         company:
-          importedCompany ||
-          (company === "Company not mapped" ? "" : (company ?? "")),
-        owner:
-          (task.assignedTo ? userNames.get(task.assignedTo) : undefined) ||
-          (task.importData?.assigneeType === "User"
-            ? task.importData.assignee?.trim()
-            : "") ||
-          "",
-        type: metadata["issue type"] || metadata.type || "",
+          companyName(companyNames.get(task.companyId)) ||
+          companyName(importedCompany),
+        owner: task.assignedTo
+          ? (userNames.get(task.assignedTo)?.trim() ?? "")
+          : assigneeType === "User"
+            ? person.trim()
+            : "",
+        type: recordedIssueType(metadata),
         cause: metadata["root cause"] || "",
         month: created.slice(0, 7),
         year: created.slice(0, 4),
         created,
-        age:
-          status === "open" && created && created <= today
-            ? (Date.parse(today) - Date.parse(created)) / dayMs
-            : null,
+        age: status === "open" && age >= 0 ? age : null,
       };
     })
-    .sort((a, b) => b.created.localeCompare(a.created));
+    .sort(
+      (a, b) =>
+        b.created.localeCompare(a.created) ||
+        a.task.id.localeCompare(b.task.id),
+    );
 }
 
 export function filterIssues(
@@ -104,8 +122,12 @@ export function filterIssues(
 ) {
   const active = Object.entries(filters) as [keyof IssueFilters, string][];
   return issues.filter((issue) =>
-    active.every(([key, value]) =>
-      key === "datedOpen" ? issue.age !== null : issue[key] === value,
+    active.every(
+      ([key, value]) =>
+        value === undefined ||
+        (key === "datedOpen"
+          ? value !== "yes" || issue.age !== null
+          : issue[key] === value),
     ),
   );
 }
@@ -120,14 +142,24 @@ const issueParamNames = {
   status: "issueStatus",
   datedOpen: "datedOpen",
 } as const;
+export function issueFilterParams(filters: IssueFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const key of Object.keys(issueParamNames) as (keyof IssueFilters)[]) {
+    const value = filters[key];
+    if (value !== undefined) params.set(issueParamNames[key], value);
+  }
+  return params;
+}
 export function issueViewHref(projectId: string, filters: IssueFilters = {}) {
   const params = new URLSearchParams({ projectId, panel: "issues" });
-  for (const [key, value] of Object.entries(filters) as [
-    keyof IssueFilters,
-    string,
-  ][])
-    params.set(issueParamNames[key], value);
+  for (const [key, value] of issueFilterParams(filters)) params.set(key, value);
   return "/overview?" + params;
+}
+export function issueRecordsHref(
+  projectId: string,
+  filters: IssueFilters = {},
+) {
+  return issueViewHref(projectId, filters) + "#issue-records";
 }
 export function issueFiltersFromParams(params: URLSearchParams) {
   const filters: IssueFilters = {};
@@ -136,7 +168,8 @@ export function issueFiltersFromParams(params: URLSearchParams) {
     string,
   ][]) {
     const value = params.get(param);
-    if (value !== null) filters[key] = value;
+    if (value !== null && (key !== "datedOpen" || value === "yes"))
+      filters[key] = value;
   }
   return filters;
 }
@@ -179,4 +212,18 @@ export function groupIssues(
       ? Number(!a.value) - Number(!b.value) || a.value.localeCompare(b.value)
       : b.total - a.total || a.value.localeCompare(b.value),
   );
+}
+
+/** Every chart segment and its record link use the same filtered issue population. */
+export function buildIssueCharts(issues: readonly DashboardIssue[]) {
+  const summary = summarizeIssues(issues);
+  return {
+    ...summary,
+    total: issueCount(summary.counts),
+    company: groupIssues(issues, "company"),
+    owner: groupIssues(issues, "owner"),
+    type: groupIssues(issues, "type"),
+    cause: groupIssues(issues, "cause"),
+    month: groupIssues(issues, "month"),
+  };
 }

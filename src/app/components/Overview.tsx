@@ -15,6 +15,8 @@ import { OverviewDetailsData } from "./OverviewDetailsData";
 import { ProjectStart } from "./ProjectStart";
 import { DashboardScheduleOverview } from "./ScheduleActivityReport";
 import { DashboardTaskGraphics } from "./DashboardGraphics";
+import { DashboardIssueSummary } from "./DashboardIssueSummary";
+import { canRequestDashboardView } from "@/lib/dashboard-view-context";
 
 const ExpandedDashboard = dynamic(
   () => import("./ExpandedDashboard").then((m) => m.ExpandedDashboard),
@@ -54,11 +56,14 @@ export function Overview() {
         onOpen={setReport}
       >
         <div className="space-y-5">
+          {preferences.value.dashboardPanels.includes("details") &&
+            canRequestDashboardView(data.currentUser, { kind: "issues" }) && (
+              <DashboardIssueSummary projectId={project.id} />
+            )}
           <DashboardLayout panels={preferences.value.dashboardPanels}>
             <DashboardScheduleOverview
               project={project}
               showTags={preferences.value.dashboardPanels.includes("tags")}
-              showIssues={preferences.value.dashboardPanels.includes("details")}
             />
             <DashboardPanel
               id="summary"

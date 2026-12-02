@@ -20,6 +20,7 @@ import styles from "./DemoWorkspace.module.css";
 import { CommissioningBrief } from "../components/CommissioningBrief";
 import { DashboardOverdueAreas } from "../components/DashboardOverdueAreas";
 import { DashboardSampleBriefing } from "../components/DashboardSampleBriefing";
+import { SampleIssueBoard } from "./SampleIssueBoard";
 
 export const metadata = { title: "Explore Northbank" };
 
@@ -266,6 +267,7 @@ export default async function DemoPage({
         </div>
       </header>
       <div className={styles.body}>
+        <SampleIssueBoard area={area} asOf={asOf} />
         <CommissioningBrief
           heading="h1"
           title="Northbank commissioning"

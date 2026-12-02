@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Grafici delle issue nell’Overview.** Stato, tipologia, azienda assegnataria, causa e mese di creazione portano ai record del progetto. [Schermata manageriale, criteri di calcolo e collaudo](intake-20261202-manager-issue-charts.md).
+
 **2 dicembre · Selettori shadcn e caricamento della dashboard.** [Interventi, misure e collaudo](intake-20261202-select-dashboard.md). Apertura sul progetto corretto, riepiloghi per area già disponibili e ricerca nei registri lunghi.
 
 **1 dicembre · Redesign e velocità.** [Interfacce, misure e tour inglese](intake-20261201-design-studio.md). Cruscotto di commissioning, ingresso, registri asset e attività. Prove comparative su build di produzione locali e presentazione commerciale aggiornata.

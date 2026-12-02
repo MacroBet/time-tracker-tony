@@ -2,6 +2,7 @@ import { linkedWorks } from "./checksheets";
 import type { Project, Task } from "./domain";
 import { projectDate } from "./domain";
 import { commissioning, dueDateFor, taskKind } from "./commissioning";
+import { recordedIssueType, taskImportFields } from "./task-import-fields";
 import {
   activityStepProgress,
   assetStepProgress,
@@ -41,17 +42,12 @@ const taskTypeNames = {
   documentation: "Documentation",
 } as const;
 export function taskListFields(task: Task) {
-  const fields = Object.fromEntries(
-    Object.entries(task.importData?.fields ?? {}).map(([key, value]) => [
-      key.trim().toLowerCase(),
-      value?.trim(),
-    ]),
-  );
+  const fields = taskImportFields(task);
   const kind = taskKind(task);
   return {
     type:
       fields["task type"] ||
-      (kind === "issue" && fields["issue type"]) ||
+      (kind === "issue" && recordedIssueType(fields)) ||
       taskTypeNames[kind],
     trade: fields.trade || task.discipline?.trim() || "",
   };

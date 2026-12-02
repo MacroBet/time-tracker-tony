@@ -27,7 +27,6 @@ import {
   type MetricTone,
 } from "./DashboardMetricStrip";
 import styles from "./DashboardOperations.module.css";
-import { DashboardIssueSummary } from "./DashboardIssues";
 import { DashboardLevelDates } from "./DashboardLevelDates";
 import { DashboardTagDelivery } from "./DashboardTagDelivery";
 import { BimOverview } from "./BimProgress";
@@ -117,7 +116,6 @@ function useScheduleRead<T>(url: string | null, version: number, retry = 0) {
 type OverviewProps = {
   project: Project;
   showTags: boolean;
-  showIssues: boolean;
 };
 
 export function DashboardScheduleOverview(props: OverviewProps) {
@@ -147,15 +145,12 @@ function ScheduleOverviewRead(props: OverviewProps) {
 function ScheduleOverviewContent({
   project,
   showTags,
-  showIssues,
   snapshot,
   onRetry,
 }: OverviewProps & {
   snapshot?: ReturnType<typeof useOverviewMetrics>;
   onRetry?: () => void;
 }) {
-  const { currentUser } = useApp();
-  const includeIssues = showIssues && hasModule(currentUser, "tasks");
   return (
     <div className={styles.reviewSheet}>
       <DashboardProgrammeBriefing
@@ -171,7 +166,6 @@ function ScheduleOverviewContent({
           summary={snapshot?.data?.summary}
           summaryError={snapshot?.error}
         />
-        {includeIssues && <DashboardIssueSummary projectId={project.id} />}
       </div>
       {showTags && (
         <div className={styles.deliveryPair}>

@@ -1,0 +1,700 @@
+.board {
+  --issue-ink: #19392f;
+  --issue-muted: #53685c;
+  --issue-line: #d8e1d4;
+  --issue-closed: #287253;
+  --issue-open: #a64d37;
+  --issue-na: #657268;
+  --issue-paper: #fff;
+  --chart-height: 7.3rem;
+  container: issue-analysis / inline-size;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--issue-ink);
+  background: var(--issue-paper);
+  border: 1px solid #becdbe;
+  border-radius: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.board [data-status="closed"] {
+  --status-colour: var(--issue-closed);
+}
+.board [data-status="open"] {
+  --status-colour: var(--issue-open);
+}
+.board [data-status="notApplicable"] {
+  --status-colour: var(--issue-na);
+}
+.board :is(button, a, [tabindex]):focus-visible {
+  outline: 2px solid #195a43;
+  outline-offset: 2px;
+  z-index: 2;
+}
+.heading,
+.chartHeader,
+.headingTools,
+.monthCaption,
+.monthNav,
+.more,
+.undated {
+  display: flex;
+  align-items: center;
+}
+.heading {
+  justify-content: space-between;
+  gap: 0.45rem 1rem;
+  padding: 0.75rem 1rem 0.7rem;
+  flex-wrap: wrap;
+}
+.heading h2 {
+  margin: 0;
+  font-size: clamp(1.13rem, 2cqw, 1.43rem);
+  line-height: 1.13;
+  font-weight: 690;
+  letter-spacing: -0.025em;
+}
+.heading p {
+  margin: 0.2rem 0 0;
+  color: var(--issue-muted);
+  font-size: 0.77rem;
+  line-height: 1.3;
+}
+.headingTools {
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.valuesControl,
+.registerLink,
+.ownerControl,
+.more button,
+.undated {
+  font-size: 0.76rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #23593f;
+}
+.registerLink,
+.valuesControl,
+.undated,
+.more button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.registerLink,
+.valuesControl {
+  min-height: 32px;
+}
+.valuesControl {
+  padding-inline: 0.5rem;
+  border: 1px solid var(--issue-line);
+  border-radius: 4px;
+  background: white;
+}
+.valuesControl[aria-pressed="true"] {
+  border-color: #507458;
+  background: #dfebdd;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid #c8d6c6;
+  background: #eff4e9;
+}
+.kpi {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 0.08rem;
+  min-width: 0;
+  padding: 0.58rem 1rem 0.64rem;
+  text-align: left;
+  color: var(--issue-ink);
+}
+.kpi + .kpi {
+  border-inline-start: 1px solid #cbd9c8;
+}
+.kpiTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.81rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+.kpiTitle svg {
+  color: #587462;
+}
+.kpi strong {
+  display: block;
+  font-size: clamp(1.5rem, 2.9cqw, 2.25rem);
+  line-height: 1.12;
+  font-weight: 675;
+  letter-spacing: -0.035em;
+  color: var(--status-colour, var(--issue-ink));
+}
+.kpiNote,
+.monthCaption,
+.noDates,
+.empty,
+.more {
+  color: var(--issue-muted);
+  font-size: 0.74rem;
+  line-height: 1.38;
+}
+.plots {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.plots > section {
+  min-width: 0;
+  padding: 0.8rem 1rem;
+  box-shadow: inset 0 -1px var(--issue-line);
+}
+.plots > section:last-child {
+  box-shadow: none;
+}
+.plots h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  font-weight: 675;
+  overflow-wrap: anywhere;
+}
+.chartHeader {
+  min-height: 1.4rem;
+  justify-content: space-between;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+.statusBody {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.65rem, 1.5cqw, 1.4rem);
+  margin-top: 0.65rem;
+}
+.donut {
+  position: relative;
+  flex: 0 1 7.3rem;
+  min-width: 4.2rem;
+  aspect-ratio: 1;
+}
+.donut svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.arc {
+  stroke: var(--status-colour);
+  pointer-events: visibleStroke;
+  cursor: pointer;
+}
+.donutLabel {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  line-height: 1.12;
+  pointer-events: none;
+}
+.donutLabel b {
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  font-size: clamp(1.1rem, 2cqw, 1.7rem);
+}
+.donutLabel small {
+  margin-top: 0.12rem;
+  font-size: 0.7rem;
+  color: var(--issue-muted);
+}
+.statusList {
+  display: grid;
+  gap: 0.08rem;
+  flex: 1;
+  min-width: 0;
+}
+.statusRow {
+  display: grid;
+  grid-template-columns: 0.52rem minmax(0, 1fr) auto auto;
+  gap: 0.3rem;
+  align-items: center;
+  min-height: 30px;
+  text-align: left;
+  font-size: 0.75rem;
+}
+.dot {
+  width: 0.52rem;
+  height: 0.52rem;
+  background: var(--status-colour);
+  border-radius: 1px;
+}
+.statusRow b {
+  font-size: 0.83rem;
+  color: var(--issue-ink);
+}
+.statusRow small {
+  text-align: right;
+  color: var(--issue-muted);
+  min-width: 2.4rem;
+  font-size: 0.72rem;
+}
+.ownerControl {
+  min-height: 28px;
+  padding: 0 0.25rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2rem;
+}
+.rankList {
+  margin: 0.37rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rankList li {
+  padding: 0.18rem 0 0.24rem;
+}
+.rankName {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  gap: 0.6rem;
+  min-height: 21px;
+  text-align: left;
+  color: var(--issue-ink);
+  font-size: 0.78rem;
+  line-height: 1.24;
+}
+.rankName span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rankName b,
+.columnTotal {
+  font-weight: 650;
+}
+.track {
+  background: #f1f3ed;
+  height: 1.06rem;
+  border-radius: 2px;
+}
+.horizontalStack {
+  display: flex;
+  max-width: 100%;
+  height: 100%;
+}
+.segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-basis: 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--status-colour);
+  color: white;
+  font-size: 0.67rem;
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
+  border: 0;
+}
+.segment span {
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.horizontalStack > .segment:first-child {
+  border-radius: 2px 0 0 2px;
+}
+.horizontalStack > .segment:last-child {
+  border-radius: 0 2px 2px 0;
+}
+.more {
+  gap: 0.6rem;
+  margin-top: 0.18rem;
+}
+.more button {
+  min-height: 30px;
+  text-decoration: underline;
+  text-underline-offset: 0.17rem;
+}
+.monthCaption {
+  justify-content: space-between;
+  gap: 0.2rem 0.7rem;
+  flex-wrap: wrap;
+  margin-top: 0.18rem;
+}
+.monthCaption strong {
+  font-weight: 550;
+  color: var(--issue-ink);
+}
+.monthNav {
+  margin-block: -0.35rem;
+}
+.monthNav button {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  min-height: 30px;
+  color: #285d43;
+}
+.monthNav button:disabled {
+  opacity: 0.33;
+  cursor: default;
+}
+.monthPlot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.45rem;
+  min-width: 0;
+  margin-top: 0.18rem;
+}
+.axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  top: 1.16rem;
+  height: var(--chart-height);
+  font-size: 0.65rem;
+  line-height: 1;
+  color: var(--issue-muted);
+  text-align: right;
+}
+.monthScroll {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a6bba7 transparent;
+}
+.columns {
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-width: 100%;
+  width: max-content;
+  padding-top: 1.25rem;
+  isolation: isolate;
+}
+.column {
+  min-width: 0;
+  text-align: center;
+}
+.gridline {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--issue-line);
+  top: 1.25rem;
+}
+.gridline + .gridline {
+  top: calc(1.25rem + var(--chart-height) / 2);
+}
+.verticalTrack {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--chart-height);
+  border-bottom: 1px solid #aebdae;
+}
+.verticalStack {
+  position: relative;
+  display: flex;
+  flex-direction: column-reverse;
+  width: 64%;
+  max-width: 3.4rem;
+}
+.verticalStack .segment {
+  width: 100%;
+  min-height: 1px;
+}
+.columnTotal,
+.zero {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: var(--issue-ink);
+  font-size: 0.73rem;
+  padding: 0 0.15rem;
+  line-height: 1.45;
+}
+.zero {
+  position: static;
+  transform: none;
+  color: var(--issue-muted);
+}
+.monthLabel {
+  display: block;
+  padding: 0.27rem 0.1rem 0;
+  font-size: 0.72rem;
+  color: var(--issue-muted);
+}
+.noDates {
+  margin: 0.65rem 0 0.2rem;
+}
+.undated {
+  min-height: 30px;
+  margin-top: 0.32rem;
+  text-align: left;
+}
+.tableWrap {
+  overflow: auto;
+}
+.values {
+  width: 100%;
+  margin-top: 0.4rem;
+  border-collapse: collapse;
+  font-size: 0.74rem;
+  line-height: 1.23;
+}
+.values th,
+.values td {
+  text-align: right;
+  padding: 0.25rem 0.22rem;
+  border-bottom: 1px solid var(--issue-line);
+}
+.values th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.values th {
+  font-weight: 550;
+}
+.values thead th {
+  color: var(--issue-muted);
+  font-size: 0.68rem;
+}
+.values td a,
+.values td button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.8rem;
+  min-height: 27px;
+  color: var(--status-colour, var(--issue-ink));
+  text-decoration: underline;
+  text-underline-offset: 0.17rem;
+}
+.empty {
+  margin: 0;
+  padding: 0.75rem 1rem;
+}
+@container issue-analysis (min-width:42rem) {
+  .plots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .plots > section {
+    border-right: 1px solid var(--issue-line);
+  }
+  .plots > section:nth-child(even),
+  .plots > .monthChart {
+    border-right: none;
+  }
+  .plots > .monthChart {
+    grid-column: 1/-1;
+  }
+}
+@container issue-analysis (min-width:66rem) {
+  .plots {
+    grid-template-columns: minmax(0, 1.04fr) minmax(0, 1.1fr) minmax(0, 1.13fr);
+    grid-template-areas: "status type company" "cause month month";
+  }
+  .plots > .statusChart {
+    grid-area: status;
+  }
+  .plots > [data-chart="type"] {
+    grid-area: type;
+    border-right: 1px solid var(--issue-line);
+  }
+  .plots > [data-chart="company"],
+  .plots > [data-chart="owner"] {
+    grid-area: company;
+    border-right: 0;
+  }
+  .plots > [data-chart="cause"] {
+    grid-area: cause;
+    border-right: 1px solid var(--issue-line);
+    box-shadow: none;
+  }
+  .plots > .monthChart {
+    grid-area: month;
+  }
+}
+@container issue-analysis (max-width:39rem) {
+  .heading {
+    padding: 0.68rem 0.78rem;
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpi {
+    padding: 0.52rem 0.76rem;
+    min-height: 76px;
+  }
+  .kpi:nth-child(3) {
+    border-inline-start: 0;
+  }
+  .kpi:nth-child(n + 3) {
+    border-top: 1px solid #cbd9c8;
+  }
+  .plots > section {
+    padding: 0.7rem 0.78rem;
+  }
+  .headingTools {
+    gap: 0.3rem;
+  }
+  .statusBody {
+    margin-top: 0.2rem;
+  }
+  .statusRow,
+  .rankName,
+  .valuesControl,
+  .registerLink,
+  .ownerControl,
+  .more button,
+  .monthNav button,
+  .undated,
+  .values td :is(a, button) {
+    min-height: 44px;
+  }
+  .rankList li {
+    position: relative;
+    padding: 0.12rem 0;
+  }
+  .rankName {
+    align-items: flex-start;
+    padding-top: 0.12rem;
+  }
+  .track {
+    position: relative;
+    margin-top: -1.17rem;
+    pointer-events: none;
+  }
+  .track .segment {
+    pointer-events: auto;
+  }
+  .columnTotal {
+    min-width: 36px;
+  }
+  .values td :is(a, button) {
+    min-width: 36px;
+  }
+  .values th,
+  .values td {
+    padding: 0.1rem;
+  }
+}
+@media (hover: hover) {
+  .kpi:hover {
+    background: #e5efdd;
+  }
+  .rankName:hover,
+  .registerLink:hover,
+  .statusRow:hover,
+  .columnTotal:hover,
+  .undated:hover,
+  .more button:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .segment:hover {
+    filter: brightness(0.85);
+  }
+  .arc:hover {
+    stroke-width: 20;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .kpi,
+  .valuesControl {
+    transition: background-color 0.13s ease-out;
+  }
+  .segment {
+    transition: filter 0.13s ease-out;
+  }
+}
+.filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+  padding: 0.65rem 0.8rem;
+  background: #fff;
+  border: 1px solid #d5dfd1;
+  border-radius: 6px;
+  color: #465c50;
+}
+.filters label {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 8rem;
+  gap: 0.22rem;
+  font-size: 0.73rem;
+  font-weight: 600;
+}
+.filters label [role="combobox"] {
+  width: 100%;
+  min-width: 0;
+}
+.register {
+  scroll-margin-top: 6.5rem;
+}
+.register:focus-visible {
+  outline: 2px solid #195a43;
+  outline-offset: 2px;
+}
+.recordsHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem 0.55rem;
+  flex-wrap: wrap;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid #d5dfd1;
+  color: #19392f;
+}
+.recordsHeader h3 {
+  font-size: 0.94rem;
+  font-weight: 650;
+}
+.recordsHeader span,
+.recordsHeader p,
+.noRecords {
+  font-size: 0.79rem;
+  line-height: 1.35;
+  color: #53685c;
+}
+.recordsHeader p {
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+}
+.noRecords {
+  padding: 0.8rem 0.9rem;
+}
+.recordDot {
+  width: 0.5rem;
+  height: 0.5rem;
+  display: inline-block;
+  border-radius: 2px;
+}
+.recordDot[data-status="open"] {
+  background: #a64d37;
+}
+.recordDot[data-status="closed"] {
+  background: #287253;
+}
+.recordDot[data-status="notApplicable"] {
+  background: #657268;
+}
+@media (max-width: 39rem) {
+  .recordsHeader p {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+}
