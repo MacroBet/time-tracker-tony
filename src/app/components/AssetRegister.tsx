@@ -13,6 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   Copy,
   CopyPlus,
+  FolderOpen,
   ListChecks,
   MoreHorizontal,
   Search,
@@ -96,6 +97,25 @@ function sameRequiredTags(a: Level[], b: Level[]) {
 }
 function tagEnableHint(level: Level) {
   return `Enable ${level} in Admin to assign it to assets.`;
+}
+
+function AssetIdentifier({
+  asset,
+  mobile = false,
+}: {
+  asset: Asset;
+  mobile?: boolean;
+}) {
+  const identifier = asset.clientAssetId?.trim() || asset.id;
+  return (
+    <p
+      className={mobile ? "break-all text-xs text-slate-600" : styles.reference}
+      title={identifier}
+    >
+      <span className={mobile ? "font-medium" : "sr-only"}>Asset ID </span>
+      {identifier}
+    </p>
+  );
 }
 
 function ColumnResizeHandle({
@@ -586,7 +606,14 @@ export function AssetRegister({
               <MoreHorizontal size={18} aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuContent align="start" className="min-w-44">
+            <DropdownMenuItem
+              className="min-h-11"
+              onSelect={() => onInspect(asset.id)}
+            >
+              <FolderOpen />
+              Open asset
+            </DropdownMenuItem>
             <DropdownMenuItem
               className="min-h-11"
               onSelect={() => onEdit(asset)}
@@ -847,7 +874,7 @@ export function AssetRegister({
           <Input
             aria-label="Search asset register"
             value={query}
-            placeholder="Search name or reference"
+            placeholder="Search name, asset ID or type"
             onChange={(event) => {
               setQuery(event.target.value);
               setPage(0);
@@ -960,8 +987,8 @@ export function AssetRegister({
                   scope="col"
                   className="sticky left-0 z-20 bg-slate-50 p-2 pr-4"
                 >
-                  Asset
-                  {resizeHandle("asset", "Asset", 160)}
+                  Asset ID
+                  {resizeHandle("asset", "Asset ID", 160)}
                 </th>
                 <th scope="col" className="relative p-2 pr-4">
                   Equipment
@@ -1050,7 +1077,8 @@ export function AssetRegister({
                     </td>
                   )}
                   <td className="sticky left-0 z-[1] bg-white p-2">
-                    <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1">
+                      {actions(asset)}
                       <div className="min-w-0">
                         <button
                           className={styles.assetName}
@@ -1061,15 +1089,7 @@ export function AssetRegister({
                         >
                           {asset.name}
                         </button>
-                        {asset.clientAssetId && (
-                          <p
-                            className={styles.reference}
-                            title={asset.clientAssetId}
-                          >
-                            <span className="sr-only">Project reference </span>
-                            {asset.clientAssetId}
-                          </p>
-                        )}
+                        <AssetIdentifier asset={asset} />
                         {drafts[asset.id] &&
                           changes.some(([id]) => id === asset.id) && (
                             <p className="text-xs font-medium text-amber-800">
@@ -1077,7 +1097,6 @@ export function AssetRegister({
                             </p>
                           )}
                       </div>
-                      {actions(asset)}
                     </div>
                   </td>
                   <td className="break-words p-2">
@@ -1128,6 +1147,7 @@ export function AssetRegister({
                     />
                   </label>
                 )}
+                {actions(asset)}
                 <div className="min-w-0">
                   <button
                     className="min-h-11 break-words text-left font-semibold text-blue-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
@@ -1135,12 +1155,7 @@ export function AssetRegister({
                   >
                     {asset.name}
                   </button>
-                  {asset.clientAssetId && (
-                    <p className="text-xs text-slate-600">
-                      <span className="sr-only">Project reference </span>
-                      {asset.clientAssetId}
-                    </p>
-                  )}
+                  <AssetIdentifier asset={asset} mobile />
                   <p className="mt-1 text-sm text-slate-600 break-words">
                     {[
                       asset.equipmentType,
@@ -1152,7 +1167,6 @@ export function AssetRegister({
                       .join(" · ")}
                   </p>
                 </div>
-                <span className="ml-auto">{actions(asset)}</span>
               </div>
               {showDocuments && (
                 <div className="flex items-start gap-3 border-t py-2 text-sm">

@@ -110,3 +110,33 @@ test("search preserves external references, location metadata and project progra
   assert.deepEqual(assetFieldOptions([], "area"), []);
   assert.deepEqual(filterAssetRegister([], all), []);
 });
+
+test("search includes singular equipment types when the query uses a plural", () => {
+  const assets = [
+    asset("A", { equipmentType: "Chiller", area: "North" }),
+    asset("B", {
+      equipmentType: "Air-Cooled Chiller (Primary)",
+      area: "South",
+    }),
+    asset("C", { equipmentType: "Water-Cooled Chillers" }),
+    asset("CHILLER-D", {
+      name: "Chiller Room Sensor",
+      equipmentType: "Sensor",
+    }),
+    asset("E", { equipmentType: "Battery (UPS)" }),
+    asset("F", { equipmentType: "Network Switch" }),
+    asset("G", { equipmentType: "Superchiller" }),
+    asset("H", { equipmentType: "Dry (Air-Cooled Chiller)" }),
+  ];
+  const search = (query: string, area = "all") =>
+    filterAssetRegister(assets, { ...all, query, area }).map(({ id }) => id);
+  assert.deepEqual(search(" CHILLERS "), ["A", "B", "C", "H"]);
+  assert.deepEqual(search("air-cooled chillers"), ["B", "H"]);
+  assert.deepEqual(search("air-cooled chillers", "value:South"), ["B"]);
+  assert.deepEqual(search("chillers", "value:North"), ["A"]);
+  assert.deepEqual(search("batteries"), ["E"]);
+  assert.deepEqual(search("switches"), ["F"]);
+  assert.deepEqual(search("Chiller Room"), ["CHILLER-D"]);
+  assert.deepEqual(search("chiller-d"), ["CHILLER-D"]);
+  assert.deepEqual(search("a".repeat(200_000) + "s"), []);
+});

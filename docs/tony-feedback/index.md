@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Azioni, tipo e ID degli asset.** Menu prima del nome, ricerca per tipo e intestazione Asset ID. [Richiesta, consegna e prove](intake-20261202-asset-row-actions.md).
+
 **2 dicembre · Dipendenze della bozza.** Predecessori e successori nella stessa sezione, lag nell’editor dell’attività salvata. [Richiesta, consegna e prove](intake-20261202-draft-dependencies.md).
 
 **2 dicembre · Nuova attività nello Schedule.** Nota facoltativa, bozza esplicita e apertura della riga appena salvata. [Richiesta, consegna e prove](intake-20261202-schedule-creation.md).

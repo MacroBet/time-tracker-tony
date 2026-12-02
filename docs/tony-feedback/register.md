@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Azioni, tipo e ID degli asset.** Azioni raccolte a sinistra della riga, ricerca anche per tipo al plurale e Asset ID leggibile. [Consegna e prove](intake-20261202-asset-row-actions.md).
+
 **2 dicembre · Dipendenze della bozza.** Aggiunta di predecessori e successori nello Schedule gestito, con lag modificabile dopo la creazione. [Consegna e prove](intake-20261202-draft-dependencies.md).
 
 **2 dicembre · Nuova attività nello Schedule.** Revisione della bozza, errori visibili e apertura della nuova riga anche dalla vista Linked activity. [Consegna e prove](intake-20261202-schedule-creation.md).

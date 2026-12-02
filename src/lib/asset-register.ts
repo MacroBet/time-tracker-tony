@@ -22,6 +22,18 @@ function matchesField(asset: Asset, field: AssetField, filter: string) {
   );
 }
 
+function equipmentTypePluralPattern(query: string) {
+  // Saved types are at most 150 characters and a plural ending can add two.
+  if (query.length > 152 || !/\b[a-z]{2,}s$/.test(query)) return;
+  const singular = [query.slice(0, -1)];
+  if (query.endsWith("ies")) singular.push(query.slice(0, -3) + "y");
+  if (/(?:ch|sh|x|s|z|o)es$/.test(query)) singular.push(query.slice(0, -2));
+  const alternatives = singular.map((value) =>
+    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  return new RegExp(`\\b(?:${alternatives.join("|")})\\b`, "i");
+}
+
 export function filterAssetRegister(
   assets: Asset[],
   filters: {
@@ -33,11 +45,14 @@ export function filterAssetRegister(
   },
 ) {
   const query = filters.query.trim().toLowerCase();
+  // Keep the literal search for IDs and metadata. Resolve plural nouns only against equipment types.
+  const typePattern = equipmentTypePluralPattern(query);
   return assets.filter(
     (asset) =>
-      `${asset.id} ${asset.clientAssetId ?? ""} ${filters.programmeId ?? ""} ${asset.programmeActivityId ?? ""} ${asset.name} ${asset.equipmentType} ${asset.location} ${asset.phase ?? ""} ${asset.floor ?? ""} ${asset.area ?? ""} ${asset.discipline ?? ""} ${asset.parentAssetId ?? ""} ${asset.serialNumber ?? ""} ${asset.owner ?? ""} ${asset.deliveryActivityId ?? ""}`
+      (`${asset.id} ${asset.clientAssetId ?? ""} ${filters.programmeId ?? ""} ${asset.programmeActivityId ?? ""} ${asset.name} ${asset.equipmentType} ${asset.location} ${asset.phase ?? ""} ${asset.floor ?? ""} ${asset.area ?? ""} ${asset.discipline ?? ""} ${asset.parentAssetId ?? ""} ${asset.serialNumber ?? ""} ${asset.owner ?? ""} ${asset.deliveryActivityId ?? ""}`
         .toLowerCase()
-        .includes(query) &&
+        .includes(query) ||
+        typePattern?.test(asset.equipmentType)) &&
       (filters.supply === "all" ||
         (filters.supply === "unknown"
           ? asset.clientSupplied == null

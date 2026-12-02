@@ -157,6 +157,9 @@
   outline: 2px solid #185641;
   outline-offset: 1px;
 }
+.rowAction {
+  flex-shrink: 0;
+}
 .mobileRecords article button:not([data-slot="button"]) {
   color: #194c35;
   text-decoration-color: #8da994;
@@ -263,12 +266,6 @@
     height: 32px;
     min-width: 32px;
     min-height: 32px;
-    opacity: 0;
-  }
-  .register tr:focus-within .rowAction,
-  .register tr:hover .rowAction,
-  .rowAction[data-state="open"] {
-    opacity: 1;
   }
   .register table .tagToggle {
     min-height: 36px;
