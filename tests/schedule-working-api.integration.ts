@@ -325,6 +325,7 @@ test("working API confirms own drafts, protects source and roles, and atomically
       .length,
     1,
   );
+  const registerEndpoint = `/api/projects/${project.id}/commissioning`;
   for (const activityId of ["one", created.activityId.toLowerCase()]) {
     const payload = {
       action: "schedule",
@@ -333,15 +334,19 @@ test("working API confirms own drafts, protects source and roles, and atomically
       activity: { activityId, name: "Unexpected duplicate setup activity" },
       reason,
     };
-    const registerEndpoint = `/api/projects/${project.id}/commissioning`;
-    const preview = await decoded<{ errors: string[]; changes: string[] }>(
-      await request(registerEndpoint, manager, "PATCH", {
-        ...payload,
-        preview: true,
-      }),
+    const response = await request(registerEndpoint, manager, "PATCH", {
+      ...payload,
+      preview: true,
+    });
+    const duplicatePreview = await decoded<{
+      errors: string[];
+      changes: string[];
+    }>(response);
+    assert.match(
+      duplicatePreview.errors.join(" "),
+      /activity id already exists/i,
     );
-    assert.match(preview.errors.join(" "), /activity id already exists/i);
-    assert.deepEqual(preview.changes, []);
+    assert.deepEqual(duplicatePreview.changes, []);
     await decoded(
       await request(registerEndpoint, manager, "PATCH", payload),
       409,

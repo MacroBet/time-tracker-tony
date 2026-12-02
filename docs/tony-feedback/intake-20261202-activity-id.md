@@ -21,7 +21,13 @@ codice. L’operazione crea una nuova attività con il codice scelto.
 In Chrome, la verifica autenticata con dati sintetici ha seguito un ID
 personalizzato dall’anteprima al report e al Working Schedule. Passati
 anche il ritorno alla modifica mantenendo nome e date, il ripristino
-della proposta automatica, il modulo a 390 px e sei test API mirati.
+della proposta automatica, il modulo a 390 px, 499 test unitari e
+database e sei test API mirati.
+
+La prima build Vercel ha rilevato un errore di inferenza TypeScript
+nel test dei duplicati. La correzione è verificata con il typecheck
+della revisione completa.
+
 La guida inglese è in `output/pdf/fieldtrack-activity-id-20261202-en.pdf`. Le prove,
 il manifest e la ricevuta di produzione sono in
 `output/tony/activity-id-20261202/`.
