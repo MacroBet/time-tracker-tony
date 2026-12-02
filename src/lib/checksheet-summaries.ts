@@ -13,16 +13,36 @@ export function summarizeChecksheet(sheet: ChecksheetInstance) {
     passed = 0,
     answered = 0,
     requiredAnswered = 0;
+  const reviewProgress = { approved: 0, inReview: 0, waived: 0 };
   let latestOutcome: string | undefined;
   for (const step of sheet.requirements) {
     if (documentIds?.has(step.id)) continue;
     const response = answers.get(step.id);
-    if (response?.answer.trim()) answered++;
+    const hasAnswer = !!response?.answer.trim();
+    if (hasAnswer) answered++;
     if (!step.required) continue;
     required++;
-    if (response?.answer.trim()) requiredAnswered++;
+    if (response && hasAnswer) {
+      requiredAnswered++;
+      if (
+        response.review?.decision !== "returned" &&
+        (!step.evidenceRequired ||
+          response.evidenceId ||
+          response.result === "not-applicable")
+      ) {
+        if (response.review?.decision === "accepted") {
+          if (response.result === "not-applicable") reviewProgress.waived++;
+          else reviewProgress.approved++;
+        } else if (step.verifierId) reviewProgress.inReview++;
+        else if (
+          response.result === "not-applicable" &&
+          !(sheet.raciAssignment && step.verificationRole)
+        )
+          reviewProgress.waived++;
+      }
+    }
     if (response?.result === "not-applicable") notApplicable++;
-    else if (response?.result === "passed" && response.answer.trim()) passed++;
+    else if (response?.result === "passed" && hasAnswer) passed++;
     else continue;
     if (
       Number.isFinite(Date.parse(response.updatedAt)) &&
@@ -41,6 +61,7 @@ export function summarizeChecksheet(sheet: ChecksheetInstance) {
     answered,
     requiredAnswered,
     latestOutcome,
+    ...(sheet.level && { reviewProgress }),
     ...(sheet.raciAssignment
       ? {
           raci: {

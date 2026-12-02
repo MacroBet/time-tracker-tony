@@ -9,8 +9,8 @@ e L6 condizionale. Gli originali sono riferimenti privati.
 - Schizzo, SHA-256 `cea8adf4b00adfe41a3637ce353388c1575468738942bd8e3180d2b275d87b74`.
 
 La sezione **Asset tag progress** mostra un riquadro per ogni livello attivo.
-Il dato sintetico è la quota di tag approvati sul totale applicabile al
-livello. Senza tag applicabili il riquadro mostra un trattino. Con accesso
+Nella prima consegna il riquadro mostrava la quota di tag approvati sul
+totale applicabile. Con accesso
 ai report, il riquadro apre la pagina Tag sul livello selezionato con i
 filtri della Dashboard. Restano disponibili la distribuzione e i conteggi.
 La progressione dei documenti conserva il credito parziale per le voci
@@ -38,3 +38,26 @@ La guida inglese di due pagine si trova in
 sono state renderizzate e controllate. Prove, manifest, e ricevuta della
 verifica della pubblicazione sono in `output/tony/tag-matrix-20261202/`.
 Le viste autenticate sono state collaudate nella demo locale.
+
+## Correzione del calcolo dei riquadri
+
+Marco ha confermato che la percentuale del riquadro misura il lavoro delle
+checklist del livello. Somma le voci richieste degli asset applicabili che
+rispettano i filtri. Ogni approvazione registrata vale una voce e ogni voce
+in revisione vale mezza voce. Il rapporto sul totale delle voci richieste
+si arrotonda per eccesso al punto percentuale. Il riquadro mostra anche i
+tre conteggi che spiegano la percentuale. Zero voci richieste produce un
+trattino.
+
+Il conteggio usa i requisiti documentali configurati per la fase e i
+requisiti delle checklist salvate. Le voci facoltative e quelle riconosciute
+come non applicabili sono escluse. Le schede **Distribution** e **Counts**
+continuano a mostrare le metriche basate sui tag e le prove passate.
+
+Verificati 37 test unitari mirati, 4 test API, lint, TypeScript e build di
+produzione. In Chrome su demo sintetica, una voce approvata e una in
+revisione su 13 producono 12%. Con il filtro dell’area le stesse due voci
+su 5 producono 30%. La guida inglese aggiornata si trova in
+`output/pdf/fieldtrack-tag-card-progress-20261202-en.pdf`. Entrambe le pagine
+sono state renderizzate e controllate. Prove, manifest e ricevuta della
+verifica della pubblicazione sono in `output/tony/tag-card-progress-20261202/`.

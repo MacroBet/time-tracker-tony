@@ -6,6 +6,7 @@ import {
   type Level,
 } from "./commissioning";
 import type { Project, Task } from "./domain";
+import { buildTagDocumentIndex } from "./tag-document-progress";
 
 export const deliveryDimensions = {
   phase: "Phase",
@@ -48,6 +49,12 @@ export type DeliveryRecord = {
   task?: Task;
 };
 type TestSheets = ReturnType<typeof checksheetSummaries>;
+type ChecklistProgress = {
+  required: number;
+  approved: number;
+  inReview: number;
+  percent: number | null;
+};
 
 /** Every required asset/level pair contributes once. Test results are independent of tag approval. */
 export function dashboardDelivery(
@@ -60,9 +67,21 @@ export function dashboardDelivery(
     matchesDeliveryFilters(asset, filters),
   );
   const selected = new Set(scopedAssets.map((a) => a.id));
+  const summaries = checksheetSummaries(state.checksheets);
+  const documents = buildTagDocumentIndex({
+    assets: state.assets,
+    config: state.config,
+    checksheets: state.checksheets && { ...state.checksheets, summaries },
+  });
+  const checklistProgress = new Map<Level, ChecklistProgress>(
+    state.config.levels.map((level) => [
+      level,
+      { required: 0, approved: 0, inReview: 0, percent: null },
+    ]),
+  );
   const sheetsByTag = new Map<string, TestSheets>();
   const keyOf = (assetId: string, level: Level) => assetId + "\u0000" + level;
-  for (const sheet of checksheetSummaries(state.checksheets)) {
+  for (const sheet of summaries) {
     if (
       !sheet.level ||
       !selected.has(sheet.assetId) ||
@@ -87,6 +106,20 @@ export function dashboardDelivery(
       continue;
     }
     const sheets = sheetsByTag.get(keyOf(row.asset.id, row.level)) ?? [];
+    const progress = checklistProgress.get(row.level)!;
+    for (const sheet of sheets) {
+      const review = sheet.reviewProgress;
+      progress.required +=
+        sheet.required - (review?.waived ?? sheet.notApplicable);
+      progress.approved += review?.approved ?? 0;
+      progress.inReview += review?.inReview ?? 0;
+    }
+    const documentProgress = documents.forTag(row.asset.id, row.level);
+    if (documentProgress) {
+      progress.required += documentProgress.required;
+      progress.approved += documentProgress.approved;
+      progress.inReview += documentProgress.inReview;
+    }
     const activeSheets = row.raci
       ? sheets.filter((s) => s.id === row.raci!.sheetId)
       : sheets;
@@ -152,9 +185,16 @@ export function dashboardDelivery(
     at[row.state]++;
     if (row.passed) at.passed++;
   }
+  for (const progress of checklistProgress.values()) {
+    if (progress.required)
+      progress.percent = Math.ceil(
+        (50 * (2 * progress.approved + progress.inReview)) / progress.required,
+      );
+  }
   return {
     records,
     counts,
+    checklistProgress,
     notApplicable,
     scopedAssets,
     withoutLevels: scopedAssets.filter(

@@ -154,8 +154,8 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
     if (value !== undefined) tagScope.set(key, value);
   }
   const activeLevels = LEVELS.flatMap((level) => {
-    const counts = data.counts.get(level);
-    return counts ? [{ level, counts }] : [];
+    const checklist = data.checklistProgress.get(level);
+    return checklist ? [{ level, checklist }] : [];
   });
   const levels = [...data.counts].filter(([, counts]) => counts.required > 0);
   const metrics: DeliveryMetric[] = [
@@ -185,7 +185,12 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
     );
   };
   const info = (
-    <InfoPopover label="How asset tags are counted">
+    <InfoPopover label="How tag progress is calculated">
+      <p>
+        Level cards count required checklist items equally. Approved items earn
+        full credit and items in review earn half credit. The total is rounded
+        up to a whole percent.
+      </p>
       <p>
         Each applicable asset and level counts once. No record means the tag is
         required and has no task or checksheet. Not started means a record
@@ -194,8 +199,8 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
       <p>
         Tests passed counts tags with every applicable required check passed, or
         a recorded passing result on a tag without a sheet. Approved counts the
-        final RACI decision or the recorded tag approval. Each percentage uses
-        the required tags at that level.
+        final RACI decision or the recorded tag approval. Distribution and
+        Counts use the applicable tags at that level.
       </p>
     </InfoPopover>
   );
@@ -285,16 +290,22 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
       )}
       {canTasks && activeLevels.length > 0 && (
         <ul aria-label="Tag levels" className={styles.levelCards}>
-          {activeLevels.map(({ level, counts }) => {
-            const progress = percent(counts.approved, counts.required);
+          {activeLevels.map(({ level, checklist }) => {
+            const {
+              percent: progress,
+              required,
+              approved,
+              inReview,
+            } = checklist;
             const params = new URLSearchParams(tagScope);
             params.set("level", level);
-            const summary = counts.required
-              ? `${number(counts.approved)} of ${number(counts.required)} approved`
-              : "No applicable tags";
-            const progressLabel = counts.required
-              ? `${progress} approved. ${summary}.`
-              : `${summary}.`;
+            const summary = required
+              ? `${number(required)} required ${required === 1 ? "item" : "items"}`
+              : "No required items";
+            const progressLabel =
+              progress !== null
+                ? `${progress}% checklist progress. ${summary}. ${number(approved)} approved, ${number(inReview)} in review.`
+                : `${summary}.`;
             const contents = (
               <>
                 <span className={styles.levelCardHeader}>
@@ -305,17 +316,21 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
                   />
                   {canOpenTags && <ArrowUpRight size={14} aria-hidden="true" />}
                 </span>
-                <strong className={styles.levelCardValue}>{progress}</strong>
+                <strong className={styles.levelCardValue}>
+                  {progress === null ? "—" : `${progress}%`}
+                </strong>
                 <span className={styles.levelCardTrack} aria-hidden="true">
-                  <span
-                    style={{
-                      width: counts.required
-                        ? (100 * counts.approved) / counts.required + "%"
-                        : 0,
-                    }}
-                  />
+                  <span style={{ width: `${progress ?? 0}%` }} />
                 </span>
-                <span className={styles.levelCardSummary}>{summary}</span>
+                <span className={styles.levelCardSummary}>
+                  {summary}
+                  {required > 0 && (
+                    <>
+                      <br />
+                      {number(approved)} approved · {number(inReview)} in review
+                    </>
+                  )}
+                </span>
               </>
             );
             return (

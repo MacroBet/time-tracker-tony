@@ -550,7 +550,7 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
-**2 dicembre · Riquadri Dashboard e matrice Tag.** Dalla percentuale di approvazione per livello al dettaglio della checklist per asset. Disponibile una guida inglese di due pagine da demo sintetica. [Consegna e prove](intake-20261202-tag-matrix.md).
+**2 dicembre · Riquadri Dashboard e matrice Tag.** Riquadri basati sulle voci richieste con credito pieno per approvate, metà per in revisione e arrotondamento per eccesso. Dettaglio delle checklist per asset e guida inglese di due pagine da demo sintetica. [Consegna e prove](intake-20261202-tag-matrix.md).
 
 **2 dicembre · Azioni, tipo e ID degli asset.** Azioni raccolte a sinistra della riga, ricerca anche per tipo al plurale e Asset ID leggibile. [Consegna e prove](intake-20261202-asset-row-actions.md).
 

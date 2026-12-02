@@ -1,6 +1,6 @@
 # Indice della conoscenza FieldTrack / Tony
 
-**2 dicembre · Riquadri Dashboard e matrice Tag.** Avanzamento per livello, L6 condizionale e dettaglio delle singole voci per asset. [Richiesta, consegna e prove](intake-20261202-tag-matrix.md).
+**2 dicembre · Riquadri Dashboard e matrice Tag.** Avanzamento delle checklist per livello con credito a metà in revisione, L6 condizionale e dettaglio per asset. [Richiesta, consegna e prove](intake-20261202-tag-matrix.md).
 
 **2 dicembre · Azioni, tipo e ID degli asset.** Menu prima del nome, ricerca per tipo e intestazione Asset ID. [Richiesta, consegna e prove](intake-20261202-asset-row-actions.md).
 

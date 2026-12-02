@@ -61,9 +61,12 @@ test("dashboard bootstrap contains one project's actual task dates and tag count
     "feedback",
   ] as const)
     assert.deepEqual(projected[key], []);
+  const leanDelivery = dashboardDelivery(selected, projected.tasks);
+  const fullDelivery = dashboardDelivery(saved, full.tasks);
+  assert.deepEqual(leanDelivery.counts, fullDelivery.counts);
   assert.deepEqual(
-    [...dashboardDelivery(selected, projected.tasks).counts],
-    [...dashboardDelivery(saved, full.tasks).counts],
+    leanDelivery.checklistProgress,
+    fullDelivery.checklistProgress,
   );
   const tag = initial.headers.get("etag")!;
   assert.match(initial.headers.get("cache-control")!, /private, no-store/);

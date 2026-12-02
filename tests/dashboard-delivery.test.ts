@@ -3,9 +3,20 @@ import test from "node:test";
 import {
   commissioning,
   type Asset,
+  type Commissioning,
   type CommissioningTask,
 } from "../src/lib/commissioning";
-import { emptyChecksheetState } from "../src/lib/checksheets";
+import {
+  emptyChecksheetState,
+  type ChecksheetInstance,
+  type ChecksheetResponse,
+} from "../src/lib/checksheets";
+import { summarizeChecksheet } from "../src/lib/checksheet-summaries";
+import {
+  tagDocumentChecklistId,
+  tagWorkDocumentStepId,
+} from "../src/lib/tag-document-progress";
+import { tagTemplateId } from "../src/lib/tag-requirements";
 import type { Project, Task } from "../src/lib/domain";
 import {
   dashboardDelivery,
@@ -27,7 +38,7 @@ import {
   projectIssues,
 } from "../src/lib/dashboard-issues";
 
-const state = () => ({
+const state = (): Commissioning => ({
   ...commissioning(),
   config: { levels: ["L2", "L3"] as Asset["levels"], priorities: [] },
 });
@@ -170,6 +181,232 @@ test("the assigned RACI revision governs sign-off and passing checks, even with 
     dashboardDelivery(project(saved), tags).records[0].state,
     "approved",
   );
+});
+
+const sheetDate = "2026-04-04T11:00:00Z";
+
+function reviewResponse(
+  stepId: string,
+  decision?: "accepted" | "returned",
+  result: ChecksheetResponse["result"] = "passed",
+): ChecksheetResponse {
+  return {
+    stepId,
+    answer: "Recorded answer",
+    result,
+    updatedBy: "Person",
+    updatedAt: sheetDate,
+    ...(decision && {
+      review: { decision, by: "Verifier", at: sheetDate, note: "" },
+    }),
+  };
+}
+
+function checksheet(
+  overrides: Partial<ChecksheetInstance>,
+): ChecksheetInstance {
+  return {
+    id: "test-sheet",
+    assetId: "A",
+    level: "L2",
+    templateId: tagTemplateId("L2"),
+    templateName: "Test checklist",
+    templateRevision: "1",
+    configuredForTag: true,
+    requirements: [],
+    responses: [],
+    signatures: [],
+    createdBy: "Person",
+    createdAt: sheetDate,
+    ...overrides,
+  };
+}
+
+test("checklist progress combines equally weighted required reviews, custom items and configured documents under the same level and asset filters", () => {
+  const saved = state();
+  saved.config.levels.push("L6");
+  saved.assets = [
+    { ...asset("A", "North", ["L2", "L6"]), phase: "FR1" },
+    { ...asset("B", "South"), phase: "FR2" },
+    { ...asset("NA", "North"), phase: "FR1" },
+  ];
+  const documents = Array.from({ length: 6 }, (_, index) => ({
+    id: `00000000-0000-4000-8000-00000000000${index}`,
+    title: `Document ${index}`,
+    required: index !== 3,
+    phase: index === 4 ? "FR2" : "FR1",
+  }));
+  saved.config.documentRequirements = { L2: documents };
+  const documentSteps = documents.map(({ id, title, required }) => ({
+    id: tagWorkDocumentStepId(id),
+    requirement: title,
+    required,
+    evidenceRequired: true,
+  }));
+  const firstSheet = checksheet({
+    requirements: [
+      {
+        id: "accepted",
+        requirement: "Accepted test",
+        required: true,
+        verifierId: "Verifier",
+      },
+      {
+        id: "pending",
+        requirement: "Submitted custom check",
+        required: true,
+        customTagAddon: true,
+        verifierId: "Verifier",
+      },
+      { id: "passed", requirement: "Test pass without review", required: true },
+      {
+        id: "returned",
+        requirement: "Returned test",
+        required: true,
+        verifierId: "Verifier",
+      },
+      {
+        id: "optional",
+        requirement: "Optional test",
+        required: false,
+        verifierId: "Verifier",
+      },
+      {
+        id: "waived",
+        requirement: "Accepted waiver",
+        required: true,
+        verifierId: "Verifier",
+      },
+      ...documentSteps,
+    ],
+    responses: [
+      reviewResponse("accepted", "accepted"),
+      reviewResponse("pending"),
+      reviewResponse("passed"),
+      reviewResponse("returned", "returned"),
+      reviewResponse("optional", "accepted"),
+      reviewResponse("waived", "accepted", "not-applicable"),
+      { ...reviewResponse(documentSteps[0].id), evidenceId: "evidence" },
+      { ...reviewResponse(documentSteps[1].id), evidenceId: "evidence" },
+      {
+        ...reviewResponse(documentSteps[3].id, "accepted"),
+        evidenceId: "evidence",
+      },
+      reviewResponse(documentSteps[5].id, "accepted", "not-applicable"),
+    ],
+  });
+  const dedicatedSheet = checksheet({
+    id: "documents",
+    templateId: tagDocumentChecklistId("L2"),
+    documentEvidence: true,
+    requirements: [documentSteps[0]],
+    responses: [
+      {
+        ...reviewResponse(documentSteps[0].id, "accepted"),
+        evidenceId: "evidence",
+      },
+    ],
+  });
+  const southRaciSheet = checksheet({
+    id: "south-raci",
+    assetId: "B",
+    templateId: "equipment-raci:L2",
+    raciAssignment: { mode: "custom", equipmentType: "Pump" },
+    requirements: [
+      {
+        id: "raci-step",
+        requirement: "Reviewed RACI check",
+        required: true,
+        assigneeId: "Person",
+        verifierId: "Verifier",
+      },
+    ],
+    responses: [reviewResponse("raci-step", "accepted")],
+  });
+  saved.checksheets = {
+    ...emptyChecksheetState(),
+    sheets: [firstSheet, dedicatedSheet, southRaciSheet],
+  };
+  const tasks = [
+    task("A", "completed", { tagReview: "approved" }),
+    task("NA", "not-applicable"),
+  ];
+  const totals = (source: Commissioning, area: string) =>
+    dashboardDelivery(project(source), tasks, { area }).checklistProgress;
+  assert.deepEqual(totals(saved, "North").get("L2"), {
+    required: 7,
+    approved: 2,
+    inReview: 2,
+    percent: 43,
+  });
+  assert.deepEqual(totals(saved, "South").get("L2"), {
+    required: 2,
+    approved: 1,
+    inReview: 0,
+    percent: 50,
+  });
+  assert.deepEqual(
+    dashboardDelivery(project(saved), tasks).checklistProgress.get("L2"),
+    { required: 9, approved: 3, inReview: 2, percent: 45 },
+  );
+  assert.deepEqual(totals(saved, "North").get("L6"), {
+    required: 0,
+    approved: 0,
+    inReview: 0,
+    percent: null,
+  });
+  assert.deepEqual(
+    totals(
+      {
+        ...saved,
+        checksheets: {
+          ...emptyChecksheetState(),
+          summaries: saved.checksheets.sheets.map(summarizeChecksheet),
+        },
+      },
+      "North",
+    ),
+    totals(saved, "North"),
+  );
+});
+
+test("checklist progress rounds up once and keeps a submitted N/A in review until accepted", () => {
+  const saved = state();
+  saved.assets = [asset("A", "North")];
+  const sheet = checksheet({
+    requirements: Array.from({ length: 100 }, (_, index) => ({
+      id: `check-${index}`,
+      requirement: `Check ${index}`,
+      required: true,
+      verifierId: "Verifier",
+    })),
+  });
+  sheet.responses = [
+    ...sheet.requirements
+      .slice(0, 99)
+      .map(({ id }) => reviewResponse(id, "accepted")),
+    reviewResponse("check-99", undefined, "not-applicable"),
+  ];
+  saved.checksheets = { ...emptyChecksheetState(), sheets: [sheet] };
+  const progress = () =>
+    dashboardDelivery(project(saved), []).checklistProgress.get("L2");
+  assert.deepEqual(progress(), {
+    required: 100,
+    approved: 99,
+    inReview: 1,
+    percent: 100,
+  });
+  sheet.responses[99] = reviewResponse(
+    "check-99",
+    "accepted",
+    "not-applicable",
+  );
+  assert.deepEqual(progress(), {
+    required: 99,
+    approved: 99,
+    inReview: 0,
+    percent: 100,
+  });
 });
 
 test("equipment spans and pinned milestones use separate explicit bindings and never guess from text or stale references", () => {
