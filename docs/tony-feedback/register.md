@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Nuova attività nello Schedule.** Revisione della bozza, errori visibili e apertura della nuova riga anche dalla vista Linked activity. [Consegna e prove](intake-20261202-schedule-creation.md).
+
 **2 dicembre · Activity ID nel setup.** Proposta automatica modificabile, anteprima con codice scelto e controllo dei duplicati. [Consegna e prove](intake-20261202-activity-id.md).
 
 **2 dicembre · Ordine della Dashboard.** Attività, tag, curva e issue sotto l’intestazione del progetto, su desktop e mobile. [Consegna e prove](intake-20261202-dashboard-order.md).

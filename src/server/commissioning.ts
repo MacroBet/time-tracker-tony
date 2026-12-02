@@ -46,10 +46,19 @@ import { scheduleRegister } from "@/lib/schedule-register";
 import { scheduleActivityIdentity } from "@/lib/schedule-search";
 import { makeTagTask, planTagWork, tagWorkSchema } from "@/lib/tag-work";
 
+const changeNote = z.string().trim().max(1000);
 const base = {
   version: z.number().int().min(0),
-  reason: z.string().trim().min(10).max(1000),
+  reason: changeNote.min(10),
 };
+const scheduleInput = z
+  .object({
+    ...base,
+    action: z.literal("schedule"),
+    activity: scheduleSchema,
+    preview: z.boolean().default(false),
+  })
+  .strict();
 export async function updateRegister(request: Request, projectId: string) {
   const user = await requireUser();
   requireCondition(
@@ -127,15 +136,15 @@ export async function updateRegister(request: Request, projectId: string) {
         })
         .strict(),
       z.object({ ...base, action: z.literal("generate-tags") }).strict(),
-      z
-        .object({
-          ...base,
-          action: z.literal("schedule"),
-          activity: scheduleSchema,
-          createOnly: z.literal(true).optional(),
-          preview: z.boolean().default(false),
-        })
-        .strict(),
+      z.discriminatedUnion("createOnly", [
+        scheduleInput.extend({ createOnly: z.undefined().optional() }),
+        scheduleInput.extend({
+          createOnly: z.literal(true),
+          reason: changeNote
+            .default("")
+            .transform((note) => note || "Schedule activity created."),
+        }),
+      ]),
     ])
     .parse(await readJson(request, 8 * 1024 * 1024));
   if (input.action === "assign-tag-work") {

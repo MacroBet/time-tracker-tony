@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Nuova attività nello Schedule.** Nota facoltativa, bozza esplicita e apertura della riga appena salvata. [Richiesta, consegna e prove](intake-20261202-schedule-creation.md).
+
 **2 dicembre · Activity ID nel setup.** Codice modificabile prima di confermare la prima attività. [Richiesta, consegna e prove](intake-20261202-activity-id.md).
 
 **2 dicembre · Ordine della Dashboard.** Attività, tag, curva e issue nella vista Overview. [Richiesta, consegna e prove](intake-20261202-dashboard-order.md).

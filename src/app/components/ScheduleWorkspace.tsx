@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { apiRequest, ApiRequestError } from "@/lib/api-client";
 import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import { L3Select } from "./ScheduleActivityReport";
@@ -27,6 +28,7 @@ import { matchesSavedScheduleQuery } from "@/lib/copilot-reads";
 import { scheduleRegister } from "@/lib/schedule-register";
 import { readScheduleArea, matchesScheduleArea } from "@/lib/schedule-area";
 import { scheduleActivityIdentity } from "@/lib/schedule-search";
+import { taskScheduleHref } from "@/lib/task-schedule-links";
 import { scheduleAttention } from "@/lib/programme-source";
 import { managedWorkingSourceIndex } from "@/lib/schedule-working";
 import { buildActivityStepProgress } from "@/lib/project-reports";
@@ -330,6 +332,14 @@ function Schedule({ project }: { project: Project }) {
       durationDays: 1,
     });
   }
+  function showCreatedActivity(activityId: string) {
+    setEditing(null);
+    window.history.pushState(
+      null,
+      "",
+      taskScheduleHref(project.id, `managed:${activityId}`),
+    );
+  }
   const activityDialog = (
     <>
       <div className="space-y-4">
@@ -357,6 +367,7 @@ function Schedule({ project }: { project: Project }) {
           anchor={editing.anchor}
           documents={progressFor(editing.activity.activityId).documents}
           onClose={() => setEditing(null)}
+          onCreated={showCreatedActivity}
         />
       )}
     </>
@@ -801,6 +812,7 @@ function ActivityDialog({
   anchor,
   documents,
   onClose,
+  onCreated,
 }: {
   project: Project;
   activity: ScheduleActivity;
@@ -808,6 +820,7 @@ function ActivityDialog({
   anchor: HTMLElement;
   documents?: ScheduleDocumentProgress;
   onClose: () => void;
+  onCreated: (activityId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -853,6 +866,7 @@ function ActivityDialog({
           activity={activity}
           version={version}
           onClose={onClose}
+          onCreated={onCreated}
           onBusyChange={setBusy}
         />
       </DialogContent>
@@ -865,30 +879,46 @@ function ActivityEditor({
   activity,
   version,
   onClose,
+  onCreated,
   onBusyChange,
 }: {
   project: Project;
   activity: ScheduleActivity;
   version: number;
   onClose: () => void;
+  onCreated: (activityId: string) => void;
   onBusyChange?: (busy: boolean) => void;
 }) {
-  const { mutate, isOnline, currentUser } = useApp();
+  const { mutate, isOnline, currentUser, refreshData } = useApp();
+  const creating = !activity.activityId;
   const canConfirm =
     currentUser.role === "admin" || currentUser.role === "manager";
   const state = commissioning(project);
   const [links, setLinks] = useState(activity.predecessors ?? []);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [proposal, setProposal] = useState<{
+    version: number;
     activity: ScheduleActivity;
     reason: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const errorMessage = useRef<HTMLParagraphElement>(null);
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
-  const stale = version !== state.version;
+  useEffect(() => {
+    if (error) errorMessage.current?.focus();
+    else if (preview) reviewHeading.current?.focus();
+  }, [error, preview]);
+  const stale = creating
+    ? !!proposal && proposal.version !== state.version
+    : version !== state.version;
+  const reviewingCreation = creating && !!preview && !!proposal;
+  const endpoint = `/api/projects/${project.id}/commissioning`;
+  const createOnly = creating ? { createOnly: true } : {};
   let referenceNumber = state.schedule.length + 1;
   while (
     state.schedule.some(
@@ -900,6 +930,7 @@ function ActivityEditor({
   const suggestedReference = `ACT-${String(referenceNumber).padStart(3, "0")}`;
   async function review(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || !isOnline || stale) return;
     const form = new FormData(event.currentTarget);
     const next: ScheduleActivity = {
       ...activity,
@@ -914,37 +945,39 @@ function ActivityEditor({
       progress:
         form.get("progress") === "" ? undefined : Number(form.get("progress")),
     };
-    if (
-      !activity.activityId &&
-      state.schedule.some((row) => row.activityId === next.activityId)
-    ) {
-      setError("This activity ID already exists. Choose a unique ID.");
+    if (!next.name || !next.activityId) {
+      setError("Enter an activity reference and name.");
       setPreview(null);
       setProposal(null);
       return;
     }
     // Finish is calculated on the server; omit the old forecast so shortening a duration is valid.
     delete next.finish;
-    const data = { activity: next, reason: String(form.get("reason")).trim() };
+    const data = {
+      version: creating ? state.version : version,
+      activity: next,
+      reason: String(form.get("reason")).trim(),
+    };
     setBusy(true);
     setError("");
     setPreview(null);
+    setProposal(null);
     try {
-      const result = await mutate<Preview>(
-        `/api/projects/${project.id}/commissioning`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            action: "schedule",
-            version,
-            preview: true,
-            ...data,
-          }),
-        },
-      );
+      const result = await apiRequest<Preview>(endpoint, {
+        method: "PATCH",
+        body: JSON.stringify({
+          action: "schedule",
+          ...createOnly,
+          preview: true,
+          ...data,
+        }),
+      });
+      if (result.errors.length) throw new Error(result.errors.join(" "));
       setPreview(result);
       setProposal(data);
     } catch (e) {
+      if (e instanceof ApiRequestError && e.status === 409)
+        void refreshData().catch(() => {});
       setError(
         e instanceof Error ? e.message : "Could not preview the change.",
       );
@@ -953,17 +986,35 @@ function ActivityEditor({
     }
   }
   async function save() {
-    if (!proposal || !preview || preview.errors.length || stale) return;
+    if (busy || !canConfirm || !isOnline || !proposal || !preview || stale)
+      return;
     setBusy(true);
     setError("");
     try {
-      await mutate(`/api/projects/${project.id}/commissioning`, {
+      const result = await mutate<{ updated: boolean }>(endpoint, {
         method: "PATCH",
-        body: JSON.stringify({ action: "schedule", version, ...proposal }),
+        body: JSON.stringify({
+          action: "schedule",
+          ...createOnly,
+          ...proposal,
+        }),
       });
-      toast.success("Schedule saved. Linked task deadlines updated.");
-      onClose();
+      if (creating) {
+        if (!result.updated)
+          throw new Error(
+            "The activity was not created. Review and try again.",
+          );
+        toast.success(
+          `Activity ${proposal.activity.activityId} added to Schedule.`,
+        );
+        onCreated(proposal.activity.activityId);
+      } else {
+        toast.success("Schedule saved. Linked task deadlines updated.");
+        onClose();
+      }
     } catch (e) {
+      if (e instanceof ApiRequestError && e.status === 409)
+        void refreshData().catch(() => {});
       setError(e instanceof Error ? e.message : "Could not save the schedule.");
     } finally {
       setBusy(false);
@@ -972,6 +1023,7 @@ function ActivityEditor({
   const invalidate = () => {
     setPreview(null);
     setProposal(null);
+    setError("");
   };
   const initialDuration =
     activity.durationDays ??
@@ -985,12 +1037,27 @@ function ActivityEditor({
     <section className="space-y-4" aria-label="Activity editor">
       {stale && (
         <p role="alert" className="text-sm text-red-700">
-          The schedule changed while this editor was open. Close and reopen the
-          activity to review the latest revision. Your change has not been
-          saved.
+          {creating
+            ? "The schedule changed. Go back to your draft and review it again."
+            : "The schedule changed while this editor was open. Close and reopen the activity to review the latest revision."}
         </p>
       )}
-      <form onSubmit={review} onChange={invalidate} className="space-y-4">
+      {error && (
+        <p
+          ref={errorMessage}
+          tabIndex={-1}
+          role="alert"
+          className="break-words text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
+      <form
+        hidden={reviewingCreation}
+        onSubmit={review}
+        onChange={invalidate}
+        className="space-y-4"
+      >
         <fieldset
           disabled={busy || stale}
           className="space-y-4 [&_input]:min-h-11 [&_select]:min-h-11"
@@ -1010,6 +1077,7 @@ function ActivityEditor({
             <label className="text-sm sm:col-span-2">
               Activity name
               <Input
+                ref={nameInput}
                 name="name"
                 required
                 maxLength={500}
@@ -1148,46 +1216,76 @@ function ActivityEditor({
             </details>
           )}
           <p className="text-xs text-slate-600">
-            Monday–Friday calendar. Finish is calculated from the duration.
-            Baseline: {activity.baselineStart ?? "set on first save"} →{" "}
-            {activity.baselineFinish ?? "set on first save"}
-            {activity.actualFinish
-              ? ` · Actual finish: ${activity.actualFinish}`
-              : ""}
-            . Tag approval is recorded in its test sheet.
+            {creating ? (
+              "Finish is calculated using the Monday–Friday calendar."
+            ) : (
+              <>
+                Monday–Friday calendar. Finish is calculated from the duration.
+                Baseline: {activity.baselineStart ?? "set on first save"} →{" "}
+                {activity.baselineFinish ?? "set on first save"}
+                {activity.actualFinish
+                  ? ` · Actual finish: ${activity.actualFinish}`
+                  : ""}
+                . Tag approval is recorded in its test sheet.
+              </>
+            )}
           </p>
           <label className="text-sm block">
-            Change note
+            {creating ? "Change note (optional)" : "Change note"}
             <Input
               name="reason"
-              defaultValue={
-                activity.activityId ? "" : "Initial schedule activity"
-              }
-              required
-              minLength={10}
+              required={!creating}
+              minLength={creating ? undefined : 10}
               maxLength={1000}
-              placeholder="Explain the schedule change"
+              placeholder={creating ? undefined : "Explain the schedule change"}
             />
           </label>
-          <Button
-            className="min-h-11 w-full sm:w-auto"
-            disabled={busy || !isOnline || stale}
-          >
-            {busy ? "Checking…" : "Preview schedule change"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button className="min-h-11" disabled={busy || !isOnline || stale}>
+              {busy
+                ? "Checking…"
+                : creating
+                  ? "Review activity"
+                  : "Preview schedule change"}
+            </Button>
+            {creating && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={onClose}
+              >
+                Cancel
+              </Button>
+            )}
+          </div>
         </fieldset>
       </form>
-      <Button variant="outline" disabled={busy} onClick={onClose}>
-        Cancel
-      </Button>
-      {error && (
-        <p role="alert" className="text-sm text-red-700">
-          {error}
-        </p>
+      {!creating && (
+        <Button variant="outline" disabled={busy} onClick={onClose}>
+          Cancel
+        </Button>
       )}
-      {preview && (
-        <div className="border-t pt-4 space-y-3" aria-live="polite">
-          <h4 className="font-semibold text-sm">Review the schedule impact</h4>
+      {preview && proposal && (
+        <section
+          className="space-y-3 border-t pt-4"
+          aria-label={creating ? "Draft activity" : "Schedule impact"}
+        >
+          <h3 ref={reviewHeading} tabIndex={-1} className="font-semibold">
+            {creating ? "Review draft activity" : "Review the schedule impact"}
+          </h3>
+          {creating && (
+            <>
+              <p className="text-sm text-slate-600">
+                Create the activity to add it to Schedule and record it in
+                Changes.
+              </p>
+              <p className="break-words text-sm">
+                <strong>{proposal.activity.activityId}</strong> ·{" "}
+                {proposal.activity.name}
+              </p>
+            </>
+          )}
           {calculated && (
             <p className="text-sm">
               Calculated dates:{" "}
@@ -1196,13 +1294,24 @@ function ActivityEditor({
               </strong>
             </p>
           )}
-          {preview.errors.length ? (
-            <ul className="list-disc pl-5 text-sm text-red-700">
-              {preview.errors.map((e, i) => (
-                <li key={i}>{e}</li>
-              ))}
-            </ul>
-          ) : (
+          {creating && proposal.reason && (
+            <p className="break-words text-sm text-slate-600">
+              {proposal.reason}
+            </p>
+          )}
+          {creating && preview.changes.length > 1 && (
+            <details className="text-sm">
+              <summary className="min-h-11 cursor-pointer content-center font-medium">
+                Schedule impact
+              </summary>
+              <ul className="max-h-60 list-disc overflow-auto py-1 pl-5">
+                {preview.changes.map((change, i) => (
+                  <li key={i}>{change}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {!creating && (
             <>
               <p className="text-sm text-slate-600">
                 {preview.changes.length} recorded changes. The existing baseline
@@ -1213,27 +1322,44 @@ function ActivityEditor({
                   <li key={i}>{change}</li>
                 ))}
               </ul>
-              <Button
-                onClick={save}
-                disabled={
-                  busy ||
-                  stale ||
-                  !isOnline ||
-                  !preview.changes.length ||
-                  !canConfirm
-                }
-              >
-                {busy ? "Saving…" : "Save schedule revision"}
-              </Button>
-              {!canConfirm && (
-                <p className="text-sm text-slate-600">
-                  Only an administrator or manager can confirm a Schedule
-                  change. This preview has not been saved.
-                </p>
-              )}
             </>
           )}
-        </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={save}
+              disabled={
+                busy ||
+                stale ||
+                !isOnline ||
+                !preview.changes.length ||
+                !canConfirm
+              }
+            >
+              {busy
+                ? "Saving…"
+                : creating
+                  ? "Create activity"
+                  : "Save schedule revision"}
+            </Button>
+            {creating && (
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  invalidate();
+                  requestAnimationFrame(() => nameInput.current?.focus());
+                }}
+              >
+                Back to draft
+              </Button>
+            )}
+          </div>
+          {!canConfirm && (
+            <p className="text-sm text-slate-600">
+              Only administrators and managers can save Schedule changes.
+            </p>
+          )}
+        </section>
       )}
     </section>
   );

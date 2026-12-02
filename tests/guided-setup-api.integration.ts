@@ -83,7 +83,6 @@ test("guided setup previews one schedule activity, resumes the same project and 
       activityId: `  ${activityId}  `,
       name: "Inspect first air handling unit",
     },
-    reason: "First schedule activity reviewed in guided project setup.",
   };
   const preview = await request(base + "/commissioning", admin, "PATCH", {
     ...payload,
@@ -93,7 +92,7 @@ test("guided setup previews one schedule activity, resumes the same project and 
   const proposal = await preview.json();
   assert.deepEqual(proposal.errors, []);
   assert.equal(proposal.activities[0].activityId, activityId);
-  assert.deepEqual((await project()).schedule, []);
+  assert.deepEqual(await project(), state);
   const saved = await request(base + "/commissioning", admin, "PATCH", payload);
   assert.equal(saved.status, 200);
   assert.equal(
@@ -105,6 +104,10 @@ test("guided setup previews one schedule activity, resumes the same project and 
     afterSave.schedule.map((row) => [row.activityId, row.name]),
     [[activityId, payload.activity.name]],
   );
+  const creation = afterSave.revisions.at(-1);
+  assert.equal(creation?.actor, currentUser.name);
+  assert.equal(creation?.reason, "Schedule activity created.");
+  assert.deepEqual(creation?.changes, [`${activityId}: schedule added`]);
   const duplicate = {
     ...payload,
     version: afterSave.version,
@@ -128,6 +131,44 @@ test("guided setup previews one schedule activity, resumes the same project and 
     409,
   );
   assert.deepEqual(await project(), afterSave);
+  const existingEdit = {
+    action: "schedule",
+    version: afterSave.version,
+    activity: { activityId, name: "Attempted change without a note" },
+  };
+  for (const reason of [undefined, "Short"]) {
+    assert.equal(
+      (
+        await request(base + "/commissioning", admin, "PATCH", {
+          ...existingEdit,
+          reason,
+        })
+      ).status,
+      400,
+    );
+  }
+  assert.deepEqual(await project(), afterSave);
+  const second = {
+    ...payload,
+    version: afterSave.version,
+    activity: {
+      activityId: "CX-0020",
+      name: "Check the supply fan",
+      notBefore: "2026-12-02",
+      durationDays: 3,
+    },
+    reason: "  Plan  ",
+  };
+  assert.equal(
+    (await request(base + "/commissioning", admin, "PATCH", second)).status,
+    200,
+  );
+  const afterSecond = await project();
+  const added = afterSecond.schedule.find(
+    (row) => row.activityId === second.activity.activityId,
+  );
+  assert.equal(added?.finish, "2026-12-04");
+  assert.equal(afterSecond.revisions.at(-1)?.reason, "Plan");
   assert.equal(
     (await (await request("/api/projects", admin, "POST", input)).json()).id,
     id,
