@@ -11,9 +11,13 @@ import {
   programmeSourceProjectionQuery,
 } from "./db/programme-source-read";
 import { dashboardScheduleQuery } from "./db/dashboard-schedule";
+import { dashboardSourceProjectionQuery } from "./db/dashboard-source-projection";
 import type { Commissioning } from "@/lib/commissioning";
 import type { ScheduleAreaAsset } from "@/lib/schedule-register";
-import { programmeSourceCache } from "./programme-source-cache";
+import {
+  programmeSourceCache,
+  type SourceIndexUse,
+} from "./programme-source-cache";
 import { workingScheduleCommitQuery } from "./db/schedule-working";
 import {
   indexSourceProgramme,
@@ -502,6 +506,7 @@ export async function loadOverviewWorkspace(
             sourceProgrammeContentHash: original.sourceProgrammeContentHash,
           },
           demoSource,
+          "dashboard-metrics",
         )
       : undefined;
   return { data, schedule };
@@ -1153,6 +1158,7 @@ export async function loadDashboardSchedule(
   userId: string,
   includeAssetAreas: boolean,
   includeTaskReferences: boolean,
+  use: SourceIndexUse = "schedule",
 ) {
   let state: ScheduleSnapshot;
   let demoSource: SourceProgramme | undefined;
@@ -1202,7 +1208,7 @@ export async function loadDashboardSchedule(
     // Columns map to the persisted register. SQL NULL is an absent optional field.
     state = result.rows[0] as ScheduleSnapshot;
   }
-  return scheduleAtRevision(projectId, userId, state, demoSource);
+  return scheduleAtRevision(projectId, userId, state, demoSource, use);
 }
 
 async function scheduleAtRevision(
@@ -1210,6 +1216,7 @@ async function scheduleAtRevision(
   userId: string,
   state: ScheduleSnapshot,
   demoSource?: SourceProgramme,
+  use: SourceIndexUse = "schedule",
 ) {
   const source = await sourceIndexAtRevision(
     projectId,
@@ -1220,6 +1227,7 @@ async function scheduleAtRevision(
       contentHash: state.sourceProgrammeContentHash,
     },
     demoSource,
+    use,
   );
   return { state, source };
 }
@@ -1269,29 +1277,33 @@ async function sourceIndexAtRevision(
   userId: string,
   metadata: SourceMetadata,
   projection?: SourceProgramme,
+  use: SourceIndexUse = "schedule",
 ) {
   if (!metadata.summary) {
     programmeSourceCache.invalidate(projectId);
     return undefined;
   }
   const revision = `${metadata.version}:${metadata.contentHash ?? metadata.summary.sha256}`;
-  const cached = programmeSourceCache.get(projectId, revision);
+  const cached = programmeSourceCache.get(projectId, revision, Date.now(), use);
   if (cached) return cached;
+  // The local demo already holds the complete archive. Its index can serve either view.
+  const indexUse = projection ? "schedule" : use;
   if (!usingDemo()) {
+    const query =
+      use === "dashboard-metrics"
+        ? dashboardSourceProjectionQuery
+        : programmeSourceProjectionQuery;
     const rows = await db().execute(
-      programmeSourceProjectionQuery(
-        projectId,
-        userId,
-        metadata.version,
-        metadata.contentHash,
-      ),
+      query(projectId, userId, metadata.version, metadata.contentHash),
     );
     requireCondition(
       rows.rows.length,
       409,
       "Programme or project access changed. Refresh and try again.",
     );
-    projection = clean<SourceProgramme>(rows.rows[0].source);
+    // The driver already decodes this JSONB. Validated P6 cells are strings and
+    // omitted tables are handled by the projection, so no deep copy is needed.
+    projection = rows.rows[0].source as SourceProgramme | undefined;
   }
   if (!projection) return undefined;
   const index = indexSourceProgramme(projection, metadata.summary);
@@ -1302,8 +1314,21 @@ async function sourceIndexAtRevision(
       projection.tables[name] ? [[name, projection.tables[name]]] : [],
     ),
   );
-  const bytes = Buffer.byteLength(JSON.stringify(relevant)) * 3;
-  programmeSourceCache.set(projectId, revision, index, bytes);
+  const jsonBudget = Buffer.byteLength(JSON.stringify(relevant)) * 3;
+  // Narrow rows still create activity objects, lookup maps and searchable strings.
+  // A 16,969-row KPI index retained 32 MB after GC (about 1.9 KB per activity).
+  const bytes =
+    indexUse === "dashboard-metrics"
+      ? Math.max(jsonBudget, index.activities.length * 2048)
+      : jsonBudget;
+  programmeSourceCache.set(
+    projectId,
+    revision,
+    index,
+    bytes,
+    Date.now(),
+    indexUse,
+  );
   return index;
 }
 function withoutProjectAudit<

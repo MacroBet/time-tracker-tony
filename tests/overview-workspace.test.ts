@@ -87,6 +87,22 @@ test("the overview reads one authorised project, preserves linked task dates and
       complete.projects[1].commissioning?.lessons?.[0].id,
       "detailed-only",
     );
+    // Exercise the archived-project query path with an incompressible local placeholder.
+    await pg.exec(`
+      UPDATE projects SET commissioning=jsonb_set(commissioning,'{sourceProgramme}',
+        (SELECT jsonb_build_object('opaque',string_agg(md5(n::text),'')) FROM generate_series(1,38000) n))
+      WHERE id='B'
+    `);
+    const stored = await pg.query<{ bytes: number }>(
+      "SELECT pg_column_size(commissioning) AS bytes FROM projects WHERE id='B'",
+    );
+    assert(stored.rows[0].bytes >= 1048576);
+    assert.deepEqual(await snapshot({ projectId: "B" }), lean);
+    assert.deepEqual(
+      await snapshot({ projectId: "B" }, false, true),
+      withMetrics,
+    );
+    assert.deepEqual(await snapshot({ projectId: "B" }, true), complete);
     assert.deepEqual((await snapshot({ projectId: "X" })).tasks, []);
     assert.equal((await snapshot({ projectId: "X" })).projectId, null);
     assert.equal((await snapshot({ recentProject: "X" })).projectId, "A");

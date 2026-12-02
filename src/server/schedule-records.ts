@@ -289,7 +289,7 @@ function scheduleTotals(
 export async function readDashboardMetrics(projectId: string, pageUser?: User) {
   const snapshot = await loadScheduleData(
     projectId,
-    "dashboard",
+    "dashboard-metrics",
     "working",
     true,
     pageUser,

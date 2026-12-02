@@ -101,11 +101,18 @@ export type SourceProgrammeSummary = {
 };
 
 export function sourceRecords(table?: SourceTable): SourceRecord[] {
-  return table
-    ? table.rows.map((row) =>
-        Object.fromEntries(table.fields.map((field, i) => [field, row[i]])),
-      )
-    : [];
+  if (!table) return [];
+  const { fields, rows } = table;
+  // All rows share the same columns. Create their own properties once, including
+  // opaque source names such as __proto__, without allocating an array per cell.
+  const template: SourceRecord = Object.fromEntries(
+    fields.map((field) => [field, ""]),
+  );
+  return rows.map((row) => {
+    const record = { ...template };
+    for (let i = 0; i < fields.length; i++) record[fields[i]] = row[i];
+    return record;
+  });
 }
 
 export function sourceProgrammeSummary(

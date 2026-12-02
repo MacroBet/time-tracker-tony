@@ -60,9 +60,17 @@ export function overviewWorkspaceQuery(
         due_date::text AS "dueDate",notes,completed_at::text AS "completedAt",
         created_at::text AS "createdAt",updated_at::text AS "updatedAt",version
       FROM tasks WHERE ${hasModule(user, "tasks")} AND project_id=(SELECT id FROM chosen)
+    ), selected_state AS MATERIALIZED (
+      -- pg_column_size reads the stored size without inflating the value. On large
+      -- project records strip the archive once, before the schedule and overlay reads.
+      -- Small managed registers retain their original TOAST reference without an extra JSON copy.
+      SELECT p.id,CASE WHEN pg_column_size(p.commissioning) >= 1048576
+        THEN p.commissioning - ARRAY['sourceProgramme','_audit']::text[]
+        ELSE p.commissioning END AS commissioning
+      FROM projects p JOIN chosen c ON p.id=c.id
     ), active AS MATERIALIZED (
       SELECT p.id,${state} AS commissioning,coalesce(jsonb_array_length(p.commissioning->'schedule'),0) AS managed
-      FROM projects p JOIN chosen c ON p.id=c.id
+      FROM selected_state p
     ) SELECT (SELECT id FROM chosen) AS "projectId",coalesce((SELECT managed FROM active),0) AS managed,
        coalesce((SELECT json_agg(row_to_json(d)::jsonb || CASE WHEN a.commissioning IS NOT NULL
            THEN jsonb_build_object('commissioning',a.commissioning) ELSE '{}'::jsonb END ORDER BY d.id)

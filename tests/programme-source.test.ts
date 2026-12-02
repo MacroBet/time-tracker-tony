@@ -6,7 +6,23 @@ import {
   sourceActivityDates,
   sourceProgrammeSchema,
   sourceProgrammeSummary,
+  sourceRecords,
 } from "../src/lib/programme-source";
+
+test("imported records retain opaque field names and independent values in every row", () => {
+  const [first, second] = sourceRecords({
+    fields: ["task_name", "__proto__", "constructor"],
+    rows: [
+      ["Alpha", "first", "one"],
+      ["Beta", "second", "two"],
+    ],
+    lines: [3, 4],
+  });
+  assert.equal(Object.getPrototypeOf(first), Object.prototype);
+  assert.deepEqual(Object.values(first), ["Alpha", "first", "one"]);
+  first["__proto__"] = "updated";
+  assert.deepEqual(Object.values(second), ["Beta", "second", "two"]);
+});
 
 function fixture(count = 3) {
   return [

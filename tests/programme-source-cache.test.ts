@@ -115,6 +115,25 @@ test("process cache is project/revision isolated, expires, invalidates and respe
   assert.equal(budget.get("a", "1", 1), undefined);
 });
 
+test("dashboard projections never satisfy a detail request or displace complete source records", () => {
+  const cache = new ProgrammeSourceCache(2, 100, 10);
+  const schedule = indexSourceProgramme(programme);
+  const dashboard = indexSourceProgramme(
+    { ...programme, tables: { TASK: programme.tables.TASK } },
+    schedule.summary,
+  );
+  cache.set("p", "v1", dashboard, 20, 0, "dashboard-metrics");
+  assert.equal(cache.get("p", "v1", 1), undefined);
+  assert.equal(cache.get("p", "v1", 1, "dashboard-metrics"), dashboard);
+  cache.set("p", "v1", schedule, 120, 1);
+  assert.equal(cache.get("p", "v1", 2, "dashboard-metrics"), dashboard);
+  cache.set("p", "v1", schedule, 60, 2);
+  cache.set("p", "v1", dashboard, 20, 3, "dashboard-metrics");
+  assert.equal(cache.get("p", "v1", 4, "dashboard-metrics"), schedule);
+  assert.equal(cache.get("p", "v1", 4), schedule);
+  assert.equal(cache.get("p", "v2", 4, "dashboard-metrics"), undefined);
+});
+
 test("database reads recheck membership and revision; projection excludes opaque tables without mutating archive", async () => {
   const pg = new PGlite(),
     dialect = new PgDialect();
@@ -173,13 +192,60 @@ test("database reads recheck membership and revision; projection excludes opaque
     const source = (projection.rows[0] as { source: SourceProgramme }).source;
     assert.deepEqual(Object.keys(source.tables).sort(), ["TASK", "TASKPRED"]);
     assert.deepEqual(source.tables.TASK, programme.tables.TASK);
+    await pg.exec(`
+      INSERT INTO projects VALUES
+        ('empty',NULL),
+        ('no-source','{"version":2}'::jsonb),
+        ('null-source','{"version":2,"sourceProgramme":null}'::jsonb),
+        ('null-tables','{"version":2,"sourceProgramme":{"format":"p6-xer-v1","tables":null}}'::jsonb);
+      INSERT INTO project_memberships VALUES
+        ('empty','allowed'),('no-source','allowed'),('null-source','allowed'),('null-tables','allowed');
+    `);
+    assert.deepEqual(
+      (await execute(programmeSourceMetadataQuery("empty", "allowed"))).rows,
+      [{ version: 0, contentHash: null, summary: null }],
+    );
+    assert.deepEqual(
+      (
+        await execute(
+          programmeSourceProjectionQuery("no-source", "allowed", 2, undefined),
+        )
+      ).rows,
+      [],
+    );
+    assert.deepEqual(
+      (
+        await execute(
+          programmeSourceProjectionQuery(
+            "null-source",
+            "allowed",
+            2,
+            undefined,
+          ),
+        )
+      ).rows,
+      [{ source: { format: null, source: null, tables: {} } }],
+    );
+    assert.deepEqual(
+      (
+        await execute(
+          programmeSourceProjectionQuery(
+            "null-tables",
+            "allowed",
+            2,
+            undefined,
+          ),
+        )
+      ).rows,
+      [{ source: { format: "p6-xer-v1", source: null, tables: {} } }],
+    );
     await pg.exec("DELETE FROM project_memberships");
     assert.equal(
       (await execute(programmeSourceMetadataQuery("p", "allowed"))).rows.length,
       0,
     );
     const saved = await pg.query<{ source: SourceProgramme }>(
-      "SELECT commissioning->'sourceProgramme' AS source FROM projects",
+      "SELECT commissioning->'sourceProgramme' AS source FROM projects WHERE id='p'",
     );
     assert.deepEqual(saved.rows[0].source, programme);
   } finally {

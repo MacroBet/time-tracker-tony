@@ -15,17 +15,18 @@ import { loadDashboardSchedule } from "./repository";
 /** Fresh membership-scoped reads. Complete records stay on the server; the API returns only aggregates. */
 export async function loadScheduleData(
   projectId: string,
-  module: "dashboard" | "reports" | "tasks",
+  view: "dashboard" | "dashboard-metrics" | "reports" | "tasks",
   projection: "working" | "source" = "working",
   includeAssetAreas = true,
   pageUser?: User,
 ) {
   // A page may supply its authenticated request-local actor. API reads always resolve their session.
   const user = pageUser ?? (await requireUser());
+  const requiredModule = view === "dashboard-metrics" ? "dashboard" : view;
   requireCondition(
     canManage(user) &&
-      hasModule(user, module) &&
-      (module !== "tasks" || hasModule(user, "commissioning")),
+      hasModule(user, requiredModule) &&
+      (requiredModule !== "tasks" || hasModule(user, "commissioning")),
     403,
     "Management and access to this view are required.",
   );
@@ -33,7 +34,9 @@ export async function loadScheduleData(
     projectId,
     user.id,
     includeAssetAreas,
-    module === "tasks" || (module === "reports" && hasModule(user, "tasks")),
+    requiredModule === "tasks" ||
+      (requiredModule === "reports" && hasModule(user, "tasks")),
+    view === "dashboard-metrics" ? "dashboard-metrics" : "schedule",
   );
   return checkedScheduleSnapshot({ state, source }, user, projection);
 }
@@ -76,7 +79,7 @@ export function snapshotProgress(
 export async function getProjectProgress(_request: Request, projectId: string) {
   const snapshot = await loadScheduleData(
     projectId,
-    "dashboard",
+    "dashboard-metrics",
     "working",
     false,
   );
