@@ -63,6 +63,60 @@ a.date:hover time {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.levelCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.1rem), 1fr));
+  gap: 0.45rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.levelCard {
+  display: grid;
+  height: 100%;
+  min-width: 0;
+  gap: 0.3rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f5f7ef;
+}
+a.levelCard:hover {
+  border-color: #628577;
+  background: #eaf0e5;
+}
+.levelCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.2rem;
+}
+.levelCardHeader > svg {
+  flex: none;
+  color: #155e63;
+}
+.levelCardValue {
+  font-size: 1.3rem;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.levelCardTrack {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #dbe3d3;
+}
+.levelCardTrack > span {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+.levelCardSummary {
+  font-size: 0.72rem;
+  line-height: 1.25;
+  color: var(--muted);
+}
 .tagToolbar {
   min-height: 42px;
   padding-block: 0.3rem;
@@ -535,6 +589,7 @@ a.date {
   }
   .heading,
   .tagToolbar,
+  .levelCards,
   .footer {
     padding-inline: 0.85rem;
   }
@@ -542,6 +597,7 @@ a.date {
 @container (max-width: 23rem) {
   .heading,
   .tagToolbar,
+  .levelCards,
   .footer {
     padding-inline: 0.65rem;
   }

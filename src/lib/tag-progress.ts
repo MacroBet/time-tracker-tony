@@ -6,6 +6,10 @@ import {
   type Level,
 } from "./commissioning";
 import type { Project, Task } from "./domain";
+import {
+  matchesDeliveryFilters,
+  type DeliveryFilters,
+} from "./dashboard-delivery";
 
 export const MISSING_TAG_VALUE = "__missing__";
 export function matchesTagAttribute(
@@ -29,6 +33,7 @@ export type TagProgressFilter = {
   vendor?: string;
   discipline?: string;
   assetLocation?: string;
+  deliveryScope?: DeliveryFilters;
   supply?: "client";
   applicableOnly?: boolean;
   tagReview?: string;
@@ -49,6 +54,8 @@ export function filterTagProgress(
       matchesTagAttribute(row.asset.discipline, filter.discipline) &&
       (filter.assetLocation === undefined ||
         row.asset.location === filter.assetLocation) &&
+      (!filter.deliveryScope ||
+        matchesDeliveryFilters(row.asset, filter.deliveryScope)) &&
       (filter.supply !== "client" || isClientSupplied(row.asset)) &&
       (!filter.tagReview || row.review === filter.tagReview) &&
       (filter.approval !== "approved" || approvedRow(row)) &&

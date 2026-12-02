@@ -855,7 +855,17 @@ function SheetDetail({
                   }}
                 >
                   {!native && (
-                    <h4 className="max-w-prose break-words font-medium">
+                    <h4
+                      ref={
+                        step.id === initialStepId
+                          ? (heading) => {
+                              stepHeading.current = heading;
+                            }
+                          : undefined
+                      }
+                      tabIndex={step.id === initialStepId ? -1 : undefined}
+                      className="max-w-prose scroll-mt-40 break-words font-medium"
+                    >
                       {step.item ?? index + 1}. {step.requirement}
                     </h4>
                   )}

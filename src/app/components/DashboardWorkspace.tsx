@@ -7,6 +7,10 @@ import { LayoutDashboard, FileCheck2, MessageSquareText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
+import {
+  deliveryFilterKeys,
+  type DeliveryFilters,
+} from "@/lib/dashboard-delivery";
 import { canManage, canUseCopilot } from "@/lib/module-access";
 import {
   DASHBOARD_BRIEFING_ID,
@@ -35,6 +39,7 @@ import { DashboardTagGraphics } from "./DashboardGraphics";
 import type { ReportRequest, ReportView } from "./CommissioningReport";
 import { Button } from "./ui/button";
 import { FieldSelect } from "./ui/field-select";
+import WorkspaceLink from "./WorkspaceLink";
 
 function LoadingView() {
   return (
@@ -53,6 +58,10 @@ const ProjectProgressCurve = dynamic(
 );
 const CommissioningReport = dynamic(
   () => import("./CommissioningReport").then((m) => m.CommissioningReport),
+  { loading: LoadingView },
+);
+const TagChecklistMatrix = dynamic(
+  () => import("./TagChecklistMatrix").then((m) => m.TagChecklistMatrix),
   { loading: LoadingView },
 );
 const ProjectReportView = dynamic(
@@ -232,7 +241,52 @@ export function DashboardWorkspace({
         group={params.get("group") === "1"}
       />
     );
-  else if (view.kind === "vendor-progress") {
+  else if (view.kind === "report" && view.report === "tags") {
+    const level = state.config.levels.find(
+      (level) => level === params.get("level"),
+    );
+    const matrixUrl = new URLSearchParams({
+      projectId: project.id,
+      panel: "report",
+      view: "tags",
+    });
+    if (level) matrixUrl.set("level", level);
+    const filters: DeliveryFilters = {};
+    for (const key of deliveryFilterKeys) {
+      const value = params.get(key);
+      if (value === null) continue;
+      filters[key] = value;
+      matrixUrl.set(key, value);
+    }
+    const matrixHref = `/overview?${matrixUrl}`;
+    content =
+      params.get("tagLayout") === "summary" ? (
+        <div className="space-y-3">
+          <Button asChild variant="outline">
+            <WorkspaceLink href={matrixHref}>
+              Back to tag checklist
+            </WorkspaceLink>
+          </Button>
+          <CommissioningReport
+            key={matrixHref}
+            project={project}
+            request={{
+              view: "tags",
+              title: "Tag summary",
+              filters: { level, deliveryScope: filters },
+            }}
+          />
+        </div>
+      ) : (
+        <TagChecklistMatrix
+          key={project.id}
+          project={project}
+          level={level}
+          filters={filters}
+          reportHref={`${matrixHref}&tagLayout=summary`}
+        />
+      );
+  } else if (view.kind === "vendor-progress") {
     const vendor = state.assets.find(
       (asset) =>
         asset.vendor?.trim().toLowerCase() === view.vendor.trim().toLowerCase(),

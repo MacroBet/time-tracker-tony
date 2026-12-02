@@ -17,6 +17,16 @@ export const deliveryDimensions = {
 export type DeliveryFilters = Partial<
   Record<keyof typeof deliveryDimensions, string>
 >;
+export const deliveryFilterKeys = Object.keys(
+  deliveryDimensions,
+) as (keyof DeliveryFilters)[];
+
+export function matchesDeliveryFilters(asset: Asset, filters: DeliveryFilters) {
+  return deliveryFilterKeys.every(
+    (key) =>
+      filters[key] === undefined || (asset[key]?.trim() ?? "") === filters[key],
+  );
+}
 export const deliveryLabels = {
   required: "Required",
   unrecorded: "No record",
@@ -46,15 +56,8 @@ export function dashboardDelivery(
   filters: DeliveryFilters = {},
 ) {
   const state = commissioning(project);
-  const dimensions = Object.keys(
-    deliveryDimensions,
-  ) as (keyof DeliveryFilters)[];
   const scopedAssets = state.assets.filter((asset) =>
-    dimensions.every(
-      (key) =>
-        filters[key] === undefined ||
-        (asset[key]?.trim() ?? "") === filters[key],
-    ),
+    matchesDeliveryFilters(asset, filters),
   );
   const selected = new Set(scopedAssets.map((a) => a.id));
   const sheetsByTag = new Map<string, TestSheets>();

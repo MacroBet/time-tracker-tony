@@ -10,17 +10,25 @@ import {
   SlidersHorizontal,
   Table2,
 } from "lucide-react";
-import { commissioning, hasModule, type Level } from "@/lib/commissioning";
+import {
+  commissioning,
+  hasModule,
+  LEVELS,
+  type Level,
+} from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
 import {
   dashboardDelivery,
   deliveryDimensions,
+  deliveryFilterKeys,
   deliveryLabels,
   matchingDeliveryRecords,
   type DeliveryFilters,
   type DeliveryMetric,
   type DeliveryRecord,
 } from "@/lib/dashboard-delivery";
+import { canRequestDashboardView } from "@/lib/dashboard-view-context";
+import { dashboardViewHref } from "@/lib/dashboard-views";
 import { useApp } from "../contexts/AppContext";
 import { InfoPopover } from "./InfoPopover";
 import { DashboardLevelLabel } from "./DashboardLevelLabel";
@@ -58,6 +66,7 @@ function percent(n: number, total: number) {
 }
 
 const states = ["approved", "underway", "notStarted", "unrecorded"] as const;
+const tagReport = { kind: "report", report: "tags" } as const;
 type Counts = Record<DeliveryMetric, number>;
 function StatusBar({
   level,
@@ -123,7 +132,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
   );
   const dimensions = useMemo(
     () =>
-      (Object.keys(deliveryDimensions) as (keyof DeliveryFilters)[])
+      deliveryFilterKeys
         .map((key) => ({
           key,
           label: deliveryDimensions[key],
@@ -137,6 +146,17 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
   const canTasks = hasModule(currentUser, "tasks");
   const canAssets = hasModule(currentUser, "commissioning");
   const canInspect = canAssets || hasModule(currentUser, "reports");
+  const canOpenTags = canRequestDashboardView(currentUser, tagReport);
+  const tagReportHref = dashboardViewHref(project.id, tagReport);
+  const tagScope = new URLSearchParams();
+  for (const key of deliveryFilterKeys) {
+    const value = filters[key];
+    if (value !== undefined) tagScope.set(key, value);
+  }
+  const activeLevels = LEVELS.flatMap((level) => {
+    const counts = data.counts.get(level);
+    return counts ? [{ level, counts }] : [];
+  });
   const levels = [...data.counts].filter(([, counts]) => counts.required > 0);
   const metrics: DeliveryMetric[] = [
     "required",
@@ -262,6 +282,59 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
             </Button>
           )}
         </div>
+      )}
+      {canTasks && activeLevels.length > 0 && (
+        <ul aria-label="Tag levels" className={styles.levelCards}>
+          {activeLevels.map(({ level, counts }) => {
+            const progress = percent(counts.approved, counts.required);
+            const params = new URLSearchParams(tagScope);
+            params.set("level", level);
+            const summary = counts.required
+              ? `${number(counts.approved)} of ${number(counts.required)} approved`
+              : "No applicable tags";
+            const progressLabel = counts.required
+              ? `${progress} approved. ${summary}.`
+              : `${summary}.`;
+            const contents = (
+              <>
+                <span className={styles.levelCardHeader}>
+                  <DashboardLevelLabel
+                    level={level}
+                    presentation={state.config.phasePresentation}
+                    compact
+                  />
+                  {canOpenTags && <ArrowUpRight size={14} aria-hidden="true" />}
+                </span>
+                <strong className={styles.levelCardValue}>{progress}</strong>
+                <span className={styles.levelCardTrack} aria-hidden="true">
+                  <span
+                    style={{
+                      width: counts.required
+                        ? (100 * counts.approved) / counts.required + "%"
+                        : 0,
+                    }}
+                  />
+                </span>
+                <span className={styles.levelCardSummary}>{summary}</span>
+              </>
+            );
+            return (
+              <li key={level}>
+                {canOpenTags ? (
+                  <Link
+                    className={styles.levelCard}
+                    href={`${tagReportHref}&${params}`}
+                    aria-label={`Open ${level} tags. ${progressLabel}`}
+                  >
+                    {contents}
+                  </Link>
+                ) : (
+                  <div className={styles.levelCard}>{contents}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
       {levels.length && canTasks ? (
         <>
