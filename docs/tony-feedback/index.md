@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Tag dal registro asset e checklist.** Selezione per asset e livello, creazione dei task e scelta di prove, documenti e attività personalizzate. [Richiesta, riferimento e collaudo](intake-20261202-tag-checklists.md).
+
 **2 dicembre · Grafici delle issue nell’Overview.** Stato, tipologia, azienda assegnataria, causa e mese di creazione portano ai record del progetto. [Schermata manageriale, criteri di calcolo e collaudo](intake-20261202-manager-issue-charts.md).
 
 **2 dicembre · Selettori shadcn e caricamento della dashboard.** [Interventi, misure e collaudo](intake-20261202-select-dashboard.md). Apertura sul progetto corretto, riepiloghi per area già disponibili e ricerca nei registri lunghi.

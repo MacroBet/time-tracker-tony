@@ -26,6 +26,7 @@ import {
   hasModule,
   tagReviewLabels,
   type Asset,
+  type Level,
   type ScheduleActivity,
 } from "@/lib/commissioning";
 import { type RegisterImport } from "@/lib/commissioning-import";
@@ -41,6 +42,7 @@ import { ProjectSetup } from "./ProjectSetup";
 import { ProjectDefaultSettings } from "./ProjectViewSettings";
 import { ProjectGettingStarted } from "./ProjectGettingStarted";
 import { TagLevel } from "./TagLevel";
+import { TagWorkDialog } from "./TagWorkDialog";
 import { DocumentRequirementsEditor } from "./DocumentRequirements";
 import { InventoryBatchControls } from "./InventoryBatchControls";
 import { CommissioningReport, type ReportView } from "./CommissioningReport";
@@ -316,6 +318,11 @@ function ProjectWorkspace({
     [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [newAssetId, setNewAssetId] = useState("");
+  const [inspectedTagWork, setInspectedTagWork] = useState<{
+    assetId: string;
+    levels: Level[];
+    returnFocus: HTMLButtonElement;
+  } | null>(null);
   const [transferOpen, setTransferOpen] = useState(false),
     [reportsOpen, setReportsOpen] = useState(reports),
     [historyOpen, setHistoryOpen] = useState(false),
@@ -590,6 +597,18 @@ function ProjectWorkspace({
       .map((sheet) => sheet.level),
   );
   const projectTasks = tasks.filter((task) => task.projectId === project.id);
+  const missingInspectedLevels =
+    inspectedAsset?.levels.filter(
+      (level) =>
+        state.config.levels.includes(level) &&
+        !raciLevels.has(level) &&
+        !projectTasks.some(
+          (task) =>
+            task.cx?.kind === "tag" &&
+            task.cx.assetId === inspectedAsset.id &&
+            task.cx.level === level,
+        ),
+    ) ?? [];
   function clearPreview() {
     setPayload(null);
     setPreview(null);
@@ -1352,21 +1371,18 @@ function ProjectWorkspace({
               >
                 Edit asset & required tags
               </Button>
-              {inspectedAsset.levels.some(
-                (level) =>
-                  state.config.levels.includes(level) &&
-                  !raciLevels.has(level) &&
-                  !projectTasks.some(
-                    (task) =>
-                      task.cx?.kind === "tag" &&
-                      task.cx.assetId === inspectedAsset.id &&
-                      task.cx.level === level,
-                  ),
-              ) && (
+              {missingInspectedLevels.length > 0 && (
                 <Button
                   variant="outline"
                   className="h-11"
-                  onClick={() => setGenerateOpen(true)}
+                  disabled={!isOnline || busy}
+                  onClick={(event) =>
+                    setInspectedTagWork({
+                      assetId: inspectedAsset.id,
+                      levels: missingInspectedLevels,
+                      returnFocus: event.currentTarget,
+                    })
+                  }
                 >
                   Create missing tag tasks
                 </Button>
@@ -1439,6 +1455,21 @@ function ProjectWorkspace({
             </ul>
           </details>
         </section>
+      )}
+      {inspectedTagWork && (
+        <TagWorkDialog
+          project={project}
+          assetIds={[inspectedTagWork.assetId]}
+          fixedAssignments={[
+            {
+              assetId: inspectedTagWork.assetId,
+              levels: inspectedTagWork.levels,
+            },
+          ]}
+          returnFocus={inspectedTagWork.returnFocus}
+          returnFocusFallback={tagsHeading}
+          onClose={() => setInspectedTagWork(null)}
+        />
       )}
       {canEdit &&
         !admin &&

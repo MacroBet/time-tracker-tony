@@ -2,7 +2,6 @@ import "server-only";
 import { z } from "zod";
 import { bimEditSchema, changeBimProgress } from "@/lib/bim-progress";
 import { randomUUID } from "node:crypto";
-import type { Task } from "@/lib/domain";
 import { requireUser } from "./auth";
 import {
   loadData,
@@ -11,6 +10,8 @@ import {
   saveCommissioning,
   saveUserModules,
   insertTagTasks,
+  loadTagWork,
+  saveTagWork,
 } from "./repository";
 import { json, readJson } from "./http";
 import { requireCondition } from "./errors";
@@ -43,6 +44,7 @@ import {
 } from "@/lib/asset-register-mutations";
 import { scheduleRegister } from "@/lib/schedule-register";
 import { scheduleActivityIdentity } from "@/lib/schedule-search";
+import { makeTagTask, planTagWork, tagWorkSchema } from "@/lib/tag-work";
 
 const base = {
   version: z.number().int().min(0),
@@ -65,6 +67,14 @@ export async function updateRegister(request: Request, projectId: string) {
           ...base,
           action: z.literal("asset-tags"),
           data: assetTagsSchema,
+          preview: z.boolean().default(false),
+        })
+        .strict(),
+      z
+        .object({
+          ...base,
+          action: z.literal("assign-tag-work"),
+          data: tagWorkSchema,
           preview: z.boolean().default(false),
         })
         .strict(),
@@ -127,6 +137,55 @@ export async function updateRegister(request: Request, projectId: string) {
         .strict(),
     ])
     .parse(await readJson(request, 8 * 1024 * 1024));
+  if (input.action === "assign-tag-work") {
+    const snapshot = await loadTagWork(projectId, user.id);
+    const state = snapshot.state ?? commissioning();
+    requireCondition(
+      state.version === input.version,
+      409,
+      "Project changed. Refresh and preview again.",
+    );
+    const { preview, tasks, checkedTasks, next } = planTagWork(
+      state,
+      input.data,
+      {
+        project: snapshot,
+        actor: user,
+        now: new Date().toISOString(),
+        newId: randomUUID,
+        reason: input.reason,
+        tasks: snapshot.tasks,
+      },
+    );
+    if (input.preview) return json(preview);
+    const firstBlocker = preview.blockers[0];
+    requireCondition(
+      !firstBlocker,
+      409,
+      firstBlocker
+        ? `${firstBlocker.assetId}${firstBlocker.level ? ` / ${firstBlocker.level}` : ""}: ${firstBlocker.message}`
+        : "",
+    );
+    const updated = !!(
+      preview.createdTasks ||
+      preview.addedLevels ||
+      preview.addedItems
+    );
+    if (updated)
+      await saveTagWork(
+        projectId,
+        user,
+        next,
+        state.version,
+        tasks,
+        checkedTasks,
+      );
+    return json({
+      ...preview,
+      updated,
+      version: updated ? next.version : state.version,
+    });
+  }
   const scheduleChange =
     input.action === "schedule" ||
     (input.action === "import" && input.data.schedule.length > 0);
@@ -148,7 +207,7 @@ export async function updateRegister(request: Request, projectId: string) {
   );
   if (input.action === "generate-tags") {
     const now = new Date().toISOString();
-    const rows: Task[] = state.assets.flatMap((asset) =>
+    const rows = state.assets.flatMap((asset) =>
       asset.levels
         .filter(
           (level) =>
@@ -161,29 +220,17 @@ export async function updateRegister(request: Request, projectId: string) {
                 t.cx.level === level,
             ),
         )
-        .map((level) => ({
-          id: randomUUID(),
-          title: `${asset.id} · ${level} tag`,
-          description: `Complete the ${level} commissioning checks for ${asset.name}. Record the test outcome and submit evidence for approval.`,
-          projectId,
-          companyId: project.companyId,
-          createdBy: user.id,
-          notes: input.reason,
-          status: "pending" as const,
-          discipline: "Commissioning",
-          location: asset.location,
-          source: "manual" as const,
-          cx: {
-            kind: "tag" as const,
-            assetId: asset.id,
+        .map((level) =>
+          makeTagTask(
+            asset,
             level,
-            activityId: asset.levelActivities?.[level],
-            result: "untested" as const,
-          },
-          createdAt: now,
-          updatedAt: now,
-          version: 1,
-        })),
+            project,
+            user.id,
+            input.reason,
+            now,
+            randomUUID(),
+          ),
+        ),
     );
     const batch = rows.slice(0, 1000);
     return json({

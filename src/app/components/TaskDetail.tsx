@@ -39,6 +39,7 @@ import { Textarea } from "./ui/textarea";
 import { Badge } from "./ui/badge";
 import { inspectMp4Evidence } from "@/lib/video-evidence";
 import { taskTagChecksheets } from "@/lib/tag-requirements";
+import { TagChecklist } from "./TagChecklist";
 import { TaskScheduleCell, useTaskScheduleLinks } from "./TaskScheduleColumn";
 export function TaskDetail({ taskId }: { taskId: string }) {
   const data = useApp();
@@ -81,7 +82,8 @@ function TaskContent({ task }: { task: Task }) {
   const closed = isClosed(task);
   const isTag = task.cx?.kind === "tag";
   const project = projects.find((item) => item.id === task.projectId);
-  const linkedAsset = commissioning(project).assets.find(
+  const state = commissioning(project);
+  const linkedAsset = state.assets.find(
     (asset) => asset.id === task.cx?.assetId,
   );
   const canOpenAssets = hasModule(currentUser, "commissioning");
@@ -90,7 +92,7 @@ function TaskContent({ task }: { task: Task }) {
   const tagSheets =
     canOpenAssets && linkedAsset
       ? taskTagChecksheets(
-          commissioning(project).checksheets?.sheets ?? [],
+          state.checksheets?.sheets ?? [],
           linkedAsset.id,
           task.cx?.level,
         )
@@ -198,16 +200,17 @@ function TaskContent({ task }: { task: Task }) {
           <h2 className="break-words text-2xl font-semibold tracking-tight">
             {task.title}
           </h2>
-          {tagSheets.map((sheet) => (
-            <Link
-              key={sheet.id}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline"
-              href={`/checksheets?projectId=${encodeURIComponent(task.projectId)}&sheet=${encodeURIComponent(sheet.id)}`}
-            >
-              Open {sheet.level} {sheet.raciAssignment ? "RACI" : "equipment"}{" "}
-              checksheet
-            </Link>
-          ))}
+          {!isTag &&
+            tagSheets.map((sheet) => (
+              <Link
+                key={sheet.id}
+                className="inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline"
+                href={`/checksheets?projectId=${encodeURIComponent(task.projectId)}&sheet=${encodeURIComponent(sheet.id)}`}
+              >
+                Open {sheet.level} {sheet.raciAssignment ? "RACI" : "equipment"}{" "}
+                checksheet
+              </Link>
+            ))}
           <p className="max-w-prose whitespace-pre-wrap break-words leading-relaxed text-slate-600">
             {task.description}
           </p>
@@ -314,16 +317,26 @@ function TaskContent({ task }: { task: Task }) {
               Record this tag’s test result and observations here. Supporting
               files are attached below; a passed test does not approve the tag.
             </p>
-            <div className="mt-4">
-              <DocumentRequirementsList
-                items={documentsForTag(
-                  commissioning(project).config.documentRequirements,
-                  task.cx?.level,
-                  linkedAsset?.phase,
-                )}
-              />
-            </div>
           </div>
+        )}
+        {isTag && canOpenAssets && linkedAsset && task.cx?.level && (
+          <TagChecklist
+            key={`${linkedAsset.id}:${task.cx.level}`}
+            task={task}
+            asset={linkedAsset}
+            level={task.cx.level}
+            state={state}
+            existingSheets={tagSheets}
+          />
+        )}
+        {isTag && (
+          <DocumentRequirementsList
+            items={documentsForTag(
+              state.config.documentRequirements,
+              task.cx?.level,
+              linkedAsset?.phase,
+            )}
+          />
         )}
         {!closed ? (
           <TestProgress task={task} />

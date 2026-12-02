@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Tag dal registro asset e checklist.** Un task per coppia asset-livello selezionata. Le checklist permettono di scegliere voci standard e documenti per fase e aggiungere attività personalizzate. [Consegna, riferimento e limiti](intake-20261202-tag-checklists.md).
+
 **2 dicembre · Grafici delle issue nell’Overview.** Stato, tipologia, azienda assegnataria, causa e mese di creazione portano ai record del progetto. [Schermata manageriale, criteri di calcolo e collaudo](intake-20261202-manager-issue-charts.md).
 
 **2 dicembre · Selettori shadcn e caricamento della dashboard.** [Interventi, misure e collaudo](intake-20261202-select-dashboard.md). Apertura sul progetto corretto, riepiloghi per area già disponibili e ricerca nei registri lunghi.

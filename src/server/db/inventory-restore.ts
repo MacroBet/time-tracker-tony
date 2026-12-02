@@ -211,3 +211,57 @@ export function guardedTagTasksQuery(tasks: readonly Task[]) {
       JOIN guarded p ON p.id = i.project_id ON CONFLICT DO NOTHING RETURNING id
     ) SELECT id FROM changed`;
 }
+
+/** Read the asset/checksheet revision and tag tasks from one scoped snapshot. */
+export function tagWorkSnapshotQuery(projectId: string, actorId: string) {
+  return sql`SELECT p.id, p.company_id AS "companyId", p.commissioning - 'sourceProgramme' - '_audit' AS state,
+    (SELECT coalesce(json_agg(t), '[]'::json) FROM (
+       SELECT id, project_id AS "projectId", status, cx, version FROM tasks
+       WHERE project_id = p.id AND cx->>'kind' = 'tag'
+     ) t) AS tasks
+    FROM projects p WHERE p.id = ${projectId}
+      AND EXISTS (SELECT 1 FROM project_memberships m WHERE m.project_id = p.id AND m.user_id = ${actorId})`;
+}
+
+/** Hold the project row first, like task writers, then recheck any tag whose checklist changes. */
+export function assignTagWorkQuery(
+  projectId: string,
+  actor: { id: string; name: string },
+  state: Commissioning,
+  expectedVersion: number,
+  tasks: readonly Task[],
+  checkedTasks: readonly { id: string; version: number }[],
+) {
+  return sql`WITH locked_project AS MATERIALIZED (
+    SELECT p.id FROM projects p
+    WHERE p.id = ${projectId}
+      AND coalesce((p.commissioning->>'version')::integer, 0) = ${expectedVersion}
+      AND EXISTS (SELECT 1 FROM project_memberships m JOIN users u ON u.id = m.user_id
+        WHERE m.project_id = p.id AND u.id = ${actor.id}
+          AND u.role IN ('admin', 'manager', 'supervisor')
+          AND (u.role = 'admin' OR u.modules IS NULL OR u.modules ? 'commissioning'))
+    FOR UPDATE OF p
+  ), checked AS MATERIALIZED (
+    SELECT t.id FROM locked_project p
+    JOIN tasks t ON t.project_id = p.id
+    JOIN jsonb_to_recordset(${JSON.stringify(checkedTasks)}::jsonb) AS expected(id text, version integer)
+      ON t.id = expected.id AND t.version = expected.version
+    FOR UPDATE OF t
+  ), guarded AS (
+    UPDATE projects p SET commissioning = ${commissioningWithAudit(state)}
+    FROM locked_project locked WHERE p.id = locked.id
+      AND (SELECT count(*) FROM checked) = ${checkedTasks.length}
+    RETURNING p.id
+  ), input AS (
+    SELECT * FROM jsonb_populate_recordset(NULL::tasks, ${JSON.stringify(tasks.map(taskRow))}::jsonb)
+  ), changed AS (
+    INSERT INTO tasks (${taskColumns}) SELECT ${selectedColumns} FROM input i
+    JOIN guarded p ON p.id = i.project_id RETURNING id, created_at, notes
+  ), task_log AS (
+    INSERT INTO task_activities(id,task_id,actor_id,actor_name,action,note,created_at)
+    SELECT id || ':created', id, ${actor.id}, ${actor.name}, 'Tag task created', coalesce(notes, ''), created_at
+    FROM changed RETURNING id
+  ) SELECT (SELECT count(*)::integer FROM guarded) AS projects,
+    (SELECT count(*)::integer FROM changed) AS tasks,
+    (SELECT count(*)::integer FROM task_log) AS events`;
+}

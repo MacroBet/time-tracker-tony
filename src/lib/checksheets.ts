@@ -125,6 +125,7 @@ export const checksheetInstanceSchema = z
     templateId: id,
     templateName: z.string().min(1).max(300),
     templateRevision: z.string().min(1).max(100),
+    configuredForTag: z.literal(true).optional(),
     level: level.optional(),
     requirements,
     raciAssignment: raciAssignmentSchema.optional(),

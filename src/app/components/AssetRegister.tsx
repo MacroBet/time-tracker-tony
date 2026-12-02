@@ -7,6 +7,7 @@ import {
   Copy,
   CopyPlus,
   GripVertical,
+  ListChecks,
   MoreHorizontal,
   Search,
   Pencil,
@@ -27,6 +28,7 @@ import { matchesCopilotAssetFilters } from "@/lib/copilot";
 import { apiRequest } from "@/lib/api-client";
 import type { Project } from "@/lib/domain";
 import type { AssetTagsCommand } from "@/lib/asset-register-mutations";
+import type { TagWorkCommand } from "@/lib/tag-work";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -39,6 +41,7 @@ import {
   DialogDescription,
 } from "./ui/dialog";
 import { TagLevel } from "./TagLevel";
+import { TagWorkDialog } from "./TagWorkDialog";
 import { InfoPopover } from "./InfoPopover";
 import { useIsMobile } from "./ui/use-mobile";
 import {
@@ -51,7 +54,11 @@ import {
 import styles from "./AssetRegister.module.css";
 
 type Command =
-  | { action: "asset-tags"; data: AssetTagsCommand }
+  | {
+      action: "asset-tags";
+      data: AssetTagsCommand;
+      keepPendingAdditions?: boolean;
+    }
   | { action: "asset-delete"; data: { assetId: string } };
 type Preview = {
   changes: string[];
@@ -65,6 +72,11 @@ const registerColumnDefaults = {
   equipment: 200,
   area: 144,
   phase: 144,
+};
+type TagWorkSelection = {
+  assetIds: string[];
+  fixedAssignments?: TagWorkCommand["assignments"];
+  returnFocus: HTMLElement | null;
 };
 type RegisterColumn = keyof typeof registerColumnDefaults;
 function sameRequiredTags(a: Level[], b: Level[]) {
@@ -149,6 +161,7 @@ export function AssetRegister({
   const { currentUser, mutate, isOnline, tasks } = useApp();
   const isMobile = useIsMobile();
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  const registerHeading = useRef<HTMLHeadingElement>(null);
   const state = useMemo(() => commissioning(project), [project]),
     params = useSearchParams(),
     router = useRouter();
@@ -172,6 +185,7 @@ export function AssetRegister({
     projectId: string;
   } | null>(null);
   const [pasteNotice, setPasteNotice] = useState("");
+  const [tagWork, setTagWork] = useState<TagWorkSelection | null>(null);
   const [command, setCommand] = useState<Command | null>(null),
     [preview, setPreview] = useState<Preview | null>(null),
     [reason, setReason] = useState(""),
@@ -259,6 +273,17 @@ export function AssetRegister({
     const asset = assetById.get(id);
     return asset && !sameRequiredTags(asset.levels, value);
   });
+  const additions: TagWorkCommand["assignments"] = [];
+  const removals: AssetTagsCommand["updates"] = [];
+  for (const [assetId, draft] of changes) {
+    const saved = assetById.get(assetId)!.levels;
+    const added = draft.filter(
+      (level) => !saved.includes(level) && state.config.levels.includes(level),
+    );
+    const kept = saved.filter((level) => draft.includes(level));
+    if (added.length) additions.push({ assetId, levels: added });
+    if (kept.length !== saved.length) removals.push({ assetId, levels: kept });
+  }
   const selection = selected.filter((id) => assetById.has(id));
   const filtersActive =
     missingTags || linked || query || area !== "all" || phase !== "all";
@@ -337,7 +362,8 @@ export function AssetRegister({
         {
           method: "PATCH",
           body: JSON.stringify({
-            ...next,
+            action: next.action,
+            data: next.data,
             version: state.version,
             preview: true,
             reason: "Review asset register change before saving",
@@ -359,15 +385,24 @@ export function AssetRegister({
     try {
       await mutate(`/api/projects/${project.id}/commissioning`, {
         method: "PATCH",
-        body: JSON.stringify({ ...command, version: preview.version, reason }),
+        body: JSON.stringify({
+          action: command.action,
+          data: command.data,
+          version: preview.version,
+          reason,
+        }),
       });
       if (command.action === "asset-tags") {
-        const saved = new Set(command.data.updates.map((row) => row.assetId));
-        setDrafts((current) =>
-          Object.fromEntries(
-            Object.entries(current).filter(([id]) => !saved.has(id)),
-          ),
-        );
+        if (command.keepPendingAdditions) {
+          clearSavedDrafts(command.data.updates);
+        } else {
+          const saved = new Set(command.data.updates.map((row) => row.assetId));
+          setDrafts((current) =>
+            Object.fromEntries(
+              Object.entries(current).filter(([id]) => !saved.has(id)),
+            ),
+          );
+        }
       } else {
         const removedId = command.data.assetId;
         setSelected((current) => current.filter((id) => id !== removedId));
@@ -394,6 +429,45 @@ export function AssetRegister({
     } finally {
       setBusy(false);
     }
+  }
+  function clearSavedDrafts(saved: TagWorkCommand["assignments"]) {
+    const levels = new Map(saved.map((item) => [item.assetId, item.levels]));
+    setDrafts((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([id, draft]) => {
+          const value = levels.get(id);
+          return !value || !sameRequiredTags(draft, value);
+        }),
+      ),
+    );
+  }
+  function mergeSavedTagWork(saved: TagWorkCommand["assignments"]) {
+    const addedByAsset = new Map(
+      saved.map((item) => [item.assetId, item.levels]),
+    );
+    setDrafts((current) =>
+      Object.fromEntries(
+        Object.entries(current).flatMap(([id, draft]) => {
+          const added = addedByAsset.get(id);
+          const asset = assetById.get(id);
+          if (!added || !asset) return [[id, draft]];
+          const nextDraft = [...new Set([...draft, ...added])];
+          const nextSaved = [...new Set([...asset.levels, ...added])];
+          return sameRequiredTags(nextDraft, nextSaved)
+            ? []
+            : [[id, nextDraft]];
+        }),
+      ),
+    );
+  }
+  function startTagWork(
+    ids: string[],
+    returnFocus: HTMLElement | null,
+    fixedAssignments?: TagWorkCommand["assignments"],
+  ) {
+    const assetIds = ids.filter((id) => assetById.has(id));
+    if (assetIds.length)
+      setTagWork({ assetIds, returnFocus, fixedAssignments });
   }
   function tagCheckbox(asset: Asset, level: Level) {
     const value = drafts[asset.id] ?? asset.levels;
@@ -500,6 +574,14 @@ export function AssetRegister({
             </DropdownMenuItem>
             <DropdownMenuItem
               className="min-h-11"
+              disabled={!isOnline || !state.config.levels.length}
+              onSelect={() => startTagWork([asset.id], menuTrigger.current)}
+            >
+              <ListChecks />
+              Add tag tasks
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className="min-h-11"
               onSelect={() => {
                 if (menuTrigger.current)
                   onDuplicate(asset, menuTrigger.current);
@@ -573,9 +655,14 @@ export function AssetRegister({
       <div className={styles.heading}>
         <div>
           <div className="flex items-center gap-1">
-            <h2>Asset register</h2>
+            <h2 ref={registerHeading} tabIndex={-1}>
+              Asset register
+            </h2>
             <InfoPopover label="About required tag selection">
-              <p>Checkboxes choose required tags. Review before saving.</p>
+              <p>
+                Tick a level to add a tag task for that asset. Select multiple
+                assets to add the same levels in one review.
+              </p>
               <p>
                 Copy tags from an asset, select targets, then paste. You can
                 also drag the grip to one asset.
@@ -692,7 +779,24 @@ export function AssetRegister({
           className="flex flex-wrap items-center gap-2 border-y py-2 text-sm"
           aria-label="Tag configuration actions"
         >
-          {!!changes.length && (
+          {additions.length > 0 && (
+            <Button
+              className="min-h-11"
+              disabled={busy || !isOnline}
+              onClick={(event) =>
+                startTagWork(
+                  additions.map((item) => item.assetId),
+                  event.currentTarget,
+                  additions,
+                )
+              }
+            >
+              <ListChecks className="size-4" aria-hidden="true" />
+              Review new tag tasks (
+              {additions.reduce((sum, item) => sum + item.levels.length, 0)})
+            </Button>
+          )}
+          {removals.length > 0 && (
             <Button
               variant="outline"
               className="min-h-11"
@@ -700,16 +804,12 @@ export function AssetRegister({
               onClick={() =>
                 void review({
                   action: "asset-tags",
-                  data: {
-                    updates: changes.map(([assetId, next]) => ({
-                      assetId,
-                      levels: next,
-                    })),
-                  },
+                  data: { updates: removals },
+                  keepPendingAdditions: true,
                 })
               }
             >
-              Review tag changes{changes.length ? ` (${changes.length})` : ""}
+              Review tag removals ({removals.length})
             </Button>
           )}
           {!!changes.length && (
@@ -735,13 +835,26 @@ export function AssetRegister({
             </Button>
           )}
           {!!selection.length && (
-            <Button
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => setSelected([])}
-            >
-              Clear selection
-            </Button>
+            <>
+              <Button
+                variant={additions.length ? "outline" : "default"}
+                className="min-h-11"
+                disabled={busy || !isOnline || !state.config.levels.length}
+                onClick={(event) =>
+                  startTagWork(selection, event.currentTarget)
+                }
+              >
+                <ListChecks className="size-4" aria-hidden="true" />
+                Add tag tasks to selected ({selection.length})
+              </Button>
+              <Button
+                variant="ghost"
+                className="min-h-11"
+                onClick={() => setSelected([])}
+              >
+                Clear selection
+              </Button>
+            </>
           )}
           {copied && (
             <span className="text-slate-600">
@@ -1074,6 +1187,15 @@ export function AssetRegister({
           </div>
         )}
       </div>
+      {tagWork && (
+        <TagWorkDialog
+          project={project}
+          {...tagWork}
+          returnFocusFallback={registerHeading}
+          onClose={() => setTagWork(null)}
+          onSaved={mergeSavedTagWork}
+        />
+      )}
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => {

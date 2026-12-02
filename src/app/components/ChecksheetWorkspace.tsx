@@ -696,9 +696,11 @@ function SheetDetail({
           {asset?.name ?? sheet.assetId} · {sheet.templateName}
         </h3>
         <p className="mt-1 text-sm text-slate-600">
-          Revision {sheet.templateRevision} · {progress.answered}/
-          {progress.total} answered. Results and signatures are recorded
-          separately.
+          {sheet.configuredForTag
+            ? "Selected checklist items"
+            : `Revision ${sheet.templateRevision}`}{" "}
+          · {progress.answered}/{progress.total} answered. Results and
+          signatures are recorded separately.
         </p>
         {native && (
           <p className="mt-2 font-medium">

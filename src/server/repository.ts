@@ -27,6 +27,8 @@ import {
 import { assignmentQuery } from "./db/assignment";
 import { attachmentInsertQuery } from "./db/attachment-insert";
 import {
+  assignTagWorkQuery,
+  tagWorkSnapshotQuery,
   inventoryRestoreQuery,
   guardedTaskInsertQuery,
   guardedTaskUpdateQuery,
@@ -59,6 +61,8 @@ import {
 import { HttpError, requireCondition } from "./errors";
 import { canConfirmWorkingSchedule } from "@/lib/schedule-working";
 import { commissioning, hasModule } from "@/lib/commissioning";
+import { canManage } from "@/lib/module-access";
+import type { ExistingTagTask } from "@/lib/tag-work";
 import { projectCreateQuery, projectRenameQuery } from "./db/project-profile";
 import { sameProfileRequest } from "./project-profile";
 import { scopeCopilotData } from "@/lib/copilot-snapshot";
@@ -308,6 +312,141 @@ export async function insertTagTasks(tasks: Task[]) {
   const inserted = await db().execute(guardedTagTasksQuery(tasks));
   return inserted.rows.length;
 }
+
+/** Read the asset/checksheet revision and tag tasks from one scoped snapshot. */
+export async function loadTagWork(projectId: string, actorId: string) {
+  type Snapshot = {
+    id: string;
+    companyId: string;
+    state?: Commissioning;
+    tasks: ExistingTagTask[];
+  };
+  let snapshot: Snapshot | undefined;
+  if (usingDemo()) {
+    const { projects, memberships, tasks } = demo().data;
+    const project = projects.find((project) => project.id === projectId);
+    if (
+      project &&
+      memberships.some((m) => m.projectId === projectId && m.userId === actorId)
+    )
+      snapshot = structuredClone({
+        id: project.id,
+        companyId: project.companyId,
+        state: withoutProgrammeSource(withoutProjectAudit(project))
+          .commissioning,
+        tasks: tasks.filter(
+          (task) => task.projectId === projectId && task.cx?.kind === "tag",
+        ),
+      });
+  } else {
+    const result = await db().execute(tagWorkSnapshotQuery(projectId, actorId));
+    const row = result.rows[0] as
+      (Omit<Snapshot, "state"> & { state: Commissioning | null }) | undefined;
+    // The full revision is written back. Keep persisted nulls in asset fields and tag drafts.
+    if (row) snapshot = { ...row, state: row.state ?? undefined };
+  }
+  requireCondition(snapshot, 404, "Project not found.");
+  return snapshot;
+}
+
+export async function saveTagWork(
+  projectId: string,
+  actor: User,
+  state: Commissioning,
+  expectedVersion: number,
+  tasks: Task[],
+  checkedTasks: { id: string; version: number }[],
+) {
+  const conflict =
+    "The project, tag or access changed. Refresh and review the selection again.";
+  if (usingDemo()) {
+    const data = demo().data;
+    const currentActor = data.users.find((user) => user.id === actor.id);
+    const project = data.projects.find((project) => project.id === projectId);
+    requireCondition(
+      currentActor &&
+        canManage(currentActor) &&
+        hasModule(currentActor, "commissioning") &&
+        data.memberships.some(
+          (m) => m.projectId === projectId && m.userId === actor.id,
+        ),
+      409,
+      conflict,
+    );
+    requireCondition(
+      project && (project.commissioning?.version ?? 0) === expectedVersion,
+      409,
+      conflict,
+    );
+    const existing = new Map(
+      data.tasks
+        .filter((task) => task.projectId === projectId)
+        .map((task) => [task.id, task]),
+    );
+    requireCondition(
+      checkedTasks.every(
+        ({ id, version }) => existing.get(id)?.version === version,
+      ),
+      409,
+      conflict,
+    );
+    const tagPairs = new Set(
+      [...existing.values()]
+        .filter((task) => task.cx?.kind === "tag")
+        .map((task) => `${task.cx?.assetId}\0${task.cx?.level}`),
+    );
+    requireCondition(
+      tasks.every(
+        (task) => !tagPairs.has(`${task.cx?.assetId}\0${task.cx?.level}`),
+      ),
+      409,
+      conflict,
+    );
+    const sourceProgramme = project.commissioning?.sourceProgramme;
+    const recorded = (project.commissioning as AuditState | undefined)?._audit;
+    // Validate before mutating; mirror the single database statement without yielding.
+    project.commissioning = {
+      ...state,
+      ...(sourceProgramme ? { sourceProgramme } : {}),
+      _audit: recorded ?? [],
+    } as AuditState;
+    data.tasks.push(...tasks);
+    data.activities.push(
+      ...tasks.map((task) => ({
+        id: `${task.id}:created`,
+        taskId: task.id,
+        actorId: actor.id,
+        actorName: actor.name,
+        action: "Tag task created",
+        note: task.notes ?? "",
+        createdAt: task.createdAt,
+      })),
+    );
+  } else {
+    const result = await db().execute(
+      assignTagWorkQuery(
+        projectId,
+        actor,
+        state,
+        expectedVersion,
+        tasks,
+        checkedTasks,
+      ),
+    );
+    const row = result.rows[0] as
+      { projects: number; tasks: number; events: number } | undefined;
+    requireCondition(
+      row &&
+        Number(row.projects) === 1 &&
+        Number(row.tasks) === tasks.length &&
+        Number(row.events) === tasks.length,
+      409,
+      conflict,
+    );
+  }
+  programmeSourceCache.invalidate(projectId);
+}
+
 const publicUser = {
   id: tables.users.id,
   name: tables.users.name,

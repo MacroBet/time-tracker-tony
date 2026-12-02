@@ -196,9 +196,7 @@ export function DocumentRequirementsList({
 }) {
   return (
     <div className="border-t pt-4">
-      <h3 className="font-semibold text-sm">
-        Current project document checklist
-      </h3>
+      <h3 className="font-semibold text-sm">Project document requirements</h3>
       {items.length ? (
         <ul className="mt-2 divide-y divide-slate-200">
           {items.map((item) => (
