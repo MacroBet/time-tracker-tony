@@ -1,9 +1,9 @@
 .register {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
-  padding: clamp(16px, 2.1vw, 30px);
+  padding: clamp(14px, 1.4vw, 20px);
   background: #fff;
   border: 1px solid #d2dcd0;
   border-radius: 12px;
@@ -14,63 +14,30 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
+  gap: 8px;
 }
 .heading h2 {
   margin: 0;
   color: #16372c;
-  font-size: clamp(26px, 3vw, 42px);
+  font-size: clamp(24px, 2.25vw, 32px);
   line-height: 1.04;
   font-weight: 610;
   letter-spacing: -0.04em;
-}
-.heading p {
-  margin-top: 4px;
-  font-variant-numeric: tabular-nums;
 }
 .coverage {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 18px;
-  padding: 8px 13px;
-  background: #edf3e6;
+  gap: 2px 6px;
   color: #2e4835;
-  border-radius: 4px;
-  font-size: 13px;
+  font-size: 12px;
 }
 .coverage strong {
-  margin-right: 4px;
-  font:
-    600 16px/1.2 ui-monospace,
-    Menlo,
-    monospace;
   font-variant-numeric: tabular-nums;
 }
-.coverage meter {
-  appearance: none;
-  display: block;
-  width: clamp(58px, 9vw, 160px);
-  height: 5px;
-  border: 0;
-  border-radius: 2px;
-  background: #c9d6c3;
-}
-.coverage meter::-webkit-meter-bar {
-  border: none;
-  background: #c9d6c3;
-  height: 5px;
-}
-.coverage meter::-webkit-meter-optimum-value {
-  background: #467457;
-}
-.coverage meter::-moz-meter-bar {
-  background: #467457;
-}
 .coverage button {
-  margin-left: auto;
-  min-height: 40px;
-  padding-inline: 5px;
+  padding-inline: 6px;
+  font-size: 12px;
   font-weight: 600;
   color: #435126;
   text-decoration: underline;
@@ -79,10 +46,29 @@
 .coverage button[aria-pressed="true"] {
   background: #d4e5be;
 }
+.selectionActions,
+.footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-color: #dbe4d9;
+  font-size: 13px;
+}
+.selectionActions {
+  border-block-width: 1px;
+  padding-block: 4px;
+}
+.footer {
+  justify-content: space-between;
+  border-top-width: 1px;
+  padding-top: 5px;
+  color: #54685b;
+}
 .tools {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .search {
@@ -108,7 +94,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
 }
 .filters label {
   display: flex;
@@ -119,11 +105,13 @@
 }
 .filters [data-slot="select-trigger"] {
   margin: 0;
-  min-width: 100px;
+  width: 108px;
   border-color: #a1b3a5;
 }
 .register table {
   color: #21382b;
+  font-size: 13px;
+  line-height: 1.35;
 }
 .register table thead,
 .register table thead th {
@@ -132,7 +120,7 @@
   vertical-align: middle;
 }
 .register table thead th {
-  height: 44px;
+  height: 36px;
   font-size: 12px;
   letter-spacing: 0.015em;
 }
@@ -144,24 +132,35 @@
   border-color: #dbe4d9;
 }
 .register table tbody td {
-  padding-block: 3px;
+  padding-block: 4px;
 }
 .register table tbody tr:hover :is(td, td:first-child) {
   background: #f4f7f0;
 }
-.register table tbody td:has(.reference) {
-  padding-bottom: 7px;
+.assetName {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  cursor: pointer;
+  color: #194c35;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #8da994;
+  text-underline-offset: 3px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.register table td button:not([data-slot="button"]),
+.assetName:focus-visible {
+  outline: 2px solid #185641;
+  outline-offset: 1px;
+}
 .mobileRecords article button:not([data-slot="button"]) {
   color: #194c35;
   text-decoration-color: #8da994;
   font-size: 15px;
-}
-.register table td [draggable] {
-  align-self: center;
-  cursor: grab;
-  color: #81988a;
 }
 .register table td:first-child input[type="checkbox"] {
   accent-color: #286444;
@@ -173,13 +172,54 @@
   cursor: default;
 }
 .reference {
-  margin: -5px 0 0 21px;
+  overflow: hidden;
   color: #54685b;
-  font:
-    11px/1.4 ui-monospace,
-    Menlo,
-    monospace;
-  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.tagToggle {
+  display: flex;
+  min-height: 44px;
+  min-width: 44px;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.register table :is(.selectionCell, .tagCell) {
+  padding: 0;
+}
+.levelHeading {
+  padding-inline: 2px;
+  text-align: center;
+  white-space: nowrap;
+}
+.register table thead th.levelHeading {
+  font-size: 11px;
+}
+.levelHeading > span {
+  gap: 4px;
+}
+.levelHeading [aria-hidden="true"] {
+  width: 9px;
+  height: 9px;
+}
+.documentCell {
+  padding-inline: 8px;
+}
+.documentCell > span {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.documentCell > span > strong {
+  font-size: 14px;
+  line-height: 1.25;
+}
+.documentCell > span > span {
+  font-size: 11px;
+  line-height: 1.35;
 }
 .mobileRecords article {
   border-top: 1px solid #d8e1d6;
@@ -195,22 +235,49 @@
   border: 1px solid #d9e3d6;
   border-radius: 5px;
 }
+@media (pointer: coarse) {
+  .assetName {
+    min-height: 44px;
+  }
+}
+@media (min-width: 768px) {
+  .filters label:last-child [data-slot="select-trigger"] {
+    width: 124px;
+  }
+}
+@media (min-width: 768px) and (pointer: fine) {
+  .heading [data-slot="button"],
+  .tools input,
+  .tools [data-slot="select-trigger"],
+  .tools button,
+  .selectionActions button,
+  .footer button {
+    min-height: 36px;
+  }
+  .heading > div:first-child button {
+    width: 36px;
+    height: 36px;
+  }
+  .rowAction {
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    opacity: 0;
+  }
+  .register tr:focus-within .rowAction,
+  .register tr:hover .rowAction,
+  .rowAction[data-state="open"] {
+    opacity: 1;
+  }
+  .register table .tagToggle {
+    min-height: 36px;
+  }
+}
 @media (max-width: 767px) {
   .register {
     gap: 10px;
     padding: 14px;
-  }
-  .coverage {
-    gap: 2px 6px;
-    padding: 9px 10px;
-  }
-  .coverage meter {
-    width: 56px;
-  }
-  .coverage button {
-    margin-left: 0;
-    padding: 0;
-    min-height: 44px;
   }
   .tools {
     display: grid;
@@ -228,6 +295,7 @@
   }
   .filters [data-slot="select-trigger"] {
     min-width: 0;
+    width: 100%;
     padding: 7px;
     margin-top: 3px;
   }

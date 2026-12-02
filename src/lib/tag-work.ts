@@ -361,7 +361,15 @@ export function planTagWork(
             });
         }
         for (const step of selection.customSteps)
-          add({ id: step.id, requirement: step.title, required: true }, true);
+          add(
+            {
+              id: step.id,
+              requirement: step.title,
+              required: true,
+              customTagAddon: true,
+            },
+            true,
+          );
       }
 
       if (additions.length && selection) {

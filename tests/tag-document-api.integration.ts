@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 import type { ChecksheetCommand } from "../src/lib/checksheets";
-import { commissioning } from "../src/lib/commissioning";
+import { commissioning, LEVELS } from "../src/lib/commissioning";
 import type { Attachment, Bootstrap, Project } from "../src/lib/domain";
+import type { ScheduleActivityProgress } from "../src/lib/schedule-document-progress";
 import {
   buildTagDocumentIndex,
   tagWorkDocumentStepId,
 } from "../src/lib/tag-document-progress";
+import { tagWorkOptions, type TagWorkPreview } from "../src/lib/tag-work";
 
 const base = process.env.TEST_BASE_URL || "http://127.0.0.1:3107";
 const reason = "Verify document evidence reviews on synthetic local equipment";
@@ -38,7 +40,7 @@ async function login(userId: string) {
   return cookie.split(";")[0];
 }
 
-test("document preparation, evidence and acceptance flow through scoped versioned project APIs", async () => {
+async function verifyDocumentEvidence(level: "L2" | "L6") {
   assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname));
   assert.equal(
     (await decode<{ mode: string }>(await request("/api/auth/session"))).mode,
@@ -51,7 +53,7 @@ test("document preparation, evidence and acceptance flow through scoped versione
     await request("/api/projects", admin, "POST", {
       requestId: randomUUID(),
       companyId: (await load()).currentUser.companyId,
-      name: "Synthetic document evidence API",
+      name: `Synthetic ${level} document evidence API`,
       location: "Local equipment only",
     }),
     201,
@@ -59,8 +61,8 @@ test("document preparation, evidence and acceptance flow through scoped versione
   const getState = async () =>
     commissioning((await load()).projects.find(({ id }) => id === project.id));
   const baseProject = `/api/projects/${project.id}`;
-  const apply = async (data: object) =>
-    decode(
+  const apply = async <T = unknown>(data: object) =>
+    decode<T>(
       await request(`${baseProject}/commissioning`, admin, "PATCH", {
         version: (await getState()).version,
         reason,
@@ -77,38 +79,64 @@ test("document preparation, evidence and acceptance flow through scoped versione
     title: "Optional record",
     required: false,
   };
-  await apply({
-    action: "configure",
-    config: {
-      ...(await getState()).config,
-      levels: ["L2"],
-      documentRequirements: { L2: [calibration, optional] },
-    },
-  });
+  const assetId = "pump-a";
+  const activityId = "install-pump";
   await apply({
     action: "import",
     data: {
       assets: [
         {
-          id: "pump-a",
+          id: assetId,
           equipmentType: "Pump",
           name: "Pump A",
           location: "East",
-          levels: ["L2"],
+          levels: [],
+          programmeActivityId: activityId,
         },
       ],
-      schedule: [],
+      schedule: [{ activityId, name: "Install pump" }],
     },
   });
-  await apply({
+  const assignment = {
     action: "assign-tag-work",
     data: {
-      assignments: [{ assetId: "pump-a", levels: ["L2"] }],
+      assignments: [{ assetId, levels: [level] }],
       checklists: [],
     },
+  };
+  const unconfigured = await getState();
+  if (level === "L6") {
+    assert.deepEqual(LEVELS.slice(-2), ["L5", "L6"]);
+    assert(!unconfigured.config.levels.includes(level));
+    assert.deepEqual(tagWorkOptions(unconfigured, level), {
+      steps: [],
+      documents: [],
+      revision: null,
+    });
+    const disabled = await apply<TagWorkPreview>({
+      ...assignment,
+      preview: true,
+    });
+    assert.equal(disabled.createdTasks, 0);
+    assert.deepEqual(disabled.blockers, [
+      { assetId, level, message: "Enable L6 in project setup first." },
+    ]);
+    assert.deepEqual(await getState(), unconfigured);
+  }
+  await apply({
+    action: "configure",
+    config: {
+      ...unconfigured.config,
+      levels: [level],
+      documentRequirements: { [level]: [calibration, optional] },
+    },
   });
+  const assigned = await apply<TagWorkPreview>(assignment);
+  assert.equal(assigned.createdTasks, 1);
+  assert.equal(assigned.addedLevels, 1);
+  assert.deepEqual(assigned.blockers, []);
   const getTracking = async () =>
-    buildTagDocumentIndex(await getState()).forTag("pump-a", "L2")!;
+    buildTagDocumentIndex(await getState()).forTag(assetId, level)!;
   const execute = async (
     command: ChecksheetCommand,
     cookie = admin,
@@ -122,8 +150,8 @@ test("document preparation, evidence and acceptance flow through scoped versione
   const prep = {
     kind: "prepare-document-checklist",
     id: randomUUID(),
-    assetId: "pump-a",
-    level: "L2",
+    assetId,
+    level,
   } as const;
   assert.equal((await getTracking()).percent, 0);
   const version = (await getState()).version;
@@ -147,6 +175,7 @@ test("document preparation, evidence and acceptance flow through scoped versione
   const task = (await load()).tasks.find(
     (task) => task.projectId === project.id && task.cx?.kind === "tag",
   )!;
+  assert.equal(task.cx?.level, level);
   const upload = await fetch(`${base}/api/tasks/${task.id}/attachments`, {
     method: "POST",
     headers: {
@@ -202,4 +231,55 @@ test("document preparation, evidence and acceptance flow through scoped versione
   assert.equal(stillPending?.status, "pending");
   assert.equal(stillPending?.cx?.tagReview, undefined);
   assert.deepEqual((await getState()).checksheets!.sheets[0].signatures, []);
+
+  if (level === "L6") {
+    const custom = { id: randomUUID(), title: "Verify synthetic handover" };
+    const extended = await apply<TagWorkPreview>({
+      ...assignment,
+      data: {
+        ...assignment.data,
+        checklists: [
+          { level, stepIds: [], documentIds: [], customSteps: [custom] },
+        ],
+      },
+    });
+    assert.equal(extended.createdTasks, 0);
+    assert.equal(extended.addedItems, 1);
+    const expanded = (await getState()).checksheets!.sheets.find((sheet) =>
+      sheet.requirements.some((step) => step.id === custom.id),
+    );
+    assert.equal(expanded?.level, level);
+    assert.deepEqual(expanded?.requirements, [
+      {
+        id: custom.id,
+        requirement: custom.title,
+        required: true,
+        customTagAddon: true,
+      },
+    ]);
+    assert.deepEqual(await getTracking(), complete);
+    const schedule = await decode<{
+      activityProgress: Record<string, ScheduleActivityProgress>;
+    }>(await request(`${baseProject}/schedule-working?view=working`, admin));
+    const activityDocuments = Object.values(schedule.activityProgress)[0]
+      ?.documents;
+    assert.deepEqual(activityDocuments?.tag, { assetId, level });
+    assert.deepEqual(
+      [
+        activityDocuments?.percent,
+        activityDocuments?.required,
+        activityDocuments?.approved,
+        activityDocuments?.tagCount,
+      ],
+      [100, 1, 1, 1],
+    );
+  }
+}
+
+test("document preparation, evidence and acceptance flow through scoped versioned project APIs", async () => {
+  await verifyDocumentEvidence("L2");
+});
+
+test("opt-in L6 supports tag tasks, custom checklist items and document progress in Schedule", async () => {
+  await verifyDocumentEvidence("L6");
 });

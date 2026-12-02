@@ -1,12 +1,18 @@
 "use client";
 import { FieldSelect } from "./ui/field-select";
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  useMemo,
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+  type MouseEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Copy,
   CopyPlus,
-  GripVertical,
   ListChecks,
   MoreHorizontal,
   Search,
@@ -71,11 +77,14 @@ type Preview = {
   assets: number;
 };
 const registerColumnDefaults = {
-  asset: 320,
-  equipment: 200,
-  area: 144,
-  phase: 144,
+  asset: 238,
+  equipment: 140,
+  area: 88,
+  phase: 84,
 };
+const selectionColumnWidth = 44;
+const documentColumnWidth = 136;
+const tagColumnWidth = 52;
 type TagWorkSelection = {
   assetIds: string[];
   fixedAssignments?: TagWorkCommand["assignments"];
@@ -84,6 +93,9 @@ type TagWorkSelection = {
 type RegisterColumn = keyof typeof registerColumnDefaults;
 function sameRequiredTags(a: Level[], b: Level[]) {
   return LEVELS.every((level) => a.includes(level) === b.includes(level));
+}
+function tagEnableHint(level: Level) {
+  return `Enable ${level} in Admin to assign it to assets.`;
 }
 
 function ColumnResizeHandle({
@@ -142,7 +154,7 @@ function ColumnResizeHandle({
         else resize(width + (event.key === "ArrowRight" ? 16 : -16));
       }}
     >
-      <span aria-hidden="true" className="h-6 border-l border-current" />
+      <span aria-hidden="true" className="h-4 border-l border-current" />
     </span>
   );
 }
@@ -169,6 +181,7 @@ export function AssetRegister({
   const isMobile = useIsMobile();
   const menuTrigger = useRef<HTMLButtonElement | null>(null);
   const registerHeading = useRef<HTMLHeadingElement>(null);
+  const tagHintId = useId();
   const state = useMemo(() => commissioning(project), [project]),
     params = useSearchParams(),
     router = useRouter();
@@ -177,7 +190,6 @@ export function AssetRegister({
   const showDocuments = state.config.levels.some(
     (level) => documentIndex.columns(level).length > 0,
   );
-  const documentColumnWidth = 160;
   function documentProgress(assetId: string) {
     const { counts, descendants } = documentRollup(assetId);
     return (
@@ -273,15 +285,17 @@ export function AssetRegister({
     Math.max(0, Math.ceil(filtered.length / 50) - 1),
   );
   const rows = filtered.slice(actualPage * 50, (actualPage + 1) * 50);
-  const levels = useMemo(
-    () => [
-      ...new Set([
-        ...state.config.levels,
-        ...state.assets.flatMap((asset) => asset.levels),
-      ]),
-    ],
-    [state.config.levels, state.assets],
+  const activeLevels = useMemo(
+    () => new Set(state.config.levels),
+    [state.config.levels],
   );
+  const levels = useMemo(() => {
+    const recorded = new Set(state.assets.flatMap((asset) => asset.levels));
+    return LEVELS.filter(
+      (level) =>
+        level === "L6" || activeLevels.has(level) || recorded.has(level),
+    );
+  }, [activeLevels, state.assets]);
   const assetById = useMemo(
     () => new Map(state.assets.map((asset) => [asset.id, asset])),
     [state.assets],
@@ -494,13 +508,16 @@ export function AssetRegister({
         asset.levelActivities?.[level] ||
         linkedLevels.get(asset.id)?.has(level),
       );
+    const inactive = !activeLevels.has(level) && !asset.levels.includes(level);
     return (
       <label
-        className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-2"
+        className={styles.tagToggle}
         title={
           locked
             ? "Linked records retain this required tag"
-            : `Require ${level} for ${asset.name}`
+            : inactive
+              ? tagEnableHint(level)
+              : `Require ${level} for ${asset.name}`
         }
       >
         <input
@@ -508,14 +525,8 @@ export function AssetRegister({
           className="size-4 accent-blue-700"
           checked={value.includes(level)}
           aria-label={`${level} required for ${asset.name}`}
-          disabled={
-            !canEdit ||
-            busy ||
-            !isOnline ||
-            locked ||
-            (!state.config.levels.includes(level) &&
-              !asset.levels.includes(level))
-          }
+          aria-describedby={inactive ? `${tagHintId}-${level}` : undefined}
+          disabled={!canEdit || busy || !isOnline || locked || inactive}
           onChange={(event) =>
             setDrafts((previous) => ({
               ...previous,
@@ -533,7 +544,7 @@ export function AssetRegister({
       set = field === "area" ? setArea : setPhase;
     return (
       <FieldSelect
-        className="mt-1 min-h-11 min-w-28 w-full text-sm font-normal"
+        className="mt-1 min-h-11 w-full text-sm font-normal"
         aria-label={`Filter by ${field}`}
         value={value}
         onValueChange={(selectedValue) => {
@@ -562,6 +573,7 @@ export function AssetRegister({
             <Button
               size="icon"
               variant="ghost"
+              className={styles.rowAction}
               title={`Actions for ${asset.name}`}
               aria-label={`Actions for ${asset.name}`}
               onFocus={(event) => {
@@ -625,30 +637,16 @@ export function AssetRegister({
       )
     );
   }
-  function dragHandle(asset: Asset) {
-    return (
-      canEdit && (
-        <span
-          draggable
-          onDragStart={(event) => {
-            copyTags(asset);
-            event.dataTransfer.setData(
-              "application/x-fieldtrack-tags",
-              JSON.stringify({
-                projectId: project.id,
-                assetId: asset.id,
-                levels: drafts[asset.id] ?? asset.levels,
-              }),
-            );
-            event.dataTransfer.effectAllowed = "copy";
-          }}
-          className="hidden cursor-grab text-slate-500 md:inline-flex"
-          title="Drag tag selection to another asset"
-        >
-          <GripVertical className="size-4" />
-        </span>
-      )
+  function dragAssetTags(asset: Asset, event: DragEvent<HTMLButtonElement>) {
+    event.dataTransfer.setData(
+      "application/x-fieldtrack-tags",
+      JSON.stringify({
+        projectId: project.id,
+        assetId: asset.id,
+        levels: drafts[asset.id] ?? asset.levels,
+      }),
     );
+    event.dataTransfer.effectAllowed = "copy";
   }
   function resizeHandle(
     column: RegisterColumn,
@@ -669,6 +667,13 @@ export function AssetRegister({
   }
   return (
     <section className={styles.register} aria-label="Asset register">
+      {levels
+        .filter((level) => !activeLevels.has(level))
+        .map((level) => (
+          <span key={level} id={`${tagHintId}-${level}`} className="sr-only">
+            {tagEnableHint(level)}
+          </span>
+        ))}
       <div className={styles.heading}>
         <div>
           <div className="flex items-center gap-1">
@@ -681,8 +686,8 @@ export function AssetRegister({
                 assets to add the same levels in one review.
               </p>
               <p>
-                Copy tags from an asset, select targets, then paste. You can
-                also drag the grip to one asset.
+                Use an asset’s actions to copy tags, select targets, then paste.
+                On desktop you can drag the asset name onto another row.
               </p>
               <p>
                 Linked tags cannot be removed. Test results, approvals and
@@ -690,10 +695,6 @@ export function AssetRegister({
               </p>
             </InfoPopover>
           </div>
-          <p className="text-sm text-slate-600">
-            {state.assets.length.toLocaleString()} assets · Revision{" "}
-            {state.version}
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit && (
@@ -726,35 +727,6 @@ export function AssetRegister({
           )}
         </div>
       </div>
-      {state.assets.length > 0 && (
-        <div className={styles.coverage}>
-          <span>
-            <strong>
-              {(state.assets.length - missingCount).toLocaleString()} /{" "}
-              {state.assets.length.toLocaleString()}
-            </strong>{" "}
-            assets with required tags
-          </span>
-          <meter
-            aria-label="Assets with required tags"
-            min={0}
-            max={state.assets.length}
-            value={state.assets.length - missingCount}
-          />
-          {(missingCount > 0 || missingTags) && (
-            <button
-              type="button"
-              aria-pressed={missingTags}
-              onClick={() => {
-                setMissingTags(!missingTags);
-                setPage(0);
-              }}
-            >
-              {missingCount.toLocaleString()} assets without required tags
-            </button>
-          )}
-        </div>
-      )}
       {linked && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 p-2 text-sm text-blue-900"
@@ -772,28 +744,9 @@ export function AssetRegister({
           </Button>
         </div>
       )}
-      {(filtersActive || selection.length > 0) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-          <p>
-            {filtered.length.toLocaleString()} matching assets
-            {selection.length
-              ? ` · ${selection.length} selected across all pages`
-              : ""}
-          </p>
-          {filtersActive && (
-            <Button
-              variant="link"
-              className="min-h-11 px-0"
-              onClick={clearFilters}
-            >
-              Clear filters
-            </Button>
-          )}
-        </div>
-      )}
       {canEdit && Boolean(changes.length || copied || selection.length) && (
         <div
-          className="flex flex-wrap items-center gap-2 border-y py-2 text-sm"
+          className={styles.selectionActions}
           aria-label="Tag configuration actions"
         >
           {additions.length > 0 && (
@@ -853,6 +806,9 @@ export function AssetRegister({
           )}
           {!!selection.length && (
             <>
+              <span className="text-slate-600">
+                {selection.length.toLocaleString()} selected across all pages
+              </span>
               <Button
                 variant={additions.length ? "outline" : "default"}
                 className="min-h-11"
@@ -902,6 +858,36 @@ export function AssetRegister({
           <label>Area{fieldFilter("area")}</label>
           <label>Phase{fieldFilter("phase")}</label>
         </div>
+        {state.assets.length > 0 && (
+          <div className={styles.coverage}>
+            <span>
+              <strong>
+                {(state.assets.length - missingCount).toLocaleString()} /{" "}
+                {state.assets.length.toLocaleString()}
+              </strong>{" "}
+              with required tags
+            </span>
+            {(missingCount > 0 || missingTags) && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-pressed={missingTags}
+                onClick={() => {
+                  setMissingTags(!missingTags);
+                  setPage(0);
+                }}
+              >
+                Without required tags
+              </Button>
+            )}
+          </div>
+        )}
+        {filtersActive && !linked && (
+          <Button variant="link" className="px-0" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        )}
       </div>
       {!isMobile && (
         <div
@@ -918,9 +904,9 @@ export function AssetRegister({
                   (sum, value) => sum + value,
                   0,
                 ) +
-                (canEdit ? 60 : 0) +
+                (canEdit ? selectionColumnWidth : 0) +
                 (showDocuments ? documentColumnWidth : 0) +
-                levels.length * 80,
+                levels.length * tagColumnWidth,
               minWidth: "100%",
             }}
           >
@@ -929,21 +915,21 @@ export function AssetRegister({
               approval status is in Reports.
             </caption>
             <colgroup>
-              {canEdit && <col style={{ width: 60 }} />}
+              {canEdit && <col style={{ width: selectionColumnWidth }} />}
               <col style={{ width: columnWidths.asset }} />
               <col style={{ width: columnWidths.equipment }} />
               <col style={{ width: columnWidths.area }} />
               <col style={{ width: columnWidths.phase }} />
               {showDocuments && <col style={{ width: documentColumnWidth }} />}
               {levels.map((level) => (
-                <col key={level} style={{ width: 80 }} />
+                <col key={level} style={{ width: tagColumnWidth }} />
               ))}
             </colgroup>
             <thead className="sticky top-0 z-10 bg-slate-50 align-top">
               <tr>
                 {canEdit && (
-                  <th scope="col" className="p-2 w-11">
-                    <label className="flex min-h-11 items-center justify-center">
+                  <th scope="col" className={styles.selectionCell}>
+                    <label className={styles.tagToggle}>
                       <input
                         type="checkbox"
                         className="size-4 accent-blue-700"
@@ -975,19 +961,19 @@ export function AssetRegister({
                   className="sticky left-0 z-20 bg-slate-50 p-2 pr-4"
                 >
                   Asset
-                  {resizeHandle("asset", "Asset", 240)}
+                  {resizeHandle("asset", "Asset", 160)}
                 </th>
                 <th scope="col" className="relative p-2 pr-4">
                   Equipment
-                  {resizeHandle("equipment", "Equipment", 144)}
+                  {resizeHandle("equipment", "Equipment", 104)}
                 </th>
                 <th scope="col" className="relative p-2 pr-4">
                   Area
-                  {resizeHandle("area", "Area", 128)}
+                  {resizeHandle("area", "Area", 68)}
                 </th>
                 <th scope="col" className="relative p-2 pr-4">
                   Phase
-                  {resizeHandle("phase", "Phase", 128)}
+                  {resizeHandle("phase", "Phase", 68)}
                 </th>
                 {showDocuments && (
                   <th scope="col" className="p-2">
@@ -995,7 +981,14 @@ export function AssetRegister({
                   </th>
                 )}
                 {levels.map((level) => (
-                  <th key={level} scope="col" className="p-2 text-center">
+                  <th
+                    key={level}
+                    scope="col"
+                    className={styles.levelHeading}
+                    title={
+                      activeLevels.has(level) ? undefined : tagEnableHint(level)
+                    }
+                  >
                     <TagLevel
                       level={level}
                       presentation={state.config.phasePresentation}
@@ -1042,8 +1035,8 @@ export function AssetRegister({
                   }}
                 >
                   {canEdit && (
-                    <td className="p-2">
-                      <label className="flex min-h-11 min-w-11 items-center justify-center">
+                    <td className={styles.selectionCell}>
+                      <label className={styles.tagToggle}>
                         <input
                           type="checkbox"
                           className="size-4 accent-blue-700"
@@ -1057,46 +1050,57 @@ export function AssetRegister({
                     </td>
                   )}
                   <td className="sticky left-0 z-[1] bg-white p-2">
-                    <div className="flex items-start gap-1">
-                      {dragHandle(asset)}
-                      <button
-                        className="min-h-11 break-words text-left font-semibold text-blue-700 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-                        onClick={() => onInspect(asset.id)}
-                      >
-                        {asset.name}
-                      </button>
-                      <span className="ml-auto">{actions(asset)}</span>
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="min-w-0">
+                        <button
+                          className={styles.assetName}
+                          draggable={canEdit}
+                          onDragStart={(event) => dragAssetTags(asset, event)}
+                          onClick={() => onInspect(asset.id)}
+                          title={asset.name}
+                        >
+                          {asset.name}
+                        </button>
+                        {asset.clientAssetId && (
+                          <p
+                            className={styles.reference}
+                            title={asset.clientAssetId}
+                          >
+                            <span className="sr-only">Project reference </span>
+                            {asset.clientAssetId}
+                          </p>
+                        )}
+                        {drafts[asset.id] &&
+                          changes.some(([id]) => id === asset.id) && (
+                            <p className="text-xs font-medium text-amber-800">
+                              Unsaved tags
+                            </p>
+                          )}
+                      </div>
+                      {actions(asset)}
                     </div>
-                    {asset.clientAssetId && (
-                      <p className={styles.reference}>
-                        <span className="sr-only">Project reference </span>
-                        {asset.clientAssetId}
-                      </p>
-                    )}
-                    {drafts[asset.id] &&
-                      changes.some(([id]) => id === asset.id) && (
-                        <p className="text-xs font-medium text-amber-800">
-                          Unsaved tags
-                        </p>
-                      )}
                   </td>
                   <td className="break-words p-2">
-                    {asset.equipmentType}
-                    <p className="mt-1 text-xs text-slate-600">
+                    <div className="truncate" title={asset.equipmentType}>
+                      {asset.equipmentType}
+                    </div>
+                    <p className={styles.reference} title={asset.location}>
                       {asset.location || "Location not recorded"}
                     </p>
                   </td>
-                  <td className="break-words p-2">
+                  <td className="truncate p-2" title={asset.area}>
                     {asset.area?.trim() || "Not recorded"}
                   </td>
-                  <td className="break-words p-2">
+                  <td className="truncate p-2" title={asset.phase}>
                     {asset.phase?.trim() || "Not recorded"}
                   </td>
                   {showDocuments && (
-                    <td className="p-2">{documentProgress(asset.id)}</td>
+                    <td className={styles.documentCell}>
+                      {documentProgress(asset.id)}
+                    </td>
                   )}
                   {levels.map((level) => (
-                    <td key={level} className="p-1">
+                    <td key={level} className={styles.tagCell}>
                       {tagCheckbox(asset, level)}
                     </td>
                   ))}
@@ -1189,7 +1193,7 @@ export function AssetRegister({
             : "Add your first asset or import an existing register."}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm text-slate-600">
+      <div className={styles.footer}>
         <p>
           {filtered.length
             ? `${actualPage * 50 + 1}–${Math.min((actualPage + 1) * 50, filtered.length)}`

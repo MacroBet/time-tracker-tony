@@ -20,6 +20,7 @@ export const checksheetRequirementSchema = z
     informedRole: processRole.optional(),
     sourceResponsibility: z.string().trim().min(1).max(2000).optional(),
     evidenceRequired: z.boolean().optional(),
+    customTagAddon: z.literal(true).optional(),
     assigneeId: id.optional(),
     verifierId: id.optional(),
     linkedActivityId: id.optional(),

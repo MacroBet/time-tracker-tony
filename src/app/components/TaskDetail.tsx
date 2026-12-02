@@ -357,7 +357,7 @@ function TaskContent({ task }: { task: Task }) {
             />
           </section>
         )}
-        {isTag && (
+        {isTag && !(canOpenAssets && linkedAsset && task.cx?.level) && (
           <DocumentRequirementsList
             items={documentsForTag(
               state.config.documentRequirements,

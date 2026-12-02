@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronRight, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
@@ -13,6 +13,7 @@ import {
   type TagWorkPreview,
 } from "@/lib/tag-work";
 import { useApp } from "../contexts/AppContext";
+import { TagContentTable, type TagContentRow } from "./TagContentTable";
 import { TagLevel } from "./TagLevel";
 import { Button } from "./ui/button";
 import {
@@ -64,6 +65,9 @@ export function TagWorkDialog({
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const customInputs = useRef<Partial<Record<Level, HTMLInputElement | null>>>(
+    {},
+  );
 
   const enabledLevels = levels.filter((level) =>
     state.config.levels.includes(level),
@@ -258,7 +262,7 @@ export function TagWorkDialog({
               )}
               {activeLevels.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-semibold">Checklist items</h3>
+                  <h3 className="text-sm font-semibold">Tag content</h3>
                   <p className="mb-2 mt-1 text-sm text-muted-foreground">
                     Choose the documents and tests each tag needs, or add a
                     custom item. Results are recorded on the test sheet.
@@ -276,6 +280,98 @@ export function TagWorkDialog({
                           [level]: next,
                         }));
                       }
+                      const rows: TagContentRow[] = [
+                        ...options.steps.map((item): TagContentRow => ({
+                          id: `check:${item.id}`,
+                          title: item.requirement,
+                          type: "Check",
+                          required: item.required,
+                          selection: {
+                            label: `Include ${item.requirement}`,
+                            checked: list.stepIds.includes(item.id),
+                            onChange: (checked) =>
+                              change({
+                                ...list,
+                                stepIds: toggle(list.stepIds, item.id, checked),
+                              }),
+                          },
+                        })),
+                        ...options.documents.map((item): TagContentRow => ({
+                          id: `document:${item.id}`,
+                          title: item.title,
+                          type: "Document",
+                          required: item.required,
+                          phase: item.phase,
+                          selection: {
+                            label: `Include ${item.title}`,
+                            checked: list.documentIds.includes(item.id),
+                            onChange: (checked) =>
+                              change({
+                                ...list,
+                                documentIds: toggle(
+                                  list.documentIds,
+                                  item.id,
+                                  checked,
+                                ),
+                              }),
+                          },
+                        })),
+                        ...list.customSteps.map(
+                          (item, index): TagContentRow => ({
+                            id: `custom:${item.id}`,
+                            title: (
+                              <Input
+                                aria-label={`${level} custom item ${index + 1}`}
+                                className="h-11"
+                                ref={
+                                  index === list.customSteps.length - 1
+                                    ? (input) => {
+                                        customInputs.current[level] = input;
+                                      }
+                                    : undefined
+                                }
+                                value={item.title}
+                                maxLength={500}
+                                placeholder="Name the check or evidence"
+                                onChange={(event) =>
+                                  change({
+                                    ...list,
+                                    customSteps: list.customSteps.map(
+                                      (entry) =>
+                                        entry.id === item.id
+                                          ? {
+                                              ...entry,
+                                              title: event.target.value,
+                                            }
+                                          : entry,
+                                    ),
+                                  })
+                                }
+                              />
+                            ),
+                            type: "Custom",
+                            required: true,
+                            action: (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="size-11"
+                                aria-label={`Remove ${level} custom item ${index + 1}`}
+                                onClick={() =>
+                                  change({
+                                    ...list,
+                                    customSteps: list.customSteps.filter(
+                                      (entry) => entry.id !== item.id,
+                                    ),
+                                  })
+                                }
+                              >
+                                <X size={16} aria-hidden="true" />
+                              </Button>
+                            ),
+                          }),
+                        ),
+                      ];
                       return (
                         <details
                           key={level}
@@ -295,145 +391,35 @@ export function TagWorkDialog({
                               {chosen} selected
                             </span>
                           </summary>
-                          <div className="space-y-2 pb-3 pl-1 sm:pl-6">
-                            {options.steps.length > 0 && (
-                              <fieldset>
-                                <legend className="mb-1 text-sm font-medium">
-                                  Standard checks
-                                </legend>
-                                <div className="max-h-56 divide-y overflow-y-auto overscroll-contain pr-2">
-                                  {options.steps.map((item) => (
-                                    <label
-                                      key={item.id}
-                                      className="flex min-h-11 cursor-pointer items-center gap-2 py-1 text-sm"
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        className="size-4 shrink-0 accent-primary"
-                                        checked={list.stepIds.includes(item.id)}
-                                        onChange={(event) =>
-                                          change({
-                                            ...list,
-                                            stepIds: toggle(
-                                              list.stepIds,
-                                              item.id,
-                                              event.target.checked,
-                                            ),
-                                          })
-                                        }
-                                      />
-                                      <span className="break-words [overflow-wrap:anywhere]">
-                                        {item.requirement}
-                                      </span>
-                                    </label>
-                                  ))}
-                                </div>
-                              </fieldset>
+                          <div className="space-y-2 pb-3">
+                            <TagContentTable
+                              rows={rows}
+                              label={`${level} checklist items`}
+                              includeHeading="Include"
+                            />
+                            {!rows.length && (
+                              <p className="text-sm text-muted-foreground">
+                                No standard items for these assets and this
+                                level.
+                              </p>
                             )}
-                            {options.documents.length > 0 && (
-                              <fieldset className="divide-y">
-                                <legend className="mb-1 text-sm font-medium">
-                                  Project documents
-                                </legend>
-                                {options.documents.map((item) => (
-                                  <label
-                                    key={item.id}
-                                    className="flex min-h-11 cursor-pointer items-center gap-2 py-1 text-sm"
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      className="size-4 shrink-0 accent-primary"
-                                      checked={list.documentIds.includes(
-                                        item.id,
-                                      )}
-                                      onChange={(event) =>
-                                        change({
-                                          ...list,
-                                          documentIds: toggle(
-                                            list.documentIds,
-                                            item.id,
-                                            event.target.checked,
-                                          ),
-                                        })
-                                      }
-                                    />
-                                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">
-                                      {item.title}
-                                      {item.phase && (
-                                        <span className="ml-2 text-muted-foreground">
-                                          {item.phase}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </label>
-                                ))}
-                              </fieldset>
-                            )}
-                            {!options.steps.length &&
-                              !options.documents.length && (
-                                <p className="text-sm text-muted-foreground">
-                                  No standard items for these assets and this
-                                  level.
-                                </p>
-                              )}
-                            {list.customSteps.map((item, itemIndex) => (
-                              <div
-                                key={item.id}
-                                className="flex items-center gap-2"
-                              >
-                                <Input
-                                  aria-label={`${level} custom item ${itemIndex + 1}`}
-                                  className="h-11"
-                                  value={item.title}
-                                  maxLength={500}
-                                  placeholder="Name the check or evidence"
-                                  onChange={(event) =>
-                                    change({
-                                      ...list,
-                                      customSteps: list.customSteps.map(
-                                        (entry) =>
-                                          entry.id === item.id
-                                            ? {
-                                                ...entry,
-                                                title: event.target.value,
-                                              }
-                                            : entry,
-                                      ),
-                                    })
-                                  }
-                                />
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  className="size-11"
-                                  aria-label={`Remove ${level} custom item ${itemIndex + 1}`}
-                                  onClick={() =>
-                                    change({
-                                      ...list,
-                                      customSteps: list.customSteps.filter(
-                                        (entry) => entry.id !== item.id,
-                                      ),
-                                    })
-                                  }
-                                >
-                                  <X size={16} aria-hidden="true" />
-                                </Button>
-                              </div>
-                            ))}
                             <Button
                               type="button"
                               variant="outline"
                               className="min-h-11"
                               disabled={list.customSteps.length >= 50}
-                              onClick={() =>
+                              onClick={() => {
                                 change({
                                   ...list,
                                   customSteps: [
                                     ...list.customSteps,
                                     { id: crypto.randomUUID(), title: "" },
                                   ],
-                                })
-                              }
+                                });
+                                requestAnimationFrame(() =>
+                                  customInputs.current[level]?.focus(),
+                                );
+                              }}
                             >
                               <Plus size={16} aria-hidden="true" /> Add custom
                               item

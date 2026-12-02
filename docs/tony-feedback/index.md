@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**2 dicembre · Registro compatto e contenuto dei tag.** Più spazio per le righe, L6 in fondo e checklist in tabella con aggiunte personalizzate. [Richiesta, riferimento e collaudo](intake-20261202-compact-tag-grid.md).
+
 **2 dicembre · Avanzamento documentale.** Preset L2/L3, colonne per livello, revisione dell’evidenza e conteggi in Assets, Tracking e Working Schedule. [Richiesta, regole e prove](intake-20261202-document-progress.md).
 
 **2 dicembre · Tag dal registro asset e checklist.** Selezione per asset e livello, creazione dei task e scelta di prove, documenti e attività personalizzate. [Richiesta, riferimento e collaudo](intake-20261202-tag-checklists.md).

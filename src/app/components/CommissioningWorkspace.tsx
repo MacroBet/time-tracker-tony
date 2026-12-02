@@ -1322,7 +1322,7 @@ function ProjectWorkspace({
           </div>
           {inspectedDocumentSummary?.counts && (
             <AssetDocumentProgress
-              key={inspectedAsset.id}
+              key={`documents-${inspectedAsset.id}`}
               projectId={project.id}
               version={state.version}
               assetId={inspectedAsset.id}

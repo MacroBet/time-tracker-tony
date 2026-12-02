@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**2 dicembre · Registro compatto e contenuto dei tag.** Colonne ridotte e L6 in coda, con voci del progetto e personalizzate consultabili nella stessa tabella. [Consegna e prove](intake-20261202-compact-tag-grid.md).
+
 **2 dicembre · Avanzamento documentale.** Approvati a peso pieno e invii in revisione a metà peso. Documenti configurabili per livello e fase, aggregazione per asset e gruppo e avanzamento sulle attività collegate. [Regole, collaudo e consegna](intake-20261202-document-progress.md).
 
 **2 dicembre · Tag dal registro asset e checklist.** Un task per coppia asset-livello selezionata. Le checklist permettono di scegliere voci standard e documenti per fase e aggiungere attività personalizzate. [Consegna, riferimento e limiti](intake-20261202-tag-checklists.md).
