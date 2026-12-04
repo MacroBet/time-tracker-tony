@@ -30,8 +30,16 @@ import {
   type DeliveryMetric,
   type DeliveryRecord,
 } from "@/lib/dashboard-delivery";
-import { canRequestDashboardView } from "@/lib/dashboard-view-context";
-import { dashboardViewHref } from "@/lib/dashboard-views";
+import {
+  buildTagRegister,
+  canReadTagRegister,
+  configuredTagColours,
+  tagColourName,
+  tagRegisterFilters,
+  tagRegisterHref,
+  unassignedTagOwner,
+  unconfiguredTagColour,
+} from "@/lib/tag-register";
 import { useApp } from "../contexts/AppContext";
 import { InfoPopover } from "./InfoPopover";
 import { DashboardLevelLabel } from "./DashboardLevelLabel";
@@ -44,6 +52,7 @@ import {
 } from "./ui/dialog";
 import { Button } from "./ui/button";
 import styles from "./DashboardDelivery.module.css";
+import executive from "./DashboardExecutive.module.css";
 
 const coverageLabels = {
   assets: "Assets",
@@ -69,8 +78,140 @@ function percent(n: number, total: number) {
 }
 
 const states = ["approved", "underway", "notStarted", "unrecorded"] as const;
-const tagReport = { kind: "report", report: "tags" } as const;
 type Counts = Record<DeliveryMetric, number>;
+
+export function DashboardTagCounts({ project }: { project: Project }) {
+  const { currentUser, tasks, users } = useApp();
+  const { config } = commissioning(project);
+  const search = useSearchParams();
+  const scopeQuery = new URLSearchParams(
+    tagRegisterFilters(search).delivery,
+  ).toString();
+  const delivery = useMemo(
+    () => Object.fromEntries(new URLSearchParams(scopeQuery)),
+    [scopeQuery],
+  );
+  const taskAccess = hasModule(currentUser, "tasks");
+  const register = useMemo(
+    () => buildTagRegister(project, tasks, { delivery }, taskAccess),
+    [project, tasks, delivery, taskAccess],
+  );
+  const colourOptions = [
+    { value: "", label: "All colours" },
+    ...configuredTagColours(project).map(({ hex, levels }) => ({
+      value: hex,
+      label: `${tagColourName(hex)} · ${levels.join(", ")}`,
+    })),
+    ...(config.levels.some((level) => !config.phasePresentation?.[level]?.color)
+      ? [{ value: unconfiguredTagColour, label: "Colour not set" }]
+      : []),
+  ];
+  const ownerOptions = useMemo(() => {
+    const names = new Map(users.map(({ id, name }) => [id, name]));
+    const assigned = new Set(
+      tasks.flatMap((task) =>
+        taskAccess &&
+        task.projectId === project.id &&
+        task.cx?.kind === "tag" &&
+        task.assignedTo
+          ? [task.assignedTo]
+          : [],
+      ),
+    );
+    return [
+      { value: "", label: "All owners" },
+      { value: unassignedTagOwner, label: "Unassigned" },
+      ...[...assigned]
+        .map((id) => ({
+          value: id,
+          label: names.get(id) ?? "Assigned person unavailable",
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    ];
+  }, [tasks, users, project.id, taskAccess]);
+  const colour =
+    colourOptions.find((option) => option.value === search.get("tag-colour"))
+      ?.value ?? "";
+  const owner =
+    ownerOptions.find((option) => option.value === search.get("tag-owner"))
+      ?.value ?? "";
+  const coloured = !colour
+    ? register.counts.total
+    : colour === unconfiguredTagColour
+      ? register.uncoloured
+      : (register.colours.find(({ hex }) => hex === colour)?.count ?? 0);
+  const open = owner
+    ? (register.owners.find(({ id }) => id === owner)?.open ?? 0)
+    : register.counts.open;
+  function setGroup(key: "colour" | "owner", value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set("tag-" + key, value);
+    else url.searchParams.delete("tag-" + key);
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  return (
+    <section className={executive.tagRegister} aria-label="Tag register counts">
+      <header>
+        <h2>Tag register</h2>
+        <Link href={tagRegisterHref(project.id, { delivery })}>
+          Open register <ArrowUpRight size={14} aria-hidden />
+        </Link>
+      </header>
+      <div className={executive.countGroup}>
+        <label htmlFor="dashboard-tag-colour">Tags by colour</label>
+        <FieldSelect
+          id="dashboard-tag-colour"
+          aria-label="Tag colour"
+          value={colour}
+          options={colourOptions}
+          leadingIcon={
+            colour && colour !== unconfiguredTagColour ? (
+              <span
+                className={executive.swatch}
+                style={{ backgroundColor: colour }}
+                aria-hidden
+              />
+            ) : undefined
+          }
+          onValueChange={(value) => setGroup("colour", value)}
+        />
+        <Link
+          href={tagRegisterHref(project.id, { delivery, colour })}
+          aria-label={`Open ${number(coloured)} tags. ${colourOptions.find((option) => option.value === colour)?.label}`}
+        >
+          <strong>{number(coloured)}</strong>
+          <span>tags</span>
+          <ArrowUpRight size={14} aria-hidden />
+        </Link>
+      </div>
+      {taskAccess && (
+        <div className={executive.countGroup}>
+          <label htmlFor="dashboard-tag-owner">Open tags by owner</label>
+          <FieldSelect
+            id="dashboard-tag-owner"
+            aria-label="Tag owner"
+            value={owner}
+            options={ownerOptions}
+            onValueChange={(value) => setGroup("owner", value)}
+          />
+          <Link
+            href={tagRegisterHref(project.id, {
+              delivery,
+              owner,
+              status: "open",
+            })}
+            aria-label={`Open ${number(open)} unapproved tags. ${ownerOptions.find((option) => option.value === owner)?.label}`}
+          >
+            <strong>{number(open)}</strong>
+            <span>open</span>
+            <ArrowUpRight size={14} aria-hidden />
+          </Link>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function StatusBar({
   level,
   counts,
@@ -180,13 +321,7 @@ export function DashboardTagDelivery({
   const canTasks = hasModule(currentUser, "tasks");
   const canAssets = hasModule(currentUser, "commissioning");
   const canInspect = canAssets || hasModule(currentUser, "reports");
-  const canOpenTags = canRequestDashboardView(currentUser, tagReport);
-  const tagReportHref = dashboardViewHref(project.id, tagReport);
-  const tagScope = new URLSearchParams();
-  for (const key of deliveryFilterKeys) {
-    const value = filters[key];
-    if (value !== undefined) tagScope.set(key, value);
-  }
+  const canOpenTags = canReadTagRegister(currentUser);
   const activeLevels = LEVELS.flatMap((level) => {
     const checklist = data.checklistProgress.get(level);
     return checklist ? [{ level, checklist }] : [];
@@ -277,7 +412,20 @@ export function DashboardTagDelivery({
     >
       <div className={styles.heading}>
         <div className="flex items-center">
-          <h2>{vendor ? `Tag progress · ${vendor}` : "Asset tag progress"}</h2>
+          <h2>
+            {vendor ? (
+              `Tag progress · ${vendor}`
+            ) : compact ? (
+              <>
+                <span className={executive.fullTagTitle}>
+                  Asset tag progress
+                </span>
+                <span className={executive.shortTagTitle}>Tag progress</span>
+              </>
+            ) : (
+              "Asset tag progress"
+            )}
+          </h2>
           {info}
         </div>
         {dimensions.length > 0 && (
@@ -357,8 +505,6 @@ export function DashboardTagDelivery({
                 approved,
                 inReview,
               } = checklist;
-              const params = new URLSearchParams(tagScope);
-              params.set("level", level);
               const stage = state.config.phasePresentation?.[level];
               const summary = required
                 ? `${number(required)} required ${required === 1 ? "item" : "items"}`
@@ -400,7 +546,10 @@ export function DashboardTagDelivery({
                   {canOpenTags ? (
                     <Link
                       className={styles.levelLine}
-                      href={`${tagReportHref}&${params}`}
+                      href={tagRegisterHref(project.id, {
+                        level,
+                        delivery: filters,
+                      })}
                       aria-label={`Open ${level} tags. ${progressLabel}`}
                       aria-description={stage?.label}
                       title={progressLabel}
@@ -669,8 +818,7 @@ export function DashboardTagDelivery({
             {canAssets && (
               <Link
                 href={
-                  "/commissioning?" +
-                  new URLSearchParams({ projectId: project.id })
+                  "/assets?" + new URLSearchParams({ projectId: project.id })
                 }
                 className={styles.registerLink}
               >

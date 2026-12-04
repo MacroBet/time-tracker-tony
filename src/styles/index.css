@@ -17,8 +17,8 @@ html {
   scroll-padding-top: 10rem;
 }
 ::selection {
-  background: #cce8b3;
-  color: #122e21;
+  background: #d2e8fa;
+  color: #142946;
 }
 input,
 textarea {
@@ -73,23 +73,23 @@ select:not(:disabled) {
 }
 
 .workspace-sidebar {
-  background: #112e29;
-  color: #ccdbd2;
+  background: var(--workspace-navy);
+  color: #cfdae9;
 }
 .workspace-sidebar nav [aria-current="page"] {
-  background: #d7eda5;
-  color: #173a2b;
+  background: #ffffff;
+  color: var(--workspace-navy);
 }
 .workspace-sidebar nav a:not([aria-current]):hover {
-  background: #29473e;
+  background: #2b4566;
   color: white;
 }
 .workspace-sidebar :focus-visible {
-  outline-color: #d7eda5;
+  outline-color: #ffffff;
 }
 .workspace-rail-scroll {
   scrollbar-width: thin;
-  scrollbar-color: #466356 #112e29;
+  scrollbar-color: #58728f var(--workspace-navy);
 }
 .workspace-shortcuts a {
   flex-direction: column;
@@ -112,63 +112,111 @@ select:not(:disabled) {
   border-color: var(--border);
 }
 .workspace-masthead .workspace-page-title {
-  color: #17372c;
+  color: var(--workspace-navy);
   letter-spacing: -0.035em;
   font-weight: 650;
 }
 .workspace-project-label {
   font-size: 12px;
   font-weight: 550;
-  color: #587064;
+  color: #506277;
 }
 .workspace-masthead [aria-label="Active project"] {
-  background: #f3f6ef;
-  color: #224037;
-  border-color: #bacabb;
+  background: #f5f8fc;
+  color: #233c59;
+  border-color: #bccad9;
 }
 .workspace-masthead nav[aria-label="Project assistant"] {
-  background: #1c4538;
-  border: 1px solid #1c4538;
+  background: var(--workspace-navy);
+  border: 1px solid var(--workspace-navy);
   border-radius: 6px;
 }
 .workspace-masthead nav[aria-label="Project assistant"] button {
-  color: #f5f8ec;
-  border-color: #526f5f;
+  color: #ffffff;
+  border-color: #54708e;
 }
 .workspace-masthead nav[aria-label="Project assistant"] button:hover {
-  background: #305746;
+  background: #2d4d70;
 }
 .workspace-masthead nav[aria-label="Project assistant"] button:focus-visible {
-  outline-color: #d7eda5;
+  outline-color: #ffffff;
 }
 .workspace-profile {
-  color: #254934;
-  background: #e4eedb;
-  border-color: #c4d2bb;
+  color: var(--workspace-navy);
+  background: #e9eff6;
+  border-color: #c3d0de;
 }
 .workspace-demo-notice {
-  background: #eef1de;
-  color: #475634;
-  border-color: #dce1c8;
+  background: #f2f5f9;
+  color: #536379;
+  border-color: #dce4ee;
 }
 .workspace-mobile-nav {
-  background: #12352c;
-  color: #d4dfd5;
-  border-color: #23473b;
+  background: var(--workspace-navy);
+  color: #dce5f0;
+  border-color: #2c4664;
   padding-inline: 4px;
 }
 .workspace-mobile-nav > :is(a, button) {
-  color: #dbe5d9;
+  color: #e2eaf5;
   background: transparent;
   border-radius: 5px;
 }
 .workspace-mobile-nav > :is([aria-current="page"], [data-current="true"]) {
-  color: #e1f4b0;
-  background: #305043;
+  color: #ffffff;
+  background: #314c6d;
 }
 .workspace-mobile-nav :focus-visible {
   outline-offset: -3px;
-  outline-color: #ddedae;
+  outline-color: #fff3df;
+}
+
+/* Landscape phones use the available width for navigation and the project selector. */
+@media (orientation: landscape) and (min-width: 36rem) and (max-width: 63.99rem) and (max-height: 30rem) {
+  .app-workspace:has([data-project-control]) {
+    --control-rail-width: calc(4rem + env(safe-area-inset-left, 0px));
+  }
+  .app-workspace:has([data-project-control]) .workspace-mainframe {
+    min-height: 100dvh;
+    padding: 0 env(safe-area-inset-right, 0px) 0 var(--control-rail-width);
+  }
+  .app-workspace:has([data-project-control]) .workspace-mobile-nav {
+    inset: 0 auto 0 0;
+    width: var(--control-rail-width);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 3px 4px calc(3px + env(safe-area-inset-left, 0px));
+    border: 0;
+  }
+  .app-workspace:has([data-project-control])
+    .workspace-mobile-nav
+    > :is(a, button) {
+    min-height: 48px;
+    padding: 3px 1px;
+  }
+  .app-workspace:has([data-project-control]) .workspace-masthead > div {
+    display: flex;
+    gap: 0.6rem;
+    padding: 2px 0.75rem;
+  }
+  .app-workspace:has([data-project-control]) .workspace-project-picker {
+    order: 0;
+    flex: 1;
+  }
+  .app-workspace:has([data-project-control])
+    .workspace-masthead
+    > div
+    > :last-child {
+    margin-left: auto;
+  }
+  .app-workspace:has([data-project-control]) .workspace-demo-notice {
+    padding-block: 1px;
+  }
+  .app-workspace:has([data-project-control]) main {
+    padding: 4px 0.75rem;
+  }
 }
 [data-slot="card"] {
   box-shadow: none;
@@ -190,10 +238,10 @@ input[type="checkbox"] {
   accent-color: var(--primary);
 }
 .app-workspace table thead {
-  background: #edf2eb;
+  background: #eef3f8;
 }
 .app-workspace table tbody tr:hover {
-  background: #f3f7ef;
+  background: #f5f8fc;
 }
 .app-workspace details {
   border-color: var(--border);
@@ -210,7 +258,7 @@ input[type="checkbox"] {
   word-break: normal;
 }
 .app-workspace :where([role="region"][tabindex="0"]) {
-  scrollbar-color: #758b7c #eef2ea;
+  scrollbar-color: #77899d #f0f3f7;
   scrollbar-width: thin;
 }
 @media (min-width: 1024px) {

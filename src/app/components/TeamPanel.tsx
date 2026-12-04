@@ -2,6 +2,7 @@
 import { FieldSelect } from "./ui/field-select";
 import { ProjectAccess } from "./ProjectAccess";
 import { useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { LayoutGrid, List, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -29,7 +30,16 @@ export function TeamPanel() {
     isOnline,
   } = useApp();
   const [busy, setBusy] = useState(false);
-  const [project, setProject] = useState("all");
+  const path = usePathname();
+  const router = useRouter();
+  const params = useSearchParams();
+  const project = params.get("projectId") || "all";
+  function setProject(id: string) {
+    const next = new URLSearchParams(params.toString());
+    if (id === "all") next.delete("projectId");
+    else next.set("projectId", id);
+    router.replace(path + "?" + next, { scroll: false });
+  }
   const [query, setQuery] = useState("");
   const [company, setCompany] = useState("all");
   const [role, setRole] = useState("all");
@@ -105,6 +115,8 @@ export function TeamPanel() {
       setBusy(false);
     }
   }
+  if (project !== "all" && !projects.some((p) => p.id === project))
+    return <p role="alert">This project is unavailable to your account.</p>;
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap justify-between gap-3">

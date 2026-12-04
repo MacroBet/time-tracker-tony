@@ -2,6 +2,7 @@ import { hasModule } from "./commissioning";
 import { canRequestDashboardView } from "./dashboard-view-context";
 import { dashboardViewFromParams } from "./dashboard-views";
 import type { Project, User } from "./domain";
+import { canReadProjectResources } from "./project-resources";
 import {
   canReadProjectDetails,
   canReadProjectFinancials,
@@ -25,7 +26,14 @@ export function canFollowAssistantLink(
     );
     return view.success && canRequestDashboardView(user, view.data);
   }
-  if (url.pathname === "/checksheets" || url.pathname === "/commissioning")
+  if (url.pathname === "/tags")
+    return user.role !== "worker" && hasModule(user, "reports");
+  if (url.pathname === "/resources") return canReadProjectResources(user);
+  if (
+    url.pathname === "/assets" ||
+    url.pathname === "/checksheets" ||
+    url.pathname === "/commissioning"
+  )
     return hasModule(user, "commissioning");
   if (url.pathname.startsWith("/tasks/") || url.pathname === "/my-tasks")
     return hasModule(user, "tasks");

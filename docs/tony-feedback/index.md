@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**4 dicembre · Project Control, Tags e Assets.** Testata con quattro KPI, otto pulsanti, mini curva e cinque priorità aperte. I tag si leggono per colore e assegnatario, le attrezzature per tipo. [Richieste di Tony e prove](intake-20261204-manager-closeout.md).
+
 **4 dicembre · Dashboard, Project Details e Schedule.** Sintesi in una schermata, barre nei colori del progetto, dati economici e decisioni condivisi, programma a due settimane, simulazioni e avvisi. [Feedback, sviluppi e verifiche](intake-20261204-executive-dashboard.md).
 
 **2 dicembre · Riquadri Dashboard e matrice Tag.** Avanzamento delle checklist per livello con credito a metà in revisione, L6 condizionale e dettaglio per asset. [Richiesta, consegna e prove](intake-20261202-tag-matrix.md).

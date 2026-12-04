@@ -1,6 +1,13 @@
 "use client";
 import { FieldSelect } from "./ui/field-select";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { matchesCopilotAssetFilters } from "@/lib/copilot";
@@ -66,6 +73,13 @@ export function CommissioningWorkspace({
   admin?: boolean;
   reports?: boolean;
 }) {
+  return admin ? (
+    <ProjectAdminWorkspace />
+  ) : (
+    <OperationalWorkspace reports={reports} />
+  );
+}
+function OperationalWorkspace({ reports }: { reports: boolean }) {
   const params = useSearchParams();
   const app = useApp(),
     linkedProject = useLinkedProject();
@@ -82,65 +96,12 @@ export function CommissioningWorkspace({
   const newReports = reports && (params.has("report") || !params.has("view"));
   return (
     <AppShell
-      title={
-        admin
-          ? "Administrator control"
-          : reports
-            ? "Management reports"
-            : "Assets"
-      }
+      title={reports ? "Management reports" : "Asset management"}
       subtitle={
-        admin
-          ? "Project setup and individual feature access."
-          : reports
-            ? "Project reports and commissioning records."
-            : "Set up equipment, choose its tags and open each test sheet."
+        reports ? "Project reports and commissioning records." : undefined
       }
       wide
     >
-      {admin && <ProjectSetup />}
-      {admin &&
-        project &&
-        !linkedProject.opening &&
-        !linkedProject.unavailable && (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            <Link
-              className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-primary hover:bg-accent"
-              href="#document-columns"
-            >
-              Document columns
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-            <Link
-              className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
-              href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=requirements`}
-            >
-              Tag requirements{" "}
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-            <Link
-              className="flex min-h-14 items-center justify-between gap-3 rounded-lg border bg-white px-4 font-semibold text-blue-800 hover:bg-blue-50"
-              href={`/checksheets?projectId=${encodeURIComponent(project.id)}&view=raci`}
-            >
-              Equipment RACI{" "}
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Link>
-          </div>
-        )}
-      {admin && project && (
-        <>
-          <ProjectGettingStarted
-            project={project}
-            taskCount={
-              app.tasks.filter((task) => task.projectId === project.id).length
-            }
-            canPlan={hasModule(app.currentUser, "commissioning")}
-            canWork={hasModule(app.currentUser, "tasks")}
-            compact
-          />
-          <ProjectDefaultSettings project={project} />
-        </>
-      )}
       {requestedProject && !assignedRequest ? (
         <p role="alert" className="text-sm text-red-700">
           This project is not available to your account. Choose an assigned
@@ -172,36 +133,179 @@ export function CommissioningWorkspace({
           </p>
         )
       ) : project &&
-        !admin &&
         !reports &&
         params.get("view") === "bim" &&
         hasModule(app.currentUser, "commissioning") ? (
         <BimWorkspace key={project.id} project={project} />
       ) : project ? (
         <ProjectWorkspace
-          key={`${project.id}-${admin}-${reports}-${params.get("asset") ?? ""}-${params.get("view") ?? ""}`}
+          key={`${project.id}-${reports}-${params.get("asset") ?? ""}-${params.get("view") ?? ""}`}
           project={project}
-          admin={admin}
+          admin={false}
           reports={reports}
         />
       ) : (
         <p>No project assigned.</p>
       )}
-      {admin && (
-        <section className="rounded-xl border bg-white p-5 space-y-4">
-          <h2 className="font-semibold">Feature access by person</h2>
-          <p className="text-sm text-slate-600">
-            Role and project membership still control responsibility and data
-            access. A task-only profile shows assigned work and settings.
-          </p>
-          {app.users.map((user) => (
-            <UserModules
-              key={`${user.id}-${user.modules?.join()}`}
-              user={user}
-            />
+    </AppShell>
+  );
+}
+type AdminSection = "setup" | "tags" | "defaults" | "access" | "history";
+const adminAnchors: Record<string, AdminSection> = {
+  "#create-project": "setup",
+  "#commissioning-levels": "tags",
+  "#document-columns": "tags",
+  "#project-view-defaults": "defaults",
+};
+function subscribeAdminHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  return () => window.removeEventListener("hashchange", onChange);
+}
+function ProjectAdminWorkspace() {
+  const { project, opening, unavailable } = useLinkedProject();
+  const app = useApp();
+  const params = useSearchParams();
+  const hash = useSyncExternalStore(
+    subscribeAdminHash,
+    () => window.location.hash,
+    () => "",
+  );
+  const section = params.get("section") || adminAnchors[hash];
+  useEffect(() => {
+    if (hash && adminAnchors[hash] === section && !opening)
+      document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, section, opening]);
+  const href = (path: string, values: Record<string, string> = {}) => {
+    const search = new URLSearchParams({
+      ...(project && { projectId: project.id }),
+      ...values,
+    });
+    return path + (search.size ? "?" + search : "");
+  };
+  const pages = [
+    ...(project
+      ? [
+          { name: "Project details", url: href("/project-details") },
+          {
+            name: "Asset list",
+            url: href("/commissioning", { view: "assets" }),
+          },
+          { name: "Tag setup", url: href("/admin", { section: "tags" }) },
+          {
+            name: "Dashboard defaults",
+            url: href("/admin", { section: "defaults" }),
+          },
+          {
+            name: "Inventory and history",
+            url: href("/admin", { section: "history" }),
+          },
+        ]
+      : []),
+    { name: "Project setup", url: href("/admin", { section: "setup" }) },
+    { name: "Feature access", url: href("/admin", { section: "access" }) },
+  ];
+  let body;
+  if (unavailable)
+    body = (
+      <p role="alert">
+        This project is unavailable. Select an assigned project.
+      </p>
+    );
+  else if (opening) body = <p role="status">Opening the linked project…</p>;
+  else if (section === "setup")
+    body = (
+      <>
+        <ProjectSetup />
+        {project && (
+          <ProjectGettingStarted
+            project={project}
+            taskCount={
+              app.tasks.filter((t) => t.projectId === project.id).length
+            }
+            canPlan={hasModule(app.currentUser, "commissioning")}
+            canWork={hasModule(app.currentUser, "tasks")}
+            compact
+          />
+        )}
+      </>
+    );
+  else if (section === "access")
+    body = (
+      <section className="space-y-4 rounded-lg border bg-card p-5">
+        <h2 className="font-semibold">Feature access by person</h2>
+        {app.users.map((user) => (
+          <UserModules key={`${user.id}-${user.modules?.join()}`} user={user} />
+        ))}
+      </section>
+    );
+  else if (section === "defaults" && project)
+    body = <ProjectDefaultSettings project={project} />;
+  else if ((section === "tags" || section === "history") && project)
+    body = (
+      <>
+        {section === "tags" && (
+          <nav
+            aria-label="Tag configuration"
+            className="flex flex-wrap gap-x-6"
+          >
+            <Link
+              className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline"
+              href={href("/checksheets", { view: "requirements" })}
+            >
+              Tag requirements <ArrowRight size={14} />
+            </Link>
+            <Link
+              className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline"
+              href={href("/checksheets", { view: "raci" })}
+            >
+              Equipment RACI <ArrowRight size={14} />
+            </Link>
+          </nav>
+        )}
+        <ProjectWorkspace
+          key={`${project.id}:${section}`}
+          project={project}
+          admin
+          adminSection={section}
+          reports={false}
+        />
+      </>
+    );
+  else
+    body = (
+      <nav aria-label="Project administration" className="mx-auto max-w-3xl">
+        {project && (
+          <h2 className="mb-4 text-xl font-semibold">{project.name}</h2>
+        )}
+        <ul className="divide-y rounded-lg border bg-card px-4 sm:px-6">
+          {pages.map((page) => (
+            <li key={page.name}>
+              <Link
+                href={page.url}
+                prefetch={false}
+                className="flex min-h-14 items-center justify-between gap-4 py-2 text-sm text-foreground hover:text-primary"
+              >
+                <span className="font-semibold">{page.name}</span>
+                <span className="inline-flex items-center gap-1 text-primary">
+                  Details <ArrowRight size={14} aria-hidden="true" />
+                </span>
+              </Link>
+            </li>
           ))}
-        </section>
+        </ul>
+      </nav>
+    );
+  return (
+    <AppShell title="Project admin" wide>
+      {section && (
+        <Link
+          href={href("/admin")}
+          className="inline-flex min-h-11 items-center text-sm font-medium underline"
+        >
+          Back to project admin
+        </Link>
       )}
+      {body}
     </AppShell>
   );
 }
@@ -284,10 +388,12 @@ function UserModules({ user }: { user: User }) {
 function ProjectWorkspace({
   project,
   admin,
+  adminSection,
   reports,
 }: {
   project: Project;
   admin: boolean;
+  adminSection?: "tags" | "history";
   reports: boolean;
 }) {
   const params = useSearchParams();
@@ -1063,7 +1169,7 @@ function ProjectWorkspace({
           </p>
         </div>
       )}
-      {admin && (
+      {adminSection === "tags" && (
         <form
           key={state.version}
           onSubmit={configure}
@@ -1777,7 +1883,7 @@ function ProjectWorkspace({
           )}
         </details>
       )}
-      {canEdit && !reports && admin && (
+      {canEdit && adminSection === "history" && (
         <details
           open={inventoryOpen}
           onToggle={(event) => setInventoryOpen(event.currentTarget.open)}
@@ -1798,7 +1904,7 @@ function ProjectWorkspace({
           )}
         </details>
       )}
-      {canEdit && !reports && admin && (
+      {canEdit && adminSection === "history" && (
         <details className="rounded-xl border bg-white p-5">
           <summary className="min-h-11 content-center font-semibold cursor-pointer">
             Revision history ({state.revisions.length})

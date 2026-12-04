@@ -612,19 +612,22 @@ export function DashboardWorkspace({
                 </p>
               </div>
             )}
-          {view.kind !== "readiness" && (
-            <Button
-              className="hidden sm:inline-flex"
-              variant="ghost"
-              onClick={() => navigate({ kind: "readiness" })}
-            >
-              <FileCheck2 aria-hidden className="size-4" /> Review import
-            </Button>
-          )}
+          {view.kind !== "readiness" &&
+            (view.kind !== "overview" || params.get("analysis") === "full") && (
+              <Button
+                className="hidden sm:inline-flex"
+                variant="ghost"
+                onClick={() => navigate({ kind: "readiness" })}
+              >
+                <FileCheck2 aria-hidden className="size-4" /> Review import
+              </Button>
+            )}
         </div>
-        {canDashboard && view.kind === "overview" && (
-          <PersonalViewSettings project={project} />
-        )}
+        {canDashboard &&
+          view.kind === "overview" &&
+          params.get("analysis") === "full" && (
+            <PersonalViewSettings project={project} />
+          )}
       </div>
       <div
         key={pending?.requestId ?? "manual"}

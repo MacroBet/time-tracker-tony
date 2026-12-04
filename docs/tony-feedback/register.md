@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**4 dicembre · Project Control e registri.** Quattro KPI, ritardi, otto pulsanti, curva apribile e cinque priorità. Tags per colore e assegnatario, Assets per tipo, Resources per membro e Admin per sezione. La chat apre i dettagli e conta i tag del progetto. [Definizioni dei KPI, collaudi e guida per Tony](intake-20261204-manager-closeout.md).
+
 **4 dicembre · Dashboard in una schermata.** Project Details alimenta consuntivi, rischi e decisioni. Schedule e Dashboard condividono il lookahead, la lettura per pacchetto, gli avvisi sulle milestone e gli scenari di ritardo. Verificati 519 test unitari e 35 API, sei dimensioni di schermo e la guida inglese di otto pagine. [Perimetro, prove e ricevuta di pubblicazione](intake-20261204-executive-dashboard.md).
 
 **2 dicembre · Riquadri Dashboard e matrice Tag.** Riquadri basati sulle voci richieste con credito pieno per approvate, metà per in revisione e arrotondamento per eccesso. Dettaglio delle checklist per asset e guida inglese di due pagine da demo sintetica. [Consegna e prove](intake-20261202-tag-matrix.md).

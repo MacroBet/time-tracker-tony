@@ -188,6 +188,7 @@ export function ContextualAssistant() {
           sourceView={request.sourceView}
           briefingVersion={request.briefingVersion}
           onBriefingStarted={clearBriefingFragment}
+          onOpenRegister={close}
         />
       </div>
     </section>

@@ -21,6 +21,7 @@ import {
   type DeliveryFilters,
 } from "@/lib/dashboard-delivery";
 import type { Project } from "@/lib/domain";
+import { tagRegisterHref } from "@/lib/tag-register";
 import {
   buildTagDocumentIndex,
   isTrackedTagDocumentStep,
@@ -358,12 +359,14 @@ function LevelMatrix({
   level,
   filters,
   levelOptions,
+  levelParameter,
 }: {
   project: Project;
   state: Commissioning;
   level: Level;
   filters: DeliveryFilters;
   levelOptions: FieldSelectOption[];
+  levelParameter: "level" | "matrixLevel";
 }) {
   const { tasks, currentUser } = useApp();
   const canOpenChecksheet = hasModule(currentUser, "commissioning");
@@ -466,7 +469,7 @@ function LevelMatrix({
               setColumnPage(0);
               matrix.current?.scrollTo(0, 0);
               const url = new URL(window.location.href);
-              url.searchParams.set("level", next);
+              url.searchParams.set(levelParameter, next);
               window.history.replaceState(null, "", url);
             }}
             options={levelOptions}
@@ -666,11 +669,15 @@ export function TagChecklistMatrix({
   level,
   filters = allDeliveryFilters,
   reportHref,
+  scopeDescription,
+  levelParameter = "level",
 }: {
   project: Project;
   level?: string;
   filters?: DeliveryFilters;
   reportHref: string;
+  scopeDescription?: string;
+  levelParameter?: "level" | "matrixLevel";
 }) {
   const state = useMemo(() => commissioning(project), [project]);
   const levels = LEVELS.filter((item) => state.config.levels.includes(item));
@@ -709,13 +716,36 @@ export function TagChecklistMatrix({
           <p className={styles.scope}>
             {project.name}
             {scope && ` · ${scope}`}
+            {scopeDescription && ` · ${scopeDescription}`}
           </p>
         </div>
-        <Button asChild variant="outline">
-          <Link href={reportHref}>
-            Tag summary <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {reportHref.startsWith("/overview?") && (
+            <Button asChild variant="outline">
+              <Link
+                href={tagRegisterHref(project.id, { level, delivery: filters })}
+              >
+                Tag register <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link
+              href={reportHref}
+              onNavigate={(event) => {
+                if (levelParameter === "matrixLevel") {
+                  event.preventDefault();
+                  window.history.pushState(null, "", reportHref);
+                }
+              }}
+            >
+              {reportHref.startsWith("/tags?")
+                ? "Back to tag register"
+                : "Tag summary"}{" "}
+              <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
       </header>
       {activeLevel ? (
         <LevelMatrix
@@ -728,6 +758,7 @@ export function TagChecklistMatrix({
           level={activeLevel}
           filters={filters}
           levelOptions={options}
+          levelParameter={levelParameter}
         />
       ) : (
         <p className={styles.empty}>

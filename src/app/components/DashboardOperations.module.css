@@ -395,28 +395,28 @@
 .workspaceToolbar {
   justify-content: space-between;
   padding: 0 0 0.65rem;
-  border-bottom: 1px solid #d1d6c9;
+  border-bottom: 1px solid var(--border);
 }
 .workspaceToolbar button {
-  color: #274c3f;
+  color: var(--foreground);
   font-size: 0.77rem;
 }
 .workspaceToolbar button[role="combobox"] {
   min-width: 9.25rem;
   min-height: 36px;
   height: 36px;
-  background: #e8edde;
-  border: 1px solid #b5c3ae;
-  color: #173f32;
+  background: #fff;
+  border: 1px solid #b8c5d5;
+  color: var(--workspace-navy);
   border-radius: 4px;
   box-shadow: none;
 }
 .workspaceToolbar [aria-label="Brief me on this project"] {
   height: 36px;
   border-radius: 4px;
-  background: #204e3f;
-  border-color: #204e3f;
-  color: #f5f8ee;
+  background: var(--workspace-navy);
+  border-color: var(--workspace-navy);
+  color: #fff;
 }
 .workspaceToolbar button:is(:hover, :focus-visible) {
   text-decoration: underline;
@@ -606,7 +606,7 @@
   .workspaceToolbar > details {
     padding-inline: 0;
     border-radius: 4px;
-    background: #f5f7ed;
+    background: #f4f7fa;
   }
   .workspaceToolbar > details > summary {
     min-width: 44px;

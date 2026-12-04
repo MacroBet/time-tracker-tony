@@ -34,6 +34,27 @@ function equipmentTypePluralPattern(query: string) {
   return new RegExp(`\\b(?:${alternatives.join("|")})\\b`, "i");
 }
 
+/** Resolve an equipment class against saved type names, including the plural forms used in register search. */
+export function matchingEquipmentTypes(
+  assets: readonly Asset[],
+  requested: string,
+) {
+  const fold = (value: string) => value.trim().normalize("NFKC").toLowerCase();
+  const term = fold(requested);
+  const types = new Map(
+    assets
+      .filter((asset) => asset.equipmentType?.trim())
+      .map((asset) => [fold(asset.equipmentType), asset.equipmentType.trim()]),
+  );
+  const exact = types.get(term);
+  if (exact) return [exact];
+  const plural = equipmentTypePluralPattern(term);
+  return [...types]
+    .filter(([key]) => key.includes(term) || plural?.test(key))
+    .map(([, label]) => label)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 export function filterAssetRegister(
   assets: Asset[],
   filters: {

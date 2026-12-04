@@ -4,6 +4,60 @@ import { ArrowRight, FolderPlus } from "lucide-react";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 
+export function AssignedProjects() {
+  const { currentUser, projects, memberships } = useApp();
+  const memberOf = new Set(
+    memberships
+      .filter((m) => m.userId === currentUser.id)
+      .map((m) => m.projectId),
+  );
+  const assigned = projects
+    .filter((p) => memberOf.has(p.id))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+  return (
+    <section className="mx-auto max-w-3xl rounded-lg border bg-card px-4 sm:px-7">
+      <header className="flex items-center justify-between gap-3 border-b py-4">
+        <h2 className="text-xl font-semibold">Your projects</h2>
+        {currentUser.role === "admin" && (
+          <Link
+            href="/setup"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline"
+          >
+            <FolderPlus size={16} aria-hidden="true" />
+            Create project
+          </Link>
+        )}
+      </header>
+      {assigned.length ? (
+        <ul className="divide-y">
+          {assigned.map((p) => (
+            <li key={p.id}>
+              <Link
+                href={"/overview?" + new URLSearchParams({ projectId: p.id })}
+                className="flex min-h-14 items-center justify-between gap-4 py-3 hover:text-primary"
+              >
+                <span className="min-w-0 break-words">
+                  <span className="block font-semibold">{p.name}</span>
+                  {p.location && (
+                    <span className="text-sm text-muted-foreground">
+                      {p.location}
+                    </span>
+                  )}
+                </span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="py-4 text-sm text-muted-foreground">
+          No projects are assigned to your account.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function ProjectStart() {
   const { currentUser, projects, selectedProjectId, selectProject } = useApp();
   const project = projects.find((row) => row.id === selectedProjectId);

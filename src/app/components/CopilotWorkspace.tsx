@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiRequest, ApiRequestError } from "@/lib/api-client";
+import { parseRegisterCommand } from "@/lib/register-commands";
 import { canFollowAssistantLink } from "@/lib/assistant-link-access";
 import {
   canUseCopilot,
@@ -41,7 +42,7 @@ import {
   type CopilotTask,
 } from "@/lib/copilot";
 import type { CopilotStatus } from "@/lib/copilot-provider";
-import { statusLabels, type Task } from "@/lib/domain";
+import { statusLabels, type Task, type Bootstrap } from "@/lib/domain";
 import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -155,6 +156,7 @@ export function CopilotSession({
   sourceView = false,
   briefingVersion,
   onBriefingStarted,
+  onOpenRegister,
 }: {
   projectId: string;
   embedded?: boolean;
@@ -163,13 +165,15 @@ export function CopilotSession({
   sourceView?: boolean;
   briefingVersion?: number;
   onBriefingStarted?: () => void;
+  onOpenRegister?: () => void;
 }) {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const dashboardContext =
     embedded && ["/overview", "/dashboard"].includes(pathname);
-  const { isOnline, refreshData, currentUser, projects } = useApp();
+  const app = useApp();
+  const { isOnline, refreshData, currentUser, projects } = app;
   const canFollow = useCallback(
     (href: string) => canFollowAssistantLink(href, currentUser, projects),
     [currentUser, projects],
@@ -636,17 +640,22 @@ export function CopilotSession({
     retryId?: string,
     dashboardRevision?: number,
   ) {
-    const dashboardIntent = dashboardContext
-      ? parseDashboardViewCommand(text)
-      : null;
+    const registerIntent = parseRegisterCommand(text);
+    const dashboardIntent =
+      dashboardContext && !registerIntent
+        ? parseDashboardViewCommand(text)
+        : null;
     const schedulePanel =
       embedded && sourceView ? parseSchedulePanelCommand(text) : null;
     const viewIntent =
-      dashboardIntent || schedulePanel ? null : parseAssistantViewCommand(text);
+      registerIntent || dashboardIntent || schedulePanel
+        ? null
+        : parseAssistantViewCommand(text);
     const savedRead = parseCopilotReadCommand(text);
     if (
       !context ||
       (context.configuration.state !== "ready" &&
+        !registerIntent &&
         !dashboardIntent &&
         !schedulePanel &&
         !viewIntent &&
@@ -721,7 +730,41 @@ export function CopilotSession({
       if (saved.created) setHistoryTotal((previous) => previous + 1);
       setChatUrl(saved.conversation.id);
       let answer: CopilotAnswer;
-      if (schedulePanel) {
+      let registerHref: string | undefined;
+      if (registerIntent) {
+        const { registerCommandResult } =
+          await import("@/lib/register-command-results");
+        const records =
+          registerIntent.page === "tags" &&
+          registerIntent.count &&
+          app.overview &&
+          !app.overview.detailed
+            ? await apiRequest<Bootstrap>(
+                "/api/bootstrap?" +
+                  new URLSearchParams({
+                    scope: "overview",
+                    projectId,
+                    detail: "1",
+                  }),
+                { signal: controller.signal },
+              )
+            : app;
+        if (records.currentUser.id !== currentUser.id)
+          throw new Error("The active account changed. Reopen this project.");
+        const result = registerCommandResult(
+          registerIntent,
+          projectId,
+          records.currentUser,
+          records,
+        );
+        registerHref = result.href;
+        answer = {
+          mode: "saved-data",
+          text: result.text,
+          sources: [],
+          proposals: [],
+        };
+      } else if (schedulePanel) {
         answer = await applySchedulePanel(
           schedulePanel,
           projectId,
@@ -832,6 +875,10 @@ export function CopilotSession({
             setHistoryError("");
             replyNeedsSave.current = false;
             setUnsavedReply(false);
+            if (registerHref && canFollow(registerHref)) {
+              onOpenRegister?.();
+              router.push(registerHref);
+            }
           }
         } catch (error) {
           if (
@@ -980,7 +1027,14 @@ export function CopilotSession({
           "What decisions are outstanding?",
           "Show schedule impact",
           "Show me profit and loss to date",
+          "Open L2 tag details",
+          "Open assets by type",
         ].filter((phrase) => {
+          const register = parseRegisterCommand(phrase);
+          if (register)
+            return canFollow(
+              `/${register.page}?projectId=${encodeURIComponent(projectId)}`,
+            );
           const intent = parseDashboardViewCommand(phrase);
           return intent && canRequestDashboardView(currentUser, intent.view);
         })
@@ -1822,6 +1876,7 @@ export function CopilotSession({
                 aria-label="Send question"
                 disabled={
                   (!ready &&
+                    !parseRegisterCommand(draft) &&
                     !(dashboardContext && parseDashboardViewCommand(draft)) &&
                     !(
                       embedded &&

@@ -61,21 +61,38 @@ interface AppContextType extends Bootstrap {
   mutate: <T>(url: string, options: RequestInit) => Promise<T>;
 }
 const AppContext = createContext<AppContextType | undefined>(undefined);
-// Only the settings, audit and library views listen to the validation clock.
+type WorkspaceRefreshStatus = "ready" | "updating" | "unavailable";
+// Only views that display sync time or connection status subscribe to validation.
 function workspaceSyncTime() {
   let latest: Date | null = null;
+  let latestRequest = 0;
+  let status: WorkspaceRefreshStatus = "ready";
   const listeners = new Set<() => void>();
+  const notify = () => listeners.forEach((listener) => listener());
   return {
     read: () => latest,
+    status: () => status,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
-    updated() {
+    started(order: number) {
+      latestRequest = order;
+      if (status === "updating") return;
+      status = "updating";
+      notify();
+    },
+    updated(order: number) {
       latest = new Date();
-      listeners.forEach((listener) => listener());
+      if (order === latestRequest) status = "ready";
+      notify();
+    },
+    failed(order: number) {
+      if (order !== latestRequest) return;
+      status = "unavailable";
+      notify();
     },
   };
 }
@@ -147,6 +164,7 @@ export function AppProvider({
   const [recheckingAccess, setRecheckingAccess] = useState(false);
   const refreshData = useCallback(async () => {
     const order = ++syncOrder.current.started;
+    syncTime.started(order);
     try {
       const projection = displayed.current.overview;
       const params = new URLSearchParams({ scope: "overview" });
@@ -181,8 +199,9 @@ export function AppProvider({
         displayed.current = next.data;
         setData(next.data);
       }
-      syncTime.updated();
+      syncTime.updated(order);
     } catch (error) {
+      if (!leaving.current) syncTime.failed(order);
       if (
         !leaving.current &&
         order >= syncOrder.current.applied &&
@@ -290,4 +309,13 @@ export function useApp() {
 export function useLastSyncTime() {
   const { syncTime } = useApp();
   return useSyncExternalStore(syncTime.subscribe, syncTime.read, () => null);
+}
+
+export function useWorkspaceRefreshStatus(): WorkspaceRefreshStatus {
+  const { syncTime } = useApp();
+  return useSyncExternalStore(
+    syncTime.subscribe,
+    syncTime.status,
+    () => "ready",
+  );
 }

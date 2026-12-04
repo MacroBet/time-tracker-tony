@@ -10,7 +10,7 @@ function NavigationStatus({ label }: { label?: string }) {
   return createPortal(
     <span
       role="status"
-      className="pointer-events-none fixed inset-x-0 top-3 z-[105] mx-auto flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg bg-[#183d32] px-4 py-2 text-sm font-medium text-white shadow-lg"
+      className="pointer-events-none fixed inset-x-0 top-3 z-[105] mx-auto flex w-max max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white shadow-lg"
     >
       <span
         aria-hidden="true"

@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Building2,
   Boxes,
+  Tags,
   BookOpen,
   Bug,
   ShieldCheck,
@@ -125,6 +126,10 @@ export function AppShell({
   const params = useSearchParams();
   const worker = currentUser.role === "worker";
   const view = params.get("view") || "tasks";
+  const scopedPath = (path: string) =>
+    selectedProjectId
+      ? path + "?" + new URLSearchParams({ projectId: selectedProjectId })
+      : path;
   const primary: NavigationItem[] = worker
     ? [
         {
@@ -142,7 +147,7 @@ export function AppShell({
         { label: "Time", href: "/time", icon: Clock3, module: "time" },
         {
           label: "Assets",
-          href: "/commissioning",
+          href: scopedPath("/assets"),
           icon: Boxes,
           module: "commissioning",
         },
@@ -168,7 +173,7 @@ export function AppShell({
         },
         {
           label: "Assets",
-          href: "/commissioning",
+          href: scopedPath("/assets"),
           icon: Boxes,
           module: "commissioning",
         },
@@ -189,6 +194,12 @@ export function AppShell({
         },
       ]
     : [
+        {
+          label: "Tags",
+          href: scopedPath("/tags"),
+          icon: Tags,
+          module: "reports",
+        },
         {
           label: "People",
           href: "/supervisor?view=team",
@@ -301,7 +312,7 @@ export function AppShell({
               className="flex min-h-11 min-w-0 items-center gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-blue-300"
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/5">
-                <FieldMark className="size-7 text-[#daf49e]" />
+                <FieldMark className="size-7 text-white" />
               </span>
               <span className="truncate font-semibold tracking-tight text-white">
                 FieldTrack
@@ -320,7 +331,7 @@ export function AppShell({
             {expandedNavigation ? (
               <PanelLeftClose className="size-5" aria-hidden="true" />
             ) : (
-              <FieldMark className="size-8 text-[#daf49e]" />
+              <FieldMark className="size-8 text-white" />
             )}
           </button>
         </div>
@@ -449,7 +460,7 @@ export function AppShell({
           <span
             title={expandedNavigation ? undefined : currentUser.name}
             aria-hidden="true"
-            className="size-9 shrink-0 rounded-full bg-[#314f48] text-[#def0cb] grid place-items-center text-xs font-semibold"
+            className="size-9 shrink-0 rounded-full bg-[#314c6d] text-white grid place-items-center text-xs font-semibold"
           >
             {initials}
           </span>
@@ -473,7 +484,7 @@ export function AppShell({
         </div>
       </aside>
       <div
-        className={`pb-28 lg:pb-12 ${expandedNavigation ? "lg:pl-56" : "lg:pl-[72px]"}`}
+        className={`workspace-mainframe pb-28 lg:pb-12 ${expandedNavigation ? "lg:pl-56" : "lg:pl-[72px]"}`}
       >
         <header className="workspace-masthead sticky top-0 z-20 border-b bg-white">
           <div className="mx-auto grid max-w-[1440px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-7 lg:flex lg:gap-4">
@@ -511,7 +522,7 @@ export function AppShell({
               </div>
             </div>
             {projectScoped && projects.length > 0 && (
-              <div className="order-3 col-span-2 flex min-w-0 items-center gap-2 text-sm text-slate-600 lg:order-none lg:ml-3 lg:flex-1 lg:max-w-md">
+              <div className="workspace-project-picker order-3 col-span-2 flex min-w-0 items-center gap-2 text-sm text-slate-600 lg:order-none lg:ml-3 lg:flex-1 lg:max-w-md">
                 <span className="workspace-project-label shrink-0">
                   Project
                 </span>
