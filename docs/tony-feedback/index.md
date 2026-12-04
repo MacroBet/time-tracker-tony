@@ -1,5 +1,7 @@
 # Indice della conoscenza FieldTrack / Tony
 
+**4 dicembre · Dashboard, Project Details e Schedule.** Sintesi in una schermata, barre nei colori del progetto, dati economici e decisioni condivisi, programma a due settimane, simulazioni e avvisi. [Feedback, sviluppi e verifiche](intake-20261204-executive-dashboard.md).
+
 **2 dicembre · Riquadri Dashboard e matrice Tag.** Avanzamento delle checklist per livello con credito a metà in revisione, L6 condizionale e dettaglio per asset. [Richiesta, consegna e prove](intake-20261202-tag-matrix.md).
 
 **2 dicembre · Azioni, tipo e ID degli asset.** Menu prima del nome, ricerca per tipo e intestazione Asset ID. [Richiesta, consegna e prove](intake-20261202-asset-row-actions.md).

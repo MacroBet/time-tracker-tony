@@ -1,0 +1,320 @@
+.sheet {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+  color: #173c34;
+}
+.identity > header {
+  padding-bottom: 0;
+  flex-wrap: wrap;
+}
+:global(main):has(.sheet) {
+  padding-block: 0.75rem;
+}
+:global(div):has(> :global(main) .sheet) {
+  padding-bottom: 0;
+}
+.indicators {
+  display: grid;
+  min-width: 0;
+  background: #fafbf5;
+  border-block: 1px solid #b5c3b1;
+}
+.indicators[data-budget] {
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.19fr);
+}
+.indicators > div:first-child {
+  border: 0;
+}
+.indicators .budget {
+  display: grid;
+  align-content: center;
+  gap: 0.2rem;
+  min-width: 0;
+  margin-block: 0.5rem;
+  padding: 0.15rem 1rem;
+  border-left: 1px solid #d6ddce;
+  line-height: 1.15;
+}
+.budget > span,
+.budget small {
+  font-size: 0.74rem;
+  color: #4a5d50;
+}
+.budget > span,
+.headings a,
+.priorities header a,
+.registerLinks a,
+.actionReason,
+.detailLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.budget strong {
+  font-size: 1.65rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 580;
+  letter-spacing: -0.035em;
+}
+.budget small {
+  font-size: 0.69rem;
+}
+.sheet :is(a, button):focus-visible,
+.detailLink:focus-visible {
+  outline: 2px solid #176a53;
+  outline-offset: -2px;
+}
+.headings {
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.2rem 1rem;
+  margin-bottom: -0.2rem;
+}
+.more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #29553f;
+}
+.mobileLinks {
+  display: grid;
+}
+.mobileLinks a {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  color: #215e4e;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.mobileLinks > span {
+  color: #526553;
+  font-size: 0.75rem;
+}
+.detailLink,
+.priorities header a,
+.registerLinks a {
+  min-height: 32px;
+  color: #215e4e;
+  font-size: 0.78rem;
+  font-weight: 620;
+  text-underline-offset: 3px;
+}
+.detailLink:hover,
+.priorities a:hover,
+.budget:hover > span {
+  text-decoration: underline;
+}
+.switch {
+  display: none;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  align-content: start;
+  gap: 0.7rem 1.45rem;
+}
+.board[data-tags] {
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.1fr);
+  grid-template-rows: auto 1fr;
+}
+.tags {
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+.programme,
+.actions {
+  min-width: 0;
+}
+.board[data-tags] :is(.programme, .actions) {
+  grid-column: 2;
+}
+.priorities {
+  color: #244738;
+  border-block: 1px solid #cad3c4;
+  padding-inline: 0.9rem;
+  background: #fafbf5;
+}
+.priorities header,
+.priorities li a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.priorities header {
+  flex-wrap: wrap;
+  min-height: 38px;
+}
+.priorities h2 {
+  font-size: 1.02rem;
+  font-weight: 630;
+  letter-spacing: -0.016em;
+}
+.priorities ul {
+  list-style: none;
+}
+.priorities p {
+  padding-block: 0.6rem;
+  font-size: 0.83rem;
+  color: #506755;
+}
+.priorities li {
+  border-block-start: 1px solid #dfe4d8;
+}
+.priorities li a {
+  padding-block: 0.3rem;
+  min-height: 38px;
+  font-size: 0.83rem;
+  font-weight: 530;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.actionReason {
+  flex-shrink: 0;
+  color: #775522;
+  font-size: 0.72rem;
+}
+.registerLinks {
+  border-top: 1px solid #dfe4d8;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1rem;
+  align-items: center;
+  color: #536757;
+  font-size: 0.75rem;
+}
+.registerLinks strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 55rem) {
+  .sheet {
+    gap: 0.45rem;
+  }
+  .identity {
+    display: none;
+  }
+  .headings {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    margin-bottom: 0;
+    gap: 0.12rem 1rem;
+  }
+  .switch {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    gap: 0.15rem;
+  }
+  .switch button {
+    min-height: 44px;
+    padding: 0.25rem 0.55rem;
+    border-bottom: 2px solid transparent;
+    font-weight: 530;
+    font-size: 0.8rem;
+    color: #4b6255;
+  }
+  .switch button[aria-pressed="true"] {
+    color: #163f32;
+    border-color: #316749;
+    font-weight: 660;
+  }
+  .board,
+  .board[data-tags] {
+    display: block;
+  }
+  .board[data-active="tags"] :is(.programme, .actions),
+  .board[data-active="programme"] :is(.tags, .actions),
+  .board[data-active="actions"] :is(.tags, .programme) {
+    display: none;
+  }
+  .priorities li a,
+  .priorities header a,
+  .registerLinks a,
+  .budget {
+    min-height: 44px;
+  }
+  .sheet:not([data-section="programme"]) [data-schedule-scope="all"] {
+    display: none;
+  }
+}
+@media (max-width: 63.99rem) {
+  :global(div):has(> :global(main) .sheet) {
+    padding-bottom: calc(4.4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 40rem) {
+  .indicators[data-budget] {
+    grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 0.25fr);
+  }
+  .indicators .budget {
+    padding-inline: 0.45rem;
+    align-content: center;
+    padding-bottom: 0.15rem;
+  }
+  .budget > span {
+    font-size: 0.72rem;
+  }
+  .budget strong {
+    font-size: 1.4rem;
+  }
+  .budget small {
+    font-size: 0.65rem;
+  }
+  .switch {
+    width: auto;
+  }
+  .switch button {
+    flex: 1;
+  }
+}
+@media (min-width: 55.01rem) and (max-height: 48rem) {
+  :global(main):has(.sheet) {
+    padding-block: 0.35rem;
+  }
+  .sheet {
+    gap: 0.4rem;
+  }
+}
+@media (max-width: 55rem) and (max-height: 46rem) {
+  :global(main):has(.sheet) {
+    padding-block: 0.3rem;
+  }
+  .sheet {
+    gap: 0.2rem;
+  }
+  .indicators .budget {
+    margin-block: 0.2rem;
+  }
+  .budget small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+@media (max-width: 22.45rem) and (max-height: 46rem) {
+  :global(div):has(> :global(main) .sheet)
+    > :global(.workspace-masthead)
+    > div {
+    gap: 0.2rem;
+    padding-block: 0.35rem;
+  }
+  :global(div):has(> :global(main) .sheet)
+    > :global(.workspace-masthead)
+    > div
+    > :is(:first-child, :last-child) {
+    grid-row: 1;
+    grid-column: auto;
+  }
+}

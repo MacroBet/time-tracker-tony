@@ -204,14 +204,16 @@ function areaOptions(names: string[] | undefined, selected: ScheduleArea) {
   ];
 }
 
-function ScheduleActivitySummary({
+export function ScheduleActivitySummary({
   project,
   summary,
   summaryError,
+  compact = false,
 }: {
   project: Project;
   summary?: Counts;
   summaryError?: string;
+  compact?: boolean;
 }) {
   const { currentUser } = useApp();
   const params = useSearchParams();
@@ -293,8 +295,15 @@ function ScheduleActivitySummary({
     );
   }
   return (
-    <section aria-label="Schedule activities" className={styles.summaryPanel}>
-      <div className={styles.panelHeader}>
+    <section
+      aria-label="Schedule activities"
+      className={styles.summaryPanel}
+      data-compact={compact || undefined}
+    >
+      <div
+        className={styles.panelHeader}
+        data-schedule-scope={area === undefined ? "all" : "filtered"}
+      >
         <h2 className={styles.panelTitle}>
           <ChartGantt aria-hidden="true" size={18} />
           Schedule activities
@@ -314,7 +323,11 @@ function ScheduleActivitySummary({
       {data ? (
         <>
           <div className={styles.metricGrid}>
-            {metric("All activities", data.matching, {})}
+            {metric(
+              compact ? "Activities" : "All activities",
+              data.matching,
+              {},
+            )}
             {metric(
               "Completed",
               data.completed,
@@ -323,58 +336,60 @@ function ScheduleActivitySummary({
               "complete",
             )}
             {metric(
-              "Open overdue",
+              compact ? "Overdue" : "Open overdue",
               data.late,
               { attention: "late" },
               false,
               "overdue",
             )}
           </div>
-          <div className={styles.stripFooter}>
-            {data.matching ? (
-              <>
-                <StatusComposition
-                  label="Schedule activities by status"
-                  segments={[
-                    {
-                      label: "Completed",
-                      value: data.completed,
-                      tone: "complete",
-                    },
-                    {
-                      label: "Open overdue",
-                      value: data.late,
-                      tone: "overdue",
-                    },
-                    {
-                      label: "Other activities",
-                      value: data.matching - data.completed - data.late,
-                      tone: "other",
-                    },
-                  ]}
-                />
-                <div className={styles.stripCaption}>
-                  <span>
-                    {Math.round((100 * data.completed) / data.matching)}%
-                    completed
-                  </span>
-                  <span>
-                    {(
-                      data.matching -
-                      data.completed -
-                      data.late
-                    ).toLocaleString("en-GB")}{" "}
-                    other activities
-                  </span>
-                </div>
-              </>
-            ) : (
-              <p className={styles.stripCaption}>
-                No activities in this selection.
-              </p>
-            )}
-          </div>
-          {(data.l3.yes > 0 || data.l3.no > 0) && (
+          {!compact && (
+            <div className={styles.stripFooter}>
+              {data.matching ? (
+                <>
+                  <StatusComposition
+                    label="Schedule activities by status"
+                    segments={[
+                      {
+                        label: "Completed",
+                        value: data.completed,
+                        tone: "complete",
+                      },
+                      {
+                        label: "Open overdue",
+                        value: data.late,
+                        tone: "overdue",
+                      },
+                      {
+                        label: "Other activities",
+                        value: data.matching - data.completed - data.late,
+                        tone: "other",
+                      },
+                    ]}
+                  />
+                  <div className={styles.stripCaption}>
+                    <span>
+                      {Math.round((100 * data.completed) / data.matching)}%
+                      completed
+                    </span>
+                    <span>
+                      {(
+                        data.matching -
+                        data.completed -
+                        data.late
+                      ).toLocaleString("en-GB")}{" "}
+                      other activities
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className={styles.stripCaption}>
+                  No activities in this selection.
+                </p>
+              )}
+            </div>
+          )}
+          {!compact && (data.l3.yes > 0 || data.l3.no > 0) && (
             <details className="border-t px-3 text-xs sm:px-4">
               <summary className="min-h-8 cursor-pointer content-center font-medium text-slate-600">
                 Schedule worksheet · L3 sign-off

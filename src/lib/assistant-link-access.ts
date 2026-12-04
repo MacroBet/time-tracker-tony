@@ -2,6 +2,10 @@ import { hasModule } from "./commissioning";
 import { canRequestDashboardView } from "./dashboard-view-context";
 import { dashboardViewFromParams } from "./dashboard-views";
 import type { Project, User } from "./domain";
+import {
+  canReadProjectDetails,
+  canReadProjectFinancials,
+} from "./project-details";
 
 /** Reopened conversations can outlive a project assignment or a module grant. */
 export function canFollowAssistantLink(
@@ -26,6 +30,10 @@ export function canFollowAssistantLink(
   if (url.pathname.startsWith("/tasks/") || url.pathname === "/my-tasks")
     return hasModule(user, "tasks");
   if (url.pathname === "/reports") return hasModule(user, "reports");
+  if (url.pathname === "/project-details")
+    return url.hash === "#financials"
+      ? canReadProjectFinancials(user)
+      : canReadProjectDetails(user);
   if (url.pathname === "/schedule")
     return user.role !== "worker" && hasModule(user, "commissioning");
   return true;

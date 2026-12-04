@@ -56,6 +56,12 @@ type ChecklistProgress = {
   percent: number | null;
 };
 
+function checklistPercent({ approved, inReview, required }: ChecklistProgress) {
+  return required
+    ? Math.ceil((50 * (2 * approved + inReview)) / required)
+    : null;
+}
+
 /** Every required asset/level pair contributes once. Test results are independent of tag approval. */
 export function dashboardDelivery(
   project: Project,
@@ -185,16 +191,24 @@ export function dashboardDelivery(
     at[row.state]++;
     if (row.passed) at.passed++;
   }
+  const overallChecklist: ChecklistProgress = {
+    required: 0,
+    approved: 0,
+    inReview: 0,
+    percent: null,
+  };
   for (const progress of checklistProgress.values()) {
-    if (progress.required)
-      progress.percent = Math.ceil(
-        (50 * (2 * progress.approved + progress.inReview)) / progress.required,
-      );
+    progress.percent = checklistPercent(progress);
+    overallChecklist.required += progress.required;
+    overallChecklist.approved += progress.approved;
+    overallChecklist.inReview += progress.inReview;
   }
+  overallChecklist.percent = checklistPercent(overallChecklist);
   return {
     records,
     counts,
     checklistProgress,
+    overallChecklist,
     notApplicable,
     scopedAssets,
     withoutLevels: scopedAssets.filter(

@@ -3,6 +3,7 @@ import { FieldMark } from "./FieldMark";
 import { AssistantEntry } from "./AssistantEntry";
 import { ContextualAssistant } from "./ContextualAssistant";
 import { hasModule, type Module } from "@/lib/module-access";
+import { canReadProjectDetails } from "@/lib/project-details";
 import Link from "./WorkspaceLink";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import {
@@ -538,6 +539,15 @@ export function AppShell({
                       value: project.id,
                       label: project.name,
                     })),
+                    ...(canReadProjectDetails(currentUser) && selectedProjectId
+                      ? [
+                          {
+                            value: "action:details",
+                            label: "Project details",
+                            group: "Project actions",
+                          },
+                        ]
+                      : []),
                     {
                       value: "action:demo",
                       label: "Explore the demo",
@@ -560,6 +570,13 @@ export function AppShell({
                   ]}
                   onValueChange={(value) => {
                     if (!projects.some((project) => project.id === value)) {
+                      if (
+                        value === "action:details" &&
+                        canReadProjectDetails(currentUser)
+                      )
+                        router.push(
+                          `/project-details?projectId=${encodeURIComponent(selectedProjectId)}`,
+                        );
                       if (value === "action:demo") router.push("/demo");
                       if (
                         value === "action:setup" &&

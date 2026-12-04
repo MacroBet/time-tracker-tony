@@ -44,6 +44,25 @@ test("Dashboard display tools preserve management and separate module boundaries
   const reportsOnly = { ...manager, modules: ["reports" as const] };
   const dashboardOnly = { ...manager, modules: ["dashboard" as const] };
   assert.equal(
+    canRequestDashboardView(dashboardOnly, { kind: "financials" }),
+    true,
+  );
+  assert.equal(
+    canRequestDashboardView(
+      { ...manager, role: "supervisor" },
+      { kind: "financials" },
+    ),
+    false,
+  );
+  assert.equal(
+    canRequestDashboardView(reportsOnly, { kind: "site-work" }),
+    false,
+  );
+  assert.equal(
+    canRequestDashboardView(dashboardOnly, { kind: "impact", days: 2 }),
+    false,
+  );
+  assert.equal(
     canRequestDashboardView(reportsOnly, { kind: "report", report: "tags" }),
     true,
   );

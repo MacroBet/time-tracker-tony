@@ -65,6 +65,25 @@ import { canManage } from "@/lib/module-access";
 import type { ExistingTagTask } from "@/lib/tag-work";
 import { projectCreateQuery, projectRenameQuery } from "./db/project-profile";
 import { sameProfileRequest } from "./project-profile";
+import {
+  projectDetailsQuery,
+  saveProjectDetailsQuery,
+} from "./db/project-details";
+import {
+  applyProjectDetails,
+  currencyChangeNeedsConfirmation,
+  projectDetailsEvent,
+  type ProfileAudit,
+  type ProjectDetailsInput,
+  type StoredDetails,
+} from "./project-details-input";
+import {
+  canReadProjectDetails,
+  canReadProjectFinancials,
+  projectFinancialKeys,
+  type ProjectBrief,
+  type ProjectDetailsRecord,
+} from "@/lib/project-details";
 import { scopeCopilotData } from "@/lib/copilot-snapshot";
 import {
   copilotSnapshotQuery,
@@ -143,6 +162,7 @@ export async function saveCommissioning(
     project.commissioning = {
       ...state,
       ...(source ? { sourceProgramme: source } : {}),
+      _projectDetails: privateProjectDetails(project),
       _audit: recorded ?? [],
     } as AuditState;
     return;
@@ -245,6 +265,7 @@ export async function saveWorkingSchedule(
     project.commissioning = {
       ...state,
       ...(source ? { sourceProgramme: source } : {}),
+      _projectDetails: privateProjectDetails(project),
       _audit: recorded ?? [],
     } as AuditState;
     if (task) store.data.tasks.push(task);
@@ -332,7 +353,7 @@ export async function loadTagWork(projectId: string, actorId: string) {
       snapshot = structuredClone({
         id: project.id,
         companyId: project.companyId,
-        state: withoutProgrammeSource(withoutProjectAudit(project))
+        state: withoutProgrammeSource(withoutPrivateProjectState(project))
           .commissioning,
         tasks: tasks.filter(
           (task) => task.projectId === projectId && task.cx?.kind === "tag",
@@ -408,6 +429,7 @@ export async function saveTagWork(
     project.commissioning = {
       ...state,
       ...(sourceProgramme ? { sourceProgramme } : {}),
+      _projectDetails: privateProjectDetails(project),
       _audit: recorded ?? [],
     } as AuditState;
     data.tasks.push(...tasks);
@@ -482,7 +504,9 @@ export async function loadData(user: User): Promise<AppData> {
       scopeData(user, {
         ...demo().data,
         projects: demo().data.projects.map((project) =>
-          withoutProgrammeSource(withoutProjectAudit(project)),
+          withoutProgrammeSource(
+            withoutPrivateProjectState(project, canReadProjectDetails(user)),
+          ),
         ),
         attachments: demo().files.map((file) => ({
           id: file.id,
@@ -557,7 +581,9 @@ export async function loadOverviewWorkspace(
       ),
       projects: directory.map((p) =>
         p.id === projectId
-          ? withoutProgrammeSource(withoutProjectAudit(p))
+          ? withoutProgrammeSource(
+              withoutPrivateProjectState(p, canReadProjectDetails(user)),
+            )
           : {
               id: p.id,
               name: p.name,
@@ -651,6 +677,46 @@ export async function loadOverviewWorkspace(
   return { data, schedule };
 }
 /** Fresh, project-scoped assistant/report read; never reuse the full workspace bootstrap for each tool. */
+/** Company names for people assigned to this project's tasks, for the two-day work report. */
+export async function loadSiteAssigneeCompanies(
+  projectId: string,
+  actorId: string,
+) {
+  if (usingDemo()) {
+    const data = demo().data;
+    if (
+      !data.memberships.some(
+        (m) => m.projectId === projectId && m.userId === actorId,
+      )
+    )
+      return new Map<string, string>();
+    const assigned = new Set(
+      data.tasks
+        .filter((task) => task.projectId === projectId)
+        .map((task) => task.assignedTo),
+    );
+    const companies = new Map(data.companies.map((c) => [c.id, c.name]));
+    return new Map(
+      data.users
+        .filter((person) => assigned.has(person.id))
+        .flatMap((person) => {
+          const company = companies.get(person.companyId);
+          return company ? [[person.id, company] as const] : [];
+        }),
+    );
+  }
+  const result = await db().execute(sql`SELECT DISTINCT u.id, c.name
+    FROM tasks t JOIN users u ON u.id=t.assigned_to JOIN companies c ON c.id=u.company_id
+    WHERE t.project_id=${projectId}
+    AND EXISTS (SELECT 1 FROM project_memberships m WHERE m.project_id=t.project_id AND m.user_id=${actorId})`);
+  return new Map(
+    (result.rows as { id: string; name: string }[]).map((row) => [
+      row.id,
+      row.name,
+    ]),
+  );
+}
+
 export async function loadCopilotData(
   user: User,
   projectId: string,
@@ -1079,8 +1145,15 @@ export async function putProject(
   project: AppData["projects"][number],
   userId: string,
   event: ProjectAuditEvent,
+  brief?: ProjectBrief,
 ) {
-  const state = { ...commissioning(), _audit: [event] } as AuditState;
+  const state = {
+    ...commissioning(),
+    _audit: [event],
+    ...(brief && Object.keys(brief).length
+      ? { _projectDetails: { version: 1, details: brief } }
+      : {}),
+  } as AuditState;
   if (usingDemo()) {
     const store = demo().data;
     const actor = store.users.find((user) => user.id === userId);
@@ -1182,6 +1255,145 @@ export async function renameProjectProfile(
   );
   return result.rows[0] as unknown as AppData["projects"][number];
 }
+const detailsConflict =
+  "Project details changed. Reload the saved details before editing this section again.";
+
+export async function readProjectDetails(
+  id: string,
+  user: User,
+): Promise<ProjectDetailsRecord> {
+  requireCondition(
+    canReadProjectDetails(user),
+    403,
+    "Project details access required.",
+  );
+  if (!usingDemo()) {
+    const row = (await db().execute(projectDetailsQuery(id, user.id))).rows[0];
+    requireCondition(row, 404, "Project not found in your workspace.");
+    return row as unknown as ProjectDetailsRecord;
+  }
+  const store = demo().data;
+  const actor = store.users.find((person) => person.id === user.id);
+  const project = store.projects.find((p) => p.id === id);
+  requireCondition(
+    project &&
+      actor &&
+      canReadProjectDetails(actor) &&
+      store.memberships.some((m) => m.projectId === id && m.userId === user.id),
+    404,
+    "Project not found in your workspace.",
+  );
+  const saved = privateProjectDetails(project);
+  const details = structuredClone(saved?.details ?? {});
+  const financials = canReadProjectFinancials(actor);
+  if (!financials) for (const key of projectFinancialKeys) delete details[key];
+  return {
+    id: project.id,
+    name: project.name,
+    location: project.location,
+    companyId: project.companyId,
+    details,
+    version: saved?.version ?? 0,
+    canEdit: actor.role === "admin",
+    canReadFinancials: financials,
+  };
+}
+export async function updateProjectDetails(
+  id: string,
+  user: User,
+  input: ProjectDetailsInput,
+): Promise<ProjectDetailsRecord> {
+  requireCondition(
+    user.role === "admin",
+    403,
+    "Only project administrators can edit project details.",
+  );
+  const current = await readProjectDetails(id, user);
+  requireCondition(
+    current.canEdit,
+    403,
+    "Project administration access changed.",
+  );
+  requireCondition(
+    input.expectedVersion <= current.version,
+    409,
+    detailsConflict,
+  );
+  if (
+    input.section === "financials" &&
+    input.expectedVersion === current.version
+  )
+    requireCondition(
+      input.confirmCurrencyChange ||
+        !currencyChangeNeedsConfirmation(current.details, input.values),
+      400,
+      "Confirm that all amounts have been entered in the new currency.",
+    );
+  if (
+    input.section === "governance" &&
+    input.expectedVersion === current.version
+  ) {
+    const entries = current.details.governance ?? [];
+    requireCondition(
+      entries.length < 250 || entries.some((e) => e.id === input.values.id),
+      400,
+      "This project already has 250 risks and decisions.",
+    );
+  }
+  const event = projectDetailsEvent(user, current, input);
+  const next = applyProjectDetails(current, input);
+  if (!usingDemo()) {
+    const row = (
+      await db().execute(
+        saveProjectDetailsQuery(
+          id,
+          user.id,
+          input,
+          next,
+          event,
+          commissioning(),
+        ),
+      )
+    ).rows[0];
+    requireCondition(row, 409, detailsConflict);
+    return row as unknown as ProjectDetailsRecord;
+  }
+  const store = demo().data;
+  const project = store.projects.find((p) => p.id === id);
+  requireCondition(
+    project &&
+      store.users.some((u) => u.id === user.id && u.role === "admin") &&
+      store.memberships.some((m) => m.projectId === id && m.userId === user.id),
+    403,
+    "Project administration access changed.",
+  );
+  const state = commissioning(project) as AuditState;
+  const receipt = state._audit?.find((entry) => entry.id === event.id);
+  if (receipt) {
+    requireCondition(
+      receipt.requestHash === event.requestHash,
+      409,
+      detailsConflict,
+    );
+  } else {
+    requireCondition(
+      (state._projectDetails?.version ?? 0) === input.expectedVersion &&
+        (input.section !== "project" || project.name === input.expectedName),
+      409,
+      detailsConflict,
+    );
+    if (input.section === "project") {
+      project.name = input.values.name;
+      project.location = input.values.location;
+    }
+    project.commissioning = {
+      ...state,
+      _projectDetails: next,
+      _audit: [...(state._audit ?? []), event],
+    } as AuditState;
+  }
+  return readProjectDetails(id, user);
+}
 export async function changePassword(userId: string, passwordHash: string) {
   requireCondition(
     !usingDemo(),
@@ -1230,8 +1442,12 @@ export async function setProjectAccess(
 }
 
 type AuditState = import("@/lib/commissioning").Commissioning & {
-  _audit?: ProjectAuditEvent[];
+  _audit?: ProfileAudit[];
+  _projectDetails?: StoredDetails;
 };
+function privateProjectDetails(project: { commissioning?: Commissioning }) {
+  return (project.commissioning as AuditState | undefined)?._projectDetails;
+}
 function withoutProgrammeSource<
   T extends {
     commissioning?: import("@/lib/commissioning").Commissioning | null;
@@ -1258,7 +1474,7 @@ export async function loadProjectCommissioning(
     );
     return structuredClone(
       withoutProgrammeSource(
-        withoutProjectAudit(
+        withoutPrivateProjectState(
           demo().data.projects.find((p) => p.id === projectId)!,
         ),
       ).commissioning,
@@ -1266,7 +1482,7 @@ export async function loadProjectCommissioning(
   }
   const rows = await db()
     .select({
-      state: sql<Commissioning | null>`p.commissioning - 'sourceProgramme' - '_audit'`,
+      state: sql<Commissioning | null>`p.commissioning - 'sourceProgramme' - '_audit' - '_projectDetails'`,
     })
     .from(sql`projects p`)
     .where(
@@ -1471,15 +1687,23 @@ async function sourceIndexAtRevision(
   );
   return index;
 }
-function withoutProjectAudit<
+function withoutPrivateProjectState<
   T extends {
     commissioning?: import("@/lib/commissioning").Commissioning | null;
   },
->(project: T): T {
+>(project: T, includeDetailsVersion = false): T {
   if (!project.commissioning) return project;
   const state = { ...project.commissioning } as AuditState;
+  const detailsVersion = includeDetailsVersion
+    ? state._projectDetails?.version
+    : undefined;
   delete state._audit;
-  return { ...project, commissioning: state };
+  delete state._projectDetails;
+  return {
+    ...project,
+    ...(detailsVersion !== undefined && { detailsVersion }),
+    commissioning: state,
+  };
 }
 
 // Only the authorized audit endpoint reads these; bootstrap never exposes private audit JSON.

@@ -214,7 +214,7 @@ export function guardedTagTasksQuery(tasks: readonly Task[]) {
 
 /** Read the asset/checksheet revision and tag tasks from one scoped snapshot. */
 export function tagWorkSnapshotQuery(projectId: string, actorId: string) {
-  return sql`SELECT p.id, p.company_id AS "companyId", p.commissioning - 'sourceProgramme' - '_audit' AS state,
+  return sql`SELECT p.id, p.company_id AS "companyId", p.commissioning - 'sourceProgramme' - '_audit' - '_projectDetails' AS state,
     (SELECT coalesce(json_agg(t), '[]'::json) FROM (
        SELECT id, project_id AS "projectId", status, cx, version FROM tasks
        WHERE project_id = p.id AND cx->>'kind' = 'tag'

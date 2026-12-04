@@ -36,6 +36,9 @@ import type { Task, Activity } from "@/lib/domain";
 import { buildActivityStepProgress } from "@/lib/project-reports";
 import { buildScheduleDocumentProgress } from "@/lib/schedule-document-progress";
 import { csvCell } from "@/lib/csv";
+import { scheduleImpactReport } from "@/lib/schedule-impact";
+import { programmeBreakdown } from "@/lib/programme-breakdown";
+import { projectDate } from "@/lib/domain";
 
 const TTL = 10 * 60 * 1000;
 const proofSchema = z
@@ -359,11 +362,54 @@ export async function getWorkingSchedule(request: Request, projectId: string) {
       "This project has no original source schedule.",
     );
   }
+  if (["impact", "breakdown"].includes(params.get("view") ?? ""))
+    requireCondition(
+      source.summary.sha256 ===
+        (state.sourceProgrammeSummary?.sha256 ?? "managed") &&
+        (!state.workingSchedule ||
+          state.workingSchedule.sourceSha256 === source.summary.sha256),
+      409,
+      "The working schedule changed while loading. Refresh the project before previewing.",
+    );
   const index = scheduleRegister(
     state,
     state.sourceProgrammeSummary ? source : undefined,
     original ? "source" : "working",
   );
+  if (params.get("view") === "breakdown") {
+    const query = z
+      .object({
+        section: z.enum(["packages", "milestones"]),
+        group: z.string().min(1).max(2048).optional(),
+        page: z.coerce.number().int().min(0).max(100000).default(0),
+        alerts: z.enum(["1"]).optional(),
+      })
+      .parse(Object.fromEntries(params));
+    return json(
+      programmeBreakdown(
+        projectId,
+        index,
+        state,
+        { ...query, alertsOnly: query.alerts === "1" },
+        projectDate(),
+      ),
+    );
+  }
+  if (params.get("view") === "impact") {
+    const query = z
+      .object({
+        asset: z.string().trim().min(1).max(150).optional(),
+        focus: z.string().min(1).max(512).optional(),
+        q: z.string().max(200).optional(),
+        days: z.coerce.number().int().min(1).max(365).default(2),
+        page: z.coerce.number().int().min(0).max(100000).default(0),
+      })
+      .parse(Object.fromEntries(params));
+    const projectTasks = hasModule(user, "tasks")
+      ? data.tasks.filter((task) => task.projectId === projectId)
+      : [];
+    return json(scheduleImpactReport(index, state, projectTasks, query));
+  }
   const filters = scheduleReadFilters.parse(Object.fromEntries(params));
   if (exportCsv)
     return scheduleCsvResponse(

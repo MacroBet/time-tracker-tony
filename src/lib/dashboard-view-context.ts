@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { hasModule } from "./commissioning";
 import type { User } from "./domain";
+import { canReadProjectFinancials } from "./project-details";
 
 /** These requests select saved-data views; they never describe a record mutation. */
 export const dashboardViewRequestSchema = z.discriminatedUnion("kind", [
@@ -41,6 +42,27 @@ export const dashboardViewRequestSchema = z.discriminatedUnion("kind", [
     })
     .strict(),
   z.object({ kind: z.literal("readiness") }).strict(),
+  z.object({ kind: z.literal("financials") }).strict(),
+  z.object({ kind: z.enum(["packages", "milestones"]) }).strict(),
+  z
+    .object({
+      kind: z.literal("governance"),
+      register: z.enum(["all", "risk", "decision"]),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("site-work"),
+      company: z.string().trim().min(1).max(150).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("impact"),
+      asset: z.string().trim().min(1).max(150).optional(),
+      days: z.number().int().min(1).max(365),
+    })
+    .strict(),
   z.object({ kind: z.literal("issues") }).strict(),
   z.object({ kind: z.literal("overview") }).strict(),
 ]);
@@ -55,6 +77,16 @@ export function canRequestDashboardView(
   const dashboard = hasModule(user, "dashboard");
   const reports = hasModule(user, "reports");
   switch (view.kind) {
+    case "financials":
+      return (dashboard || reports) && canReadProjectFinancials(user);
+    case "governance":
+      return dashboard || reports;
+    case "site-work":
+      return reports && hasModule(user, "tasks");
+    case "impact":
+    case "packages":
+    case "milestones":
+      return (dashboard || reports) && hasModule(user, "commissioning");
     case "issues":
       return (dashboard || reports) && hasModule(user, "tasks");
     case "report":

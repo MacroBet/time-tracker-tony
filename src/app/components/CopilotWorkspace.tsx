@@ -80,6 +80,7 @@ import {
   applySchedulePanel,
 } from "./assistant-view-dispatch";
 import { parseDashboardViewCommand } from "@/lib/dashboard-view-commands";
+import { canRequestDashboardView } from "@/lib/dashboard-view-context";
 import { applyDashboardView } from "./dashboard-view-dispatch";
 import { dashboardViewHref } from "@/lib/dashboard-views";
 
@@ -971,7 +972,19 @@ export function CopilotSession({
       : []),
     "Check missing report criteria",
   ];
-  const examples = duringSetup ? setupExamples : context.examples;
+  const examples = duringSetup
+    ? setupExamples
+    : dashboardContext
+      ? [
+          "Show me the two-week lookahead",
+          "What decisions are outstanding?",
+          "Show schedule impact",
+          "Show me profit and loss to date",
+        ].filter((phrase) => {
+          const intent = parseDashboardViewCommand(phrase);
+          return intent && canRequestDashboardView(currentUser, intent.view);
+        })
+      : context.examples;
   const firstQuestion = sourceView
     ? "Show progress"
     : (examples[0] ?? "Show me the next two weeks look ahead.");

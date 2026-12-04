@@ -9,6 +9,12 @@ import {
 import { projectDate, isClosed, type AppData, type Task } from "./domain";
 import type { SourceProgrammeIndex } from "./programme-source";
 import { csvCell } from "./csv";
+import { calendarDayWindow, overlapsLookahead } from "./schedule-date";
+import {
+  siteWorkSummary,
+  type SiteAssignment,
+  type SiteWorkFilters,
+} from "./site-work";
 import { checksheetSummaries, linkedWorks } from "./checksheet-summaries";
 
 export const REPORT_TYPES = [
@@ -251,6 +257,7 @@ export type LookaheadReportRow = {
   calendar: string | null;
   vendor: string | null;
   vendors: string[];
+  siteAssignments?: SiteAssignment[];
   disciplines: string[];
   assets: { id: string; name: string; vendor: string | null; href: string }[];
   status: OperationalStatus;
@@ -399,10 +406,6 @@ const unique = (values: (string | null | undefined)[]) =>
   [...new Set(values.filter((value): value is string => Boolean(value)))].sort(
     (a, b) => a.localeCompare(b),
   );
-const addDays = (day: string, count: number) =>
-  new Date(Date.parse(`${day}T12:00:00Z`) + count * 86400000)
-    .toISOString()
-    .slice(0, 10);
 function aggregateStepProgress(parts: StepProgress[]): StepProgress {
   if (parts.length === 1) return { ...parts[0] };
   const passed = parts.reduce((total, part) => total + part.passed, 0),
@@ -445,12 +448,40 @@ export function buildProjectReport(
 ): ProjectReportResult {
   return buildReportPopulation(data, projectId, raw, options, true);
 }
+export function buildSiteWorkReport(
+  data: AppData,
+  projectId: string,
+  filters: SiteWorkFilters,
+  assigneeCompanies: ReadonlyMap<string, string>,
+  options: ReportOptions = {},
+) {
+  const report = buildReportPopulation(
+    data,
+    projectId,
+    { report: "lookahead" },
+    options,
+    false,
+    { assigneeCompanies },
+  );
+  const project = data.projects.find((item) => item.id === projectId)!;
+  const rows = report.rows.filter(
+    (row): row is LookaheadReportRow => row.kind === "lookahead",
+  );
+  return {
+    ...siteWorkSummary(rows, commissioning(project).assets, filters),
+    from: report.window.from,
+    through: report.window.through,
+    undated: report.coverage.undatedActivities,
+    sourceUnavailable: report.coverage.sourceUnavailable,
+  };
+}
 function buildReportPopulation(
   data: AppData,
   projectId: string,
   raw: Partial<ProjectReportQuery>,
   options: ReportOptions,
   paged: boolean,
+  siteWork?: { assigneeCompanies: ReadonlyMap<string, string> },
 ): ProjectReportResult {
   const query = reportQuerySchema.parse(raw),
     project = data.projects.find((row) => row.id === projectId);
@@ -458,11 +489,8 @@ function buildReportPopulation(
   const state = commissioning(project),
     now = options.now ?? new Date(),
     today = projectDate(now);
-  const window = {
-    from: query.from ?? today,
-    through: addDays(query.from ?? today, (query.weeks ?? 2) * 7 - 1),
-    days: (query.weeks ?? 2) * 7,
-  };
+  const days = siteWork ? 2 : (query.weeks ?? 2) * 7;
+  const window = { ...calendarDayWindow(query.from ?? today, days), days };
   const tasks = data.tasks.filter((task) => task.projectId === projectId),
     index = options.sourceIndex;
   const assetsById = new Map(state.assets.map((asset) => [asset.id, asset]));
@@ -631,6 +659,30 @@ function buildReportPopulation(
     return byKey.get([...keys][0]);
   }
   const primaryActivityKeys = new Map<string, string[]>();
+  const activityRefsByAsset = new Map<string, string[]>();
+  for (const task of tasks) {
+    const { assetId, activityId } = task.cx ?? {};
+    if (!activityId) continue;
+    if (assetId) {
+      const refs = activityRefsByAsset.get(assetId) ?? [];
+      refs.push(activityId);
+      activityRefsByAsset.set(assetId, refs);
+    }
+    if (!siteWork || isClosed(task)) continue;
+    const activity = resolve(activityId);
+    const company = task.assignedTo
+      ? siteWork.assigneeCompanies.get(task.assignedTo)
+      : task.importData?.assigneeType === "Company"
+        ? task.importData.assignee.trim()
+        : undefined;
+    if (activity && company)
+      (activity.siteAssignments ??= []).push({
+        taskId: task.id,
+        title: task.title,
+        company,
+        assetId,
+      });
+  }
   if (working)
     for (const link of [
       ...working.activityPatches.map((patch) => ({
@@ -665,9 +717,7 @@ function buildReportPopulation(
       asset.programmeActivityId,
       asset.deliveryActivityId,
       ...Object.values(asset.levelActivities ?? {}),
-      ...tasks
-        .filter((task) => task.cx?.assetId === asset.id)
-        .map((task) => task.cx?.activityId),
+      ...(activityRefsByAsset.get(asset.id) ?? []),
     ]);
     for (const reference of references) {
       const row = resolve(reference);
@@ -712,10 +762,7 @@ function buildReportPopulation(
   ).length;
   const windowRows = activities.filter(
     (row) =>
-      row.start &&
-      row.finish &&
-      row.start <= window.through &&
-      row.finish >= window.from &&
+      overlapsLookahead(row, window) &&
       (query.activityStatus === "all" ||
         row.completed === (query.activityStatus === "done")),
   );

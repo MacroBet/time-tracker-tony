@@ -1,4 +1,5 @@
 import { projectDate } from "./domain";
+import { lookaheadWindow, overlapsLookahead } from "./schedule-date";
 import { matchesScheduleArea, readScheduleArea } from "./schedule-area";
 import { z } from "zod";
 import {
@@ -247,6 +248,7 @@ export type SourceProgrammeQuery = {
   area?: string;
   areaMatch?: "exact";
   asOf?: string;
+  lookaheadFrom?: string;
   dueFrom?: string;
   dueTo?: string;
   critical?: "all" | "yes" | "no" | "unknown";
@@ -450,12 +452,16 @@ export function matchingScheduleActivities(
   const search = query.q?.trim().toLowerCase(),
     wbsSearch = query.wbs?.trim().toLowerCase();
   const asOf = query.asOf ?? projectDate();
+  const window = query.lookaheadFrom && lookaheadWindow(query.lookaheadFrom);
   const area = readScheduleArea(query.area, query.areaMatch);
   return index.activities.filter(
     (a, i) =>
       (!query.focus ||
         scheduleActivityIdentity(a, index.summary.sha256) === query.focus) &&
       (!query.attention || scheduleAttention(a, asOf) === query.attention) &&
+      (!window ||
+        (overlapsLookahead(a, window) &&
+          scheduleAttention(a, asOf) !== "completed")) &&
       matchesScheduleArea(a.areas, area) &&
       (!query.l3 || (a.l3SignedOff ?? "unknown") === query.l3) &&
       (!query.dueFrom || (!!a.finish && a.finish >= query.dueFrom)) &&

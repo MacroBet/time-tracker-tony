@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Project } from "@/lib/domain";
 import type { Commissioning } from "@/lib/commissioning";
+import type { ProfileAudit } from "../project-details-input";
 import type { ProjectAuditEvent } from "@/lib/project-audit";
 
 /** Creation, creator membership and retry detection are one database statement. */
@@ -8,7 +9,7 @@ export function projectCreateQuery(
   project: Project,
   actorId: string,
   state: Commissioning,
-  event: ProjectAuditEvent,
+  event: ProfileAudit,
 ) {
   return sql`WITH saved AS (
     INSERT INTO projects AS current (id, name, location, company_id, commissioning)
@@ -29,7 +30,8 @@ export function projectCreateQuery(
     WHERE EXISTS (SELECT 1 FROM users WHERE id = ${actorId} AND role = 'admin')
       AND EXISTS (SELECT 1 FROM project_memberships WHERE user_id = ${actorId} AND project_id = current.id)
       AND EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(current.commissioning->'_audit', '[]'::jsonb)) entry
-        WHERE entry->>'id' = ${event.id} AND entry->>'detail' = ${event.detail})
+        WHERE entry->>'id' = ${event.id} AND entry->>'detail' = ${event.detail}
+          AND entry->>'requestHash' IS NOT DISTINCT FROM ${event.requestHash ?? null}::text)
     RETURNING id, name, location, company_id
   ), granted AS (
     INSERT INTO project_memberships (user_id, project_id)

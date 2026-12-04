@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import type { ReportRequest } from "./CommissioningReport";
@@ -18,6 +19,10 @@ import { DashboardTaskGraphics } from "./DashboardGraphics";
 import { DashboardIssueSummary } from "./DashboardIssueSummary";
 import { BimOverview } from "./BimProgress";
 import { canRequestDashboardView } from "@/lib/dashboard-view-context";
+import {
+  DashboardExecutiveOverview,
+  OverviewDepthLink,
+} from "./DashboardExecutiveOverview";
 
 const ExpandedDashboard = dynamic(
   () => import("./ExpandedDashboard").then((m) => m.ExpandedDashboard),
@@ -33,6 +38,7 @@ export function Overview() {
   const linked = useLinkedProject();
   const project = linked.project;
   const preferences = useProjectView(project);
+  const detailed = useSearchParams().get("analysis") === "full";
   const [report, setReport] = useState<ReportRequest | null>(null);
   if (!project || linked.unavailable || linked.opening)
     return (
@@ -58,33 +64,41 @@ export function Overview() {
         project={project}
         onOpen={setReport}
       >
-        <div className="space-y-5">
-          <DashboardLayout panels={panels}>
-            <DashboardScheduleOverview project={project} showTags={showTags} />
-            {panels.includes("details") &&
-              canRequestDashboardView(data.currentUser, { kind: "issues" }) && (
-                <DashboardIssueSummary projectId={project.id} />
-              )}
-            {showTags && <BimOverview project={project} />}
-            <DashboardPanel id="summary" panels={panels}>
-              <DashboardTaskGraphics
+        {detailed ? (
+          <div className="space-y-5">
+            <OverviewDepthLink projectId={project.id} detailed />
+            <DashboardLayout panels={panels}>
+              <DashboardScheduleOverview
                 project={project}
-                tasks={tasks}
-                onOpen={setReport}
+                showTags={showTags}
               />
-            </DashboardPanel>
-          </DashboardLayout>
-          <MoreProjectDetails>
-            <OverviewDetailsData>
-              <ExpandedDashboard
-                project={project}
-                tasks={tasks}
-                panels={panels}
-                setReport={setReport}
-              />
-            </OverviewDetailsData>
-          </MoreProjectDetails>
-        </div>
+              {panels.includes("details") &&
+                canRequestDashboardView(data.currentUser, {
+                  kind: "issues",
+                }) && <DashboardIssueSummary projectId={project.id} />}
+              {showTags && <BimOverview project={project} />}
+              <DashboardPanel id="summary" panels={panels}>
+                <DashboardTaskGraphics
+                  project={project}
+                  tasks={tasks}
+                  onOpen={setReport}
+                />
+              </DashboardPanel>
+            </DashboardLayout>
+            <MoreProjectDetails>
+              <OverviewDetailsData>
+                <ExpandedDashboard
+                  project={project}
+                  tasks={tasks}
+                  panels={panels}
+                  setReport={setReport}
+                />
+              </OverviewDetailsData>
+            </MoreProjectDetails>
+          </div>
+        ) : (
+          <DashboardExecutiveOverview project={project} panels={panels} />
+        )}
       </DashboardWorkspace>
       {report && (
         <OverviewDetailsData>

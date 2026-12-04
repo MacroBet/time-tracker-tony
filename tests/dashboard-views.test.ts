@@ -10,6 +10,12 @@ import type { DashboardViewRequest } from "../src/lib/dashboard-view-context";
 test("Dashboard view URLs round-trip explicit display requests without interpreting vendor names as query parameters", () => {
   const views: DashboardViewRequest[] = [
     { kind: "overview" },
+    { kind: "financials" },
+    { kind: "packages" },
+    { kind: "milestones" },
+    { kind: "governance", register: "decision" },
+    { kind: "site-work", company: "Air & Water" },
+    { kind: "impact", asset: "AHU 1 & 2", days: 3 },
     { kind: "progress", comparison: "critical" },
     { kind: "lookahead", weeks: 4 },
     { kind: "vendor-progress", vendor: "Vendor X & Partners" },

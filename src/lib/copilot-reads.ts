@@ -35,7 +35,7 @@ export function parseCopilotReadCommand(
     .replace(/[.!?]+$/, "")
     .trim();
   if (
-    /^(?:brief me(?: on (?:this|the) project)?|(?:give me|show me) (?:a|the) (?:project|commissioning) briefing|(?:project|commissioning) briefing)$/i.test(
+    /^(?:brief me(?: on (?:this|the) project)?|(?:give me|show me) (?:a|the) (?:project|commissioning) briefing|(?:project|commissioning) briefing|what(?: is|'s) delaying (?:this|the) project)$/i.test(
       text,
     )
   )

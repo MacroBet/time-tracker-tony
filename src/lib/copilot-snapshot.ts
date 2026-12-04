@@ -84,8 +84,12 @@ export function scopeCopilotData(
   if (project.commissioning) {
     project.commissioning = { ...project.commissioning };
     delete project.commissioning.sourceProgramme;
-    delete (project.commissioning as Commissioning & { _audit?: unknown })
-      ._audit;
+    const privateState = project.commissioning as Commissioning & {
+      _audit?: unknown;
+      _projectDetails?: unknown;
+    };
+    delete privateState._audit;
+    delete privateState._projectDetails;
   }
   return scopeData(user, {
     ...emptyData,

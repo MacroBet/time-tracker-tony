@@ -12,6 +12,29 @@ import { applyDashboardView } from "../src/app/components/dashboard-view-dispatc
 
 test("the requested Dashboard display phrases resolve to one saved-data view", () => {
   const phrases = [
+    ["which milestones are at risk?", { kind: "milestones" }],
+    ["show me work package status", { kind: "packages" }],
+    ["show me a two-week lookahead", { kind: "lookahead", weeks: 2 }],
+    ["show me profit and loss to date", { kind: "financials" }],
+    ["show me tow week lookahead", { kind: "lookahead", weeks: 2 }],
+    [
+      "Show me tag progress by Mercury",
+      { kind: "vendor-progress", vendor: "Mercury" },
+    ],
+    [
+      "what decisions are outstanding?",
+      { kind: "governance", register: "decision" },
+    ],
+    ["show open risks", { kind: "governance", register: "risk" }],
+    ["show me who is working today and tomorrow", { kind: "site-work" }],
+    [
+      "Show me Xad company working today and tomorrow",
+      { kind: "site-work", company: "Xad" },
+    ],
+    [
+      "Show schedule impact if asset AHU-1 is two days late and how it impacts critical path",
+      { kind: "impact", asset: "AHU-1", days: 2 },
+    ],
     ["show me critical path", { kind: "progress", comparison: "critical" }],
     ["show me critival path", { kind: "progress", comparison: "critical" }],
     [
@@ -78,6 +101,9 @@ test("questions, quoted examples, compound filters and mutations are never guess
     "show tag report; approve all tags",
     "show dashboard\nremove all assets",
     "hide the critical path",
+    "show tag progress by Mercury then delete activities",
+    "show schedule impact if asset AHU-1 is 0 days late",
+    "show profit and loss to date and email Tony",
     "import the project",
   ])
     assert.equal(parseDashboardViewCommand(message), null, message);

@@ -3,10 +3,13 @@
 import { FieldSelect } from "./ui/field-select";
 import Link from "./WorkspaceLink";
 import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
   ChartNoAxesColumn,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   SlidersHorizontal,
   Table2,
 } from "lucide-react";
@@ -119,13 +122,43 @@ function StatusBar({
   );
 }
 
-export function DashboardTagDelivery({ project }: { project: Project }) {
+export function DashboardTagDelivery({
+  project,
+  compact = false,
+  vendor,
+}: {
+  project: Project;
+  compact?: boolean;
+  vendor?: string;
+}) {
   const { currentUser, tasks } = useApp();
   const state = commissioning(project);
-  const [filters, setFilters] = useState<DeliveryFilters>({});
+  const search = useSearchParams();
+  const selection = useMemo(() => {
+    const values: DeliveryFilters = {};
+    for (const key of deliveryFilterKeys) {
+      const value = search.get("tag-" + key);
+      if (value !== null && (key !== "vendor" || vendor === undefined))
+        values[key] = value;
+    }
+    return values;
+  }, [search, vendor]);
+  function setFilters(values: DeliveryFilters) {
+    const url = new URL(window.location.href);
+    for (const key of deliveryFilterKeys) {
+      if (values[key] === undefined) url.searchParams.delete("tag-" + key);
+      else url.searchParams.set("tag-" + key, values[key]);
+    }
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+  const filters = useMemo(
+    () => (vendor === undefined ? selection : { ...selection, vendor }),
+    [selection, vendor],
+  );
   const [filtering, setFiltering] = useState(false);
   const [view, setView] = useState<"distribution" | "counts">("distribution");
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [levelPage, setLevelPage] = useState(0);
   const data = useMemo(
     () => dashboardDelivery(project, tasks, filters),
     [project, tasks, filters],
@@ -133,6 +166,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
   const dimensions = useMemo(
     () =>
       deliveryFilterKeys
+        .filter((key) => key !== "vendor" || vendor === undefined)
         .map((key) => ({
           key,
           label: deliveryDimensions[key],
@@ -141,7 +175,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
           ].sort((a, b) => a.localeCompare(b)),
         }))
         .filter((d) => d.values.some(Boolean)),
-    [state.assets],
+    [state.assets, vendor],
   );
   const canTasks = hasModule(currentUser, "tasks");
   const canAssets = hasModule(currentUser, "commissioning");
@@ -157,6 +191,9 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
     const checklist = data.checklistProgress.get(level);
     return checklist ? [{ level, checklist }] : [];
   });
+  const pageSize = 4;
+  const pages = Math.ceil(activeLevels.length / pageSize);
+  const page = Math.min(levelPage, Math.max(0, pages - 1));
   const levels = [...data.counts].filter(([, counts]) => counts.required > 0);
   const metrics: DeliveryMetric[] = [
     "required",
@@ -168,7 +205,7 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
     "approved",
     "passed",
   ];
-  const filterCount = Object.keys(filters).length;
+  const filterCount = Object.keys(selection).length;
   const coverage = (key: keyof typeof coverageLabels, count: number) => {
     const label =
       number(count) +
@@ -187,9 +224,10 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
   const info = (
     <InfoPopover label="How tag progress is calculated">
       <p>
-        Level cards count required checklist items equally. Approved items earn
-        full credit and items in review earn half credit. The total is rounded
-        up to a whole percent.
+        Each required checklist item counts equally across the selected assets.
+        Approved items earn full credit and items in review earn half credit.
+        Each percentage rounds up after counting the items in its scope. A dash
+        means there are no required items.
       </p>
       <p>
         Each applicable asset and level counts once. No record means the tag is
@@ -232,10 +270,14 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
     );
   };
   return (
-    <section aria-label="Asset tag progress" className={styles.panel}>
+    <section
+      aria-label="Asset tag progress"
+      className={styles.panel}
+      data-compact={compact || undefined}
+    >
       <div className={styles.heading}>
         <div className="flex items-center">
-          <h2>Asset tag progress</h2>
+          <h2>{vendor ? `Tag progress · ${vendor}` : "Asset tag progress"}</h2>
           {info}
         </div>
         {dimensions.length > 0 && (
@@ -263,13 +305,10 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
                 className="min-h-10 max-w-full"
                 value={filters[key] === undefined ? "" : "v:" + filters[key]}
                 onValueChange={(selectedValue) => {
-                  const value = selectedValue;
-                  setFilters((previous) => {
-                    const next = { ...previous };
-                    if (value) next[key] = value.slice(2);
-                    else delete next[key];
-                    return next;
-                  });
+                  const next = { ...selection };
+                  if (selectedValue) next[key] = selectedValue.slice(2);
+                  else delete next[key];
+                  setFilters(next);
                 }}
                 options={[
                   { value: "", label: "All" },
@@ -289,279 +328,358 @@ export function DashboardTagDelivery({ project }: { project: Project }) {
         </div>
       )}
       {canTasks && activeLevels.length > 0 && (
-        <ul aria-label="Tag levels" className={styles.levelCards}>
-          {activeLevels.map(({ level, checklist }) => {
-            const {
-              percent: progress,
-              required,
-              approved,
-              inReview,
-            } = checklist;
-            const params = new URLSearchParams(tagScope);
-            params.set("level", level);
-            const summary = required
-              ? `${number(required)} required ${required === 1 ? "item" : "items"}`
-              : "No required items";
-            const progressLabel =
-              progress !== null
-                ? `${progress}% checklist progress. ${summary}. ${number(approved)} approved, ${number(inReview)} in review.`
-                : `${summary}.`;
-            const contents = (
-              <>
-                <span className={styles.levelCardHeader}>
-                  <DashboardLevelLabel
-                    level={level}
-                    presentation={state.config.phasePresentation}
-                    compact
-                  />
-                  {canOpenTags && <ArrowUpRight size={14} aria-hidden="true" />}
-                </span>
-                <strong className={styles.levelCardValue}>
-                  {progress === null ? "—" : `${progress}%`}
-                </strong>
-                <span className={styles.levelCardTrack} aria-hidden="true">
-                  <span style={{ width: `${progress ?? 0}%` }} />
-                </span>
-                <span className={styles.levelCardSummary}>
-                  {summary}
-                  {required > 0 && (
-                    <>
-                      <br />
-                      {number(approved)} approved · {number(inReview)} in review
-                    </>
-                  )}
-                </span>
-              </>
-            );
-            return (
-              <li key={level}>
-                {canOpenTags ? (
-                  <Link
-                    className={styles.levelCard}
-                    href={`${tagReportHref}&${params}`}
-                    aria-label={`Open ${level} tags. ${progressLabel}`}
-                  >
-                    {contents}
-                  </Link>
-                ) : (
-                  <div className={styles.levelCard}>{contents}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {levels.length && canTasks ? (
         <>
-          <div className={styles.tagToolbar}>
-            <ul aria-label="Tag status legend" className={styles.legend}>
-              {states
-                .filter((key) => key !== "unrecorded" || metrics.includes(key))
-                .map((key) => (
-                  <li key={key}>
-                    <i
-                      aria-hidden="true"
-                      className={styles.swatch}
-                      data-state={key}
+          <div className={styles.overallProgress}>
+            <span>
+              {data.scopedAssets.length === 0
+                ? filterCount
+                  ? "No assets match these filters"
+                  : "No assets registered"
+                : data.overallChecklist.required
+                  ? "Overall tag register"
+                  : "No required checklist items"}
+            </span>
+            <strong aria-label="Overall tag register progress">
+              {data.overallChecklist.percent === null
+                ? "—"
+                : data.overallChecklist.percent + "%"}
+            </strong>
+          </div>
+          <ul
+            aria-label="Tag levels"
+            className={styles.levelLines}
+            data-many={activeLevels.length > 6 || undefined}
+          >
+            {activeLevels.map(({ level, checklist }, index) => {
+              const {
+                percent: progress,
+                required,
+                approved,
+                inReview,
+              } = checklist;
+              const params = new URLSearchParams(tagScope);
+              params.set("level", level);
+              const stage = state.config.phasePresentation?.[level];
+              const summary = required
+                ? `${number(required)} required ${required === 1 ? "item" : "items"}`
+                : "No required items";
+              const progressLabel =
+                progress !== null
+                  ? `${progress}% checklist progress. ${summary}. ${number(approved)} approved, ${number(inReview)} in review.`
+                  : `${summary}.`;
+              const contents = (
+                <>
+                  <span className={styles.levelLineCaption}>
+                    <span>
+                      <b>{level}</b>
+                      {stage?.label &&
+                        stage.label !== level &&
+                        ` · ${stage.label}`}
+                    </span>
+                    <strong>{progress === null ? "—" : `${progress}%`}</strong>
+                  </span>
+                  <span
+                    className={styles.levelLineTrack}
+                    aria-hidden="true"
+                    data-missing={progress === null || undefined}
+                  >
+                    <span
+                      style={{
+                        width: `${progress ?? 0}%`,
+                        backgroundColor: stage?.color ?? "#2563eb",
+                      }}
                     />
-                    {deliveryLabels[key]}
-                  </li>
-                ))}
-            </ul>
+                  </span>
+                </>
+              );
+              return (
+                <li
+                  key={level}
+                  data-on-page={Math.floor(index / pageSize) === page}
+                >
+                  {canOpenTags ? (
+                    <Link
+                      className={styles.levelLine}
+                      href={`${tagReportHref}&${params}`}
+                      aria-label={`Open ${level} tags. ${progressLabel}`}
+                      aria-description={stage?.label}
+                      title={progressLabel}
+                    >
+                      {contents}
+                    </Link>
+                  ) : (
+                    <div
+                      className={styles.levelLine}
+                      aria-label={progressLabel}
+                      title={progressLabel}
+                    >
+                      {contents}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {compact && activeLevels.length > 6 && (
             <div
-              className={styles.switch}
+              className={styles.levelPager}
               role="group"
-              aria-label="Tag progress view"
+              aria-label="Tag level pages"
             >
               <button
                 type="button"
-                aria-pressed={view === "distribution"}
-                onClick={() => setView("distribution")}
+                disabled={page === 0}
+                onClick={() => setLevelPage(page - 1)}
+                aria-label="Previous tag levels"
               >
-                <ChartNoAxesColumn size={15} aria-hidden="true" /> Distribution
+                <ChevronLeft size={17} aria-hidden />
               </button>
+              <span aria-live="polite">
+                Levels {page * pageSize + 1}–
+                {Math.min((page + 1) * pageSize, activeLevels.length)} of{" "}
+                {activeLevels.length}
+              </span>
               <button
                 type="button"
-                aria-pressed={view === "counts"}
-                onClick={() => setView("counts")}
+                disabled={page === pages - 1}
+                onClick={() => setLevelPage(page + 1)}
+                aria-label="Next tag levels"
               >
-                <Table2 size={15} aria-hidden="true" /> Counts
+                <ChevronRight size={17} aria-hidden />
               </button>
             </div>
-          </div>
-          <table className={styles.matrix} data-view={view}>
-            <caption className="sr-only">
-              Required tags by level and their recorded progress
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Tag level</th>
-                {view === "distribution" ? (
-                  <>
-                    <th scope="col">Required</th>
-                    <th className={styles.distributionHeading} scope="col">
-                      Tag status
-                    </th>
-                    <th scope="col">Approved</th>
-                    <th scope="col">Tests passed</th>
-                  </>
-                ) : (
-                  metrics.map((key) => (
-                    <th key={key} scope="col">
-                      {deliveryLabels[key]}
-                    </th>
-                  ))
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {levels.map(([level, counts]) => (
-                <tr key={level}>
-                  <th scope="row">
-                    <DashboardLevelLabel
-                      level={level}
-                      presentation={state.config.phasePresentation}
-                    />
-                  </th>
-                  {view === "distribution" ? (
-                    <>
-                      <td>
-                        {metricButton(
-                          level,
-                          "required",
-                          counts.required,
-                          counts.required,
-                        )}
-                      </td>
-                      <td className={styles.distributionCell}>
-                        {canInspect ? (
-                          <StatusBar
-                            level={level}
-                            counts={counts}
-                            inspect={setSelected}
-                          />
-                        ) : (
-                          <>
-                            <StatusBar level={level} counts={counts} />
-                            <span className="sr-only">
-                              {states
-                                .map(
-                                  (key) =>
-                                    deliveryLabels[key] +
-                                    " " +
-                                    number(counts[key]),
-                                )
-                                .join(", ")}
-                            </span>
-                          </>
-                        )}
-                      </td>
-                      <td>
-                        {metricButton(
-                          level,
-                          "approved",
-                          counts.approved,
-                          counts.required,
-                        )}
-                      </td>
-                      <td>
-                        {metricButton(
-                          level,
-                          "passed",
-                          counts.passed,
-                          counts.required,
-                        )}
-                      </td>
-                    </>
-                  ) : (
-                    metrics.map((key) => (
-                      <td key={key}>
-                        {metricButton(level, key, counts[key], counts.required)}
-                      </td>
-                    ))
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className={styles.mobileMatrix}>
-            {levels.map(([level, counts]) => (
-              <details key={level}>
-                <summary>
-                  <span className={styles.mobileSummary}>
-                    <span className={styles.mobileLabel}>
-                      <DashboardLevelLabel
-                        level={level}
-                        presentation={state.config.phasePresentation}
-                      />
-                    </span>
-                    <span className={styles.mobileApproved}>
-                      <strong>
-                        {percent(counts.approved, counts.required)}
-                      </strong>{" "}
-                      approved
-                    </span>
-                    <ChevronDown aria-hidden="true" size={15} />
-                  </span>
-                  <StatusBar level={level} counts={counts} />
-                  <span className="sr-only">
-                    {number(counts.approved)} of {number(counts.required)}{" "}
-                    approved. Show counts.
-                  </span>
-                </summary>
-                <dl>
-                  {metrics.map((key) => (
-                    <div key={key}>
-                      <dt>
-                        {states.some((s) => s === key) && (
-                          <i
-                            aria-hidden="true"
-                            className={styles.swatch}
-                            data-state={key}
-                          />
-                        )}{" "}
+          )}
+        </>
+      )}
+      {(!compact || !canTasks || !activeLevels.length) && (
+        <>
+          {levels.length && canTasks ? (
+            <>
+              <div className={styles.tagToolbar}>
+                <ul aria-label="Tag status legend" className={styles.legend}>
+                  {states
+                    .filter(
+                      (key) => key !== "unrecorded" || metrics.includes(key),
+                    )
+                    .map((key) => (
+                      <li key={key}>
+                        <i
+                          aria-hidden="true"
+                          className={styles.swatch}
+                          data-state={key}
+                        />
                         {deliveryLabels[key]}
-                      </dt>
-                      <dd>
-                        {metricButton(level, key, counts[key], counts.required)}
-                      </dd>
-                    </div>
+                      </li>
+                    ))}
+                </ul>
+                <div
+                  className={styles.switch}
+                  role="group"
+                  aria-label="Tag progress view"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={view === "distribution"}
+                    onClick={() => setView("distribution")}
+                  >
+                    <ChartNoAxesColumn size={15} aria-hidden="true" />{" "}
+                    Distribution
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={view === "counts"}
+                    onClick={() => setView("counts")}
+                  >
+                    <Table2 size={15} aria-hidden="true" /> Counts
+                  </button>
+                </div>
+              </div>
+              <table className={styles.matrix} data-view={view}>
+                <caption className="sr-only">
+                  Required tags by level and their recorded progress
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Tag level</th>
+                    {view === "distribution" ? (
+                      <>
+                        <th scope="col">Required</th>
+                        <th className={styles.distributionHeading} scope="col">
+                          Tag status
+                        </th>
+                        <th scope="col">Approved</th>
+                        <th scope="col">Tests passed</th>
+                      </>
+                    ) : (
+                      metrics.map((key) => (
+                        <th key={key} scope="col">
+                          {deliveryLabels[key]}
+                        </th>
+                      ))
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {levels.map(([level, counts]) => (
+                    <tr key={level}>
+                      <th scope="row">
+                        <DashboardLevelLabel
+                          level={level}
+                          presentation={state.config.phasePresentation}
+                        />
+                      </th>
+                      {view === "distribution" ? (
+                        <>
+                          <td>
+                            {metricButton(
+                              level,
+                              "required",
+                              counts.required,
+                              counts.required,
+                            )}
+                          </td>
+                          <td className={styles.distributionCell}>
+                            {canInspect ? (
+                              <StatusBar
+                                level={level}
+                                counts={counts}
+                                inspect={setSelected}
+                              />
+                            ) : (
+                              <>
+                                <StatusBar level={level} counts={counts} />
+                                <span className="sr-only">
+                                  {states
+                                    .map(
+                                      (key) =>
+                                        deliveryLabels[key] +
+                                        " " +
+                                        number(counts[key]),
+                                    )
+                                    .join(", ")}
+                                </span>
+                              </>
+                            )}
+                          </td>
+                          <td>
+                            {metricButton(
+                              level,
+                              "approved",
+                              counts.approved,
+                              counts.required,
+                            )}
+                          </td>
+                          <td>
+                            {metricButton(
+                              level,
+                              "passed",
+                              counts.passed,
+                              counts.required,
+                            )}
+                          </td>
+                        </>
+                      ) : (
+                        metrics.map((key) => (
+                          <td key={key}>
+                            {metricButton(
+                              level,
+                              key,
+                              counts[key],
+                              counts.required,
+                            )}
+                          </td>
+                        ))
+                      )}
+                    </tr>
                   ))}
-                </dl>
-              </details>
-            ))}
+                </tbody>
+              </table>
+              <div className={styles.mobileMatrix}>
+                {levels.map(([level, counts]) => (
+                  <details key={level}>
+                    <summary>
+                      <span className={styles.mobileSummary}>
+                        <span className={styles.mobileLabel}>
+                          <DashboardLevelLabel
+                            level={level}
+                            presentation={state.config.phasePresentation}
+                          />
+                        </span>
+                        <span className={styles.mobileApproved}>
+                          <strong>
+                            {percent(counts.approved, counts.required)}
+                          </strong>{" "}
+                          approved
+                        </span>
+                        <ChevronDown aria-hidden="true" size={15} />
+                      </span>
+                      <StatusBar level={level} counts={counts} />
+                      <span className="sr-only">
+                        {number(counts.approved)} of {number(counts.required)}{" "}
+                        approved. Show counts.
+                      </span>
+                    </summary>
+                    <dl>
+                      {metrics.map((key) => (
+                        <div key={key}>
+                          <dt>
+                            {states.some((s) => s === key) && (
+                              <i
+                                aria-hidden="true"
+                                className={styles.swatch}
+                                data-state={key}
+                              />
+                            )}{" "}
+                            {deliveryLabels[key]}
+                          </dt>
+                          <dd>
+                            {metricButton(
+                              level,
+                              key,
+                              counts[key],
+                              counts.required,
+                            )}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </details>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="p-3 text-sm text-slate-600 sm:px-4">
+              {!canTasks
+                ? "Tag progress requires access to the project’s tag tasks."
+                : data.scopedAssets.length
+                  ? "No applicable tag levels are recorded for these assets."
+                  : filterCount
+                    ? "No assets match these filters."
+                    : "No assets are registered for this project."}
+            </p>
+          )}
+          <div className={styles.footer}>
+            {coverage("assets", data.scopedAssets.length)}
+            {canTasks && coverage("requiredTags", data.records.length)}
+            {data.withoutLevels.length > 0 &&
+              coverage("withoutLevels", data.withoutLevels.length)}
+            {data.notApplicable.length > 0 &&
+              canTasks &&
+              coverage("notApplicable", data.notApplicable.length)}
+            {canAssets && (
+              <Link
+                href={
+                  "/commissioning?" +
+                  new URLSearchParams({ projectId: project.id })
+                }
+                className={styles.registerLink}
+              >
+                Asset register <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            )}
           </div>
         </>
-      ) : (
-        <p className="p-3 text-sm text-slate-600 sm:px-4">
-          {!canTasks
-            ? "Tag progress requires access to the project’s tag tasks."
-            : data.scopedAssets.length
-              ? "No applicable tag levels are recorded for these assets."
-              : filterCount
-                ? "No assets match these filters."
-                : "No assets are registered for this project."}
-        </p>
       )}
-      <div className={styles.footer}>
-        {coverage("assets", data.scopedAssets.length)}
-        {canTasks && coverage("requiredTags", data.records.length)}
-        {data.withoutLevels.length > 0 &&
-          coverage("withoutLevels", data.withoutLevels.length)}
-        {data.notApplicable.length > 0 &&
-          canTasks &&
-          coverage("notApplicable", data.notApplicable.length)}
-        {canAssets && (
-          <Link
-            href={
-              "/commissioning?" + new URLSearchParams({ projectId: project.id })
-            }
-            className={styles.registerLink}
-          >
-            Asset register <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        )}
-      </div>
       {canInspect && selected && (
         <TagRecordDialog
           projectId={project.id}

@@ -16,6 +16,7 @@ export interface Project {
   id: string;
   name: string;
   location: string;
+  detailsVersion?: number;
   companyId: string;
   commissioning?: import("./commissioning").Commissioning;
 }

@@ -520,6 +520,9 @@
     padding: 0.48rem 1rem;
     gap: 0 1rem;
   }
+  .summaryPair .summaryPanel[data-compact] {
+    grid-template-columns: minmax(9rem, 0.9fr) minmax(0, 3fr);
+  }
   .summaryPair .panelHeader {
     padding: 0;
     flex-direction: column;
@@ -635,5 +638,26 @@
   .workspaceToolbar [aria-label="Brief me on this project"] {
     padding-inline: 0.55rem;
     gap: 0.35rem;
+  }
+}
+@media (max-width: 40rem) {
+  .summaryPair .summaryPanel[data-compact] .metric {
+    min-height: 50px;
+    padding-inline: 0.44rem;
+  }
+  .summaryPair .summaryPanel[data-compact] .metricLabel {
+    flex-wrap: wrap;
+    font-size: 0.7rem;
+  }
+  .summaryPair .summaryPanel[data-compact] .metricLabel svg {
+    display: none;
+  }
+}
+@media (max-width: 22.45rem) and (max-height: 46rem) {
+  .workspaceToolbar:has(
+    + [aria-label="Dashboard canvas"] [aria-label="Project overview"]
+  ) {
+    margin-block-end: 0.15rem;
+    padding-bottom: 0.12rem;
   }
 }

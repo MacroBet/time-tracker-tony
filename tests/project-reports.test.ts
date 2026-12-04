@@ -23,6 +23,7 @@ import {
   reportActivityKey,
   type TaggingReportRow,
   type LookaheadReportRow,
+  buildSiteWorkReport,
   type VendorReportRow,
 } from "../src/lib/project-reports";
 const now = new Date("2026-11-14T12:00:00Z"),
@@ -158,6 +159,79 @@ const dataFor = (current = state()): AppData => ({
     }),
   ],
 });
+test("today and tomorrow uses overlapping dates, exact equipment links and assigned companies", () => {
+  const data = dataFor();
+  const project = data.projects[0].commissioning!;
+  project.schedule.push(
+    {
+      activityId: "last",
+      name: "Tomorrow",
+      start: "2026-11-15",
+      finish: "2026-11-15",
+    },
+    {
+      activityId: "later",
+      name: "Outside window",
+      start: "2026-11-16",
+      finish: "2026-11-16",
+    },
+    { activityId: "no-dates", name: "Undated" },
+  );
+  project.assets[1].equipmentType = "Chiller";
+  project.assets[1].programmeActivityId = "ACT-1";
+  const cx = {
+    kind: "task",
+    activityId: "ACT-1",
+    assetId: "a",
+    result: "untested",
+  } as const;
+  data.tasks.push(
+    task("assigned", { assignedTo: "w", cx }),
+    task("closed", { assignedTo: "x", cx, status: "completed" }),
+    task("foreign-assignment", { projectId: "other", assignedTo: "x", cx }),
+    task("company", {
+      cx: { ...cx, assetId: "b" },
+      importData: {
+        file: "fixture",
+        row: 1,
+        status: "",
+        assignee: "Site crew",
+        assigneeType: "Company",
+        importedAt: at,
+        fields: {},
+      },
+    }),
+  );
+  const companies = new Map([
+    ["w", "Mercury"],
+    ["x", "Unrelated"],
+  ]);
+  const query = (filters = {}) =>
+    buildSiteWorkReport(data, "p", { offset: 0, ...filters }, companies, {
+      now,
+    });
+  const all = query();
+  assert.equal(all.from, "2026-11-14");
+  assert.equal(all.through, "2026-11-15");
+  assert.equal(all.undated, 1);
+  assert.equal(all.missingCompanies, 1);
+  assert.deepEqual(
+    all.rows.map((r) => r.activityId),
+    ["ACT-1", "last"],
+  );
+  assert.deepEqual(all.companies, ["Mercury", "Site crew"]);
+  assert.equal(query({ company: "supplier a" }).total, 0);
+  assert.equal(query({ company: "MERCURY", equipmentType: "pump" }).total, 1);
+  assert.equal(
+    query({ company: "Mercury", equipmentType: "Chiller" }).total,
+    0,
+  );
+  assert.equal(
+    query({ company: "Site crew", equipmentType: "Chiller" }).total,
+    1,
+  );
+});
+
 function source(rows: string[][]) {
   const fields = [
     "task_id",

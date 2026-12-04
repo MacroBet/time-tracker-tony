@@ -27,7 +27,14 @@ export function dashboardViewHref(
   if (view.kind === "progress") params.set("comparison", view.comparison);
   if (view.kind === "lookahead") params.set("weeks", String(view.weeks));
   if (view.kind === "vendor-progress") params.set("vendor", view.vendor);
+  if (view.kind === "site-work" && view.company)
+    params.set("company", view.company);
+  if (view.kind === "impact") {
+    params.set("days", String(view.days));
+    if (view.asset) params.set("asset", view.asset);
+  }
   if (view.kind === "report") params.set("view", view.report);
+  if (view.kind === "governance") params.set("register", view.register);
   return `/overview?${params}`;
 }
 
@@ -38,7 +45,22 @@ export function dashboardViewFromParams(
 ) {
   const panel = params.get("panel");
   let raw: unknown;
-  if (panel)
+  if (panel === "impact") {
+    // Keep the editor mounted while the user is typing. It validates the raw days before every calculation.
+    const days = Number(params.get("days") ?? 2);
+    raw = {
+      kind: panel,
+      days: Number.isInteger(days) && days > 0 && days <= 365 ? days : 2,
+      ...(params.get("asset") && { asset: params.get("asset") }),
+    };
+  } else if (panel === "governance") {
+    raw = { kind: panel, register: params.get("register") ?? "all" };
+  } else if (panel === "site-work") {
+    raw = {
+      kind: panel,
+      ...(params.has("company") && { company: params.get("company") }),
+    };
+  } else if (panel)
     raw =
       panel === "progress"
         ? { kind: panel, comparison: params.get("comparison") ?? "overall" }

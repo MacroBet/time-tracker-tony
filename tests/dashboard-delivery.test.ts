@@ -409,6 +409,55 @@ test("checklist progress rounds up once and keeps a submitted N/A in review unti
   });
 });
 
+test("overall tag progress weights the required items across levels before rounding, scoped to the supplier", () => {
+  const saved = state();
+  saved.assets = [
+    { ...asset("A", "North", ["L2", "L3"]), vendor: "Mercury" },
+    { ...asset("B", "South", ["L3"]), vendor: "Other supplier" },
+  ];
+  const requirements = Array.from({ length: 4 }, (_, i) => ({
+    id: String(i),
+    requirement: "Inspection " + i,
+    required: true,
+    verifierId: "Verifier",
+  }));
+  saved.checksheets = {
+    ...emptyChecksheetState(),
+    sheets: [
+      checksheet({
+        id: "one",
+        requirements: requirements.slice(0, 1),
+        responses: [reviewResponse("0", "accepted")],
+      }),
+      checksheet({
+        id: "four",
+        level: "L3",
+        requirements,
+        responses: [reviewResponse("1")],
+      }),
+      checksheet({
+        id: "other",
+        assetId: "B",
+        level: "L3",
+        requirements,
+        responses: [],
+      }),
+    ],
+  };
+  const totals = (vendor?: string) =>
+    dashboardDelivery(project(saved), [], vendor ? { vendor } : {})
+      .overallChecklist;
+  assert.deepEqual(totals("Mercury"), {
+    required: 5,
+    approved: 1,
+    inReview: 1,
+    percent: 30,
+  });
+  assert.equal(totals().percent, 17);
+  assert.equal(totals("Other supplier").percent, 0);
+  assert.equal(totals("Unknown").percent, null);
+});
+
 test("equipment spans and pinned milestones use separate explicit bindings and never guess from text or stale references", () => {
   const saved = state();
   saved.assets = [

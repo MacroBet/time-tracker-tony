@@ -8,6 +8,7 @@ import {
 import { canManage, isProjectMember } from "@/lib/permissions";
 import {
   buildProjectReport,
+  buildSiteWorkReport,
   projectReportCsv,
   reportQuerySchema,
   type ProjectReportQuery,
@@ -19,7 +20,12 @@ import {
 import { requireUser } from "./auth";
 import { requireCondition } from "./errors";
 import { json } from "./http";
-import { loadCopilotData, loadProgrammeSourceIndex } from "./repository";
+import {
+  loadCopilotData,
+  loadProgrammeSourceIndex,
+  loadSiteAssigneeCompanies,
+} from "./repository";
+import { siteWorkFilters } from "@/lib/site-work";
 import { type CopilotWorkingIndexMemo } from "@/lib/copilot-snapshot";
 
 type AssistantReportAccess = {
@@ -30,8 +36,14 @@ type AssistantReportAccess = {
 async function authorizedReport(
   projectId: string,
   assistant?: AssistantReportAccess,
+  withAssignments = false,
 ) {
   const user = await requireUser();
+  requireCondition(
+    !withAssignments || hasModule(user, "tasks"),
+    403,
+    "Tasks access is required for scheduled assignments.",
+  );
   requireCondition(
     !assistant ||
       (assistant.userId === user.id &&
@@ -72,7 +84,21 @@ async function authorizedReport(
     ? (assistant?.workingMemo?.get(source, state) ??
       resolveWorkingSourceIndex(source, working))
     : undefined;
-  return { data, sourceIndex, version: state.version };
+  return { data, sourceIndex, version: state.version, user };
+}
+export async function getSiteWorkReport(request: Request, projectId: string) {
+  const filters = siteWorkFilters.parse(
+    Object.fromEntries(new URL(request.url).searchParams),
+  );
+  const { data, sourceIndex, user } = await authorizedReport(
+    projectId,
+    undefined,
+    true,
+  );
+  const companies = await loadSiteAssigneeCompanies(projectId, user.id);
+  return json(
+    buildSiteWorkReport(data, projectId, filters, companies, { sourceIndex }),
+  );
 }
 /** Used by both deterministic assistant tools and the report API; fresh authorization every time. */
 export async function loadProjectReport(

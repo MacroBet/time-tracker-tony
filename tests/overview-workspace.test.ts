@@ -57,8 +57,16 @@ test("the overview reads one authorised project, preserves linked task dates and
       INSERT INTO tasks(id,title,description,project_id,company_id,created_by,status,discipline,location,source,cx)
         VALUES ('work','Training','','B','c','mgr','pending','MEP','','manual','{"activityId":"B1"}'),('else','Elsewhere','','A','c','mgr','pending','MEP','','manual','{}');
     `);
+    await pg.exec(
+      `UPDATE projects SET commissioning = commissioning || '{"_projectDetails":{"version":9,"cumulativeRevenue":1024}}'::jsonb WHERE id='B'`,
+    );
     const lean = await snapshot({ recentProject: "B" });
     assert.equal(lean.projectId, "B");
+    assert.equal(lean.projects.find((p) => p.id === "B")?.detailsVersion, 9);
+    assert.doesNotMatch(
+      JSON.stringify(lean),
+      /cumulativeRevenue|_projectDetails/,
+    );
     assert.equal(lean.managed, 3);
     assert.deepEqual(
       lean.projects.map((p) => [p.id, !!p.commissioning]),

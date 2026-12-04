@@ -41,7 +41,17 @@ export async function getProjectAudit(request: Request, projectId: string) {
     await loadProjectAudit(projectId, user.id),
   );
   return json({
-    events: history.slice(paging.offset, paging.offset + paging.limit),
+    events: history
+      .slice(paging.offset, paging.offset + paging.limit)
+      .map(({ id, at, actor, action, label, object, detail }) => ({
+        id,
+        at,
+        actor,
+        action,
+        label,
+        object,
+        detail,
+      })),
     total: history.length,
   });
 }

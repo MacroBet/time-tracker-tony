@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { hasModule } from "../../lib/commissioning";
 import type { User } from "../../lib/domain";
+import { canReadProjectDetails } from "../../lib/project-details";
 
 /** Keep the public row shape and empty collections identical to individual SELECTs. */
 function rows(select: SQL) {
@@ -35,7 +36,8 @@ export function workspaceBootstrapQuery(user: User) {
     )
     SELECT
       ${rows(sql`SELECT id, name, location, company_id AS "companyId",
-        commissioning - ARRAY['sourceProgramme', '_audit']::text[] AS commissioning
+        ${canReadProjectDetails(user) ? sql`(commissioning#>>'{_projectDetails,version}')::integer AS "detailsVersion",` : sql``}
+        commissioning - ARRAY['sourceProgramme', '_audit', '_projectDetails']::text[] AS commissioning
         FROM projects WHERE id IN (SELECT project_id FROM mine)`)} AS projects,
       ${rows(sql`SELECT * FROM team`)} AS memberships,
       ${rows(sql`SELECT * FROM people`)} AS users,

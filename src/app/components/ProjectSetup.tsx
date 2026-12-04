@@ -7,15 +7,30 @@ import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { commissioning } from "@/lib/commissioning";
 import type { Project } from "@/lib/domain";
+import type { ProjectBrief } from "@/lib/project-details";
+import {
+  projectFields,
+  ProjectDetailInput,
+  readDetailFields,
+} from "./ProjectFinancialEditor";
+
+import { ApiRequestError } from "@/lib/api-client";
 import { useApp } from "../contexts/AppContext";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+
+const optionalSetupFields = projectFields.filter((field) =>
+  ["client", "projectManager", "proposedStart", "targetCompletion"].includes(
+    field.key,
+  ),
+);
 
 type CreationRequest = {
   requestId: string;
   name: string;
   location: string;
   companyId: string;
+  details?: ProjectBrief;
 };
 const pendingEvent = "fieldtrack-project-creation";
 function subscribePending(callback: () => void) {
@@ -111,6 +126,7 @@ export function CreateProjectForm({
   );
   const [fallback, setFallback] = useState<CreationRequest | null>(null);
   const pending = fallback ?? parsePending(stored);
+  const [rejected, setRejected] = useState<CreationRequest | null>(null);
   const [created, setCreated] = useState<Project | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -137,12 +153,17 @@ export function CreateProjectForm({
         body: JSON.stringify(request),
       });
       setCreated(saved);
+      setRejected(null);
       selectProject(saved.id);
       remember(null);
       toast.success("Project created.");
       if (guided)
         router.replace(`/setup?projectId=${encodeURIComponent(saved.id)}`);
     } catch (cause) {
+      if (cause instanceof ApiRequestError && cause.status === 400) {
+        setRejected(request);
+        remember(null);
+      }
       setError(
         cause instanceof Error
           ? cause.message
@@ -164,7 +185,19 @@ export function CreateProjectForm({
       );
       return;
     }
+    const details = readDetailFields(data, optionalSetupFields);
+    if (
+      details.proposedStart &&
+      details.targetCompletion &&
+      details.targetCompletion < details.proposedStart
+    ) {
+      setError(
+        "Target completion must be on or after the proposed start date.",
+      );
+      return;
+    }
     void create({
+      ...(Object.keys(details).length ? { details } : {}),
       requestId: crypto.randomUUID(),
       name,
       location,
@@ -223,6 +256,7 @@ export function CreateProjectForm({
               FieldTrack project name
               <Input
                 name="name"
+                defaultValue={rejected?.name}
                 required
                 minLength={3}
                 maxLength={150}
@@ -235,6 +269,7 @@ export function CreateProjectForm({
               Location
               <Input
                 name="location"
+                defaultValue={rejected?.location}
                 required
                 minLength={2}
                 maxLength={200}
@@ -248,7 +283,7 @@ export function CreateProjectForm({
               <FieldSelect
                 name="companyId"
                 required
-                defaultValue={currentUser.companyId}
+                defaultValue={rejected?.companyId ?? currentUser.companyId}
                 className="mt-1"
                 options={companies.map((company) => ({
                   value: company.id,
@@ -257,6 +292,28 @@ export function CreateProjectForm({
               />
             </label>
           </fieldset>
+          <details
+            className="border-y"
+            open={rejected?.details ? true : undefined}
+          >
+            <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+              Client, manager and target dates
+            </summary>
+            <fieldset
+              disabled={busy || !isOnline}
+              className="grid gap-3 pb-3 sm:grid-cols-2"
+            >
+              {optionalSetupFields.map((field) => (
+                <ProjectDetailInput
+                  key={field.key}
+                  field={field}
+                  initialValue={
+                    rejected?.details?.[field.key as keyof ProjectBrief]
+                  }
+                />
+              ))}
+            </fieldset>
+          </details>
           <p className="max-w-prose text-xs text-slate-600">
             You administer the new, empty project. Existing projects keep their
             data and team access.
@@ -390,6 +447,12 @@ function ProjectNameEditor({ project }: { project: Project }) {
       >
         Open this project’s Schedule
         <ArrowRight className="size-4" />
+      </Link>
+      <Link
+        href={`/project-details?projectId=${encodeURIComponent(project.id)}`}
+        className="ml-3 inline-flex min-h-11 items-center gap-2 text-sm text-primary underline underline-offset-4"
+      >
+        Project details <ArrowRight className="size-4" />
       </Link>
       <details>
         <summary className="min-h-11 cursor-pointer content-center rounded text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-700">

@@ -63,59 +63,148 @@ a.date:hover time {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.levelCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.1rem), 1fr));
-  gap: 0.45rem;
-  padding: 0.65rem 1rem;
-  border-bottom: 1px solid var(--line);
-}
-.levelCard {
-  display: grid;
-  height: 100%;
-  min-width: 0;
-  gap: 0.3rem;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: #f5f7ef;
-}
-a.levelCard:hover {
-  border-color: #628577;
-  background: #eaf0e5;
-}
-.levelCardHeader {
+.overallProgress {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 0.2rem;
+  gap: 1rem;
+  padding: 0.6rem 1rem 0.1rem;
+  color: var(--muted);
+  font-size: 0.83rem;
 }
-.levelCardHeader > svg {
-  flex: none;
-  color: #155e63;
+.overallProgress strong {
+  color: var(--teal);
+  font-size: 1.65rem;
+  font-weight: 640;
+  letter-spacing: -0.035em;
+  line-height: 1;
 }
-.levelCardValue {
-  font-size: 1.3rem;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+.levelLines {
+  display: grid;
+  padding: 0.1rem 1rem 0.5rem;
+  list-style: none;
 }
-.levelCardTrack {
+.levelLine {
+  display: grid;
+  min-height: 44px;
+  min-width: 0;
+  align-content: center;
+  gap: 0.35rem;
+  padding-block: 0.25rem;
+}
+.levelLineCaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.65rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.levelLineCaption > span {
+  overflow-wrap: anywhere;
+}
+.levelLineCaption b,
+.levelLineCaption strong {
+  font-weight: 620;
+}
+.levelLineCaption strong {
+  font-variant-numeric: tabular-nums;
+}
+a.levelLine:hover .levelLineCaption > span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.levelLineTrack {
   display: block;
-  height: 4px;
+  height: 6px;
   overflow: hidden;
   border-radius: 2px;
-  background: #dbe3d3;
+  background: #e0e6dc;
 }
-.levelCardTrack > span {
+.levelLineTrack[data-missing] {
+  border-block-end: 1px dashed #a7b5a5;
+  background: transparent;
+  height: 6px;
+  border-radius: 0;
+}
+.levelLineTrack > span {
   display: block;
   height: 100%;
-  background: var(--teal);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #16392529;
 }
-.levelCardSummary {
-  font-size: 0.72rem;
-  line-height: 1.25;
-  color: var(--muted);
+.levelPager {
+  display: none;
+}
+@container (min-width: 28rem) {
+  .levelLines[data-many] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.5rem;
+  }
+}
+@media (max-width: 55rem) and (max-height: 46rem) {
+  .panel[data-compact] .levelLines[data-many] li[data-on-page="false"] {
+    display: none;
+  }
+  .levelPager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-block-start: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 0.75rem;
+  }
+  .levelPager button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: var(--teal);
+  }
+  .levelPager button:disabled {
+    color: #78877b;
+  }
+  .panel[data-compact] {
+    position: relative;
+  }
+  .panel[data-compact] .heading {
+    min-height: 46px;
+    padding-right: 0.4rem;
+  }
+  .panel[data-compact] .heading .action {
+    width: 44px;
+    justify-content: center;
+    font-size: 0;
+  }
+  .panel[data-compact] .overallProgress {
+    position: absolute;
+    top: 0;
+    right: 3.75rem;
+    display: flex;
+    align-items: center;
+    height: 46px;
+    padding: 0;
+  }
+  .panel[data-compact] .overallProgress > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .panel[data-compact] .overallProgress strong {
+    font-size: 1.28rem;
+  }
+  .panel[data-compact] .levelLines {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.15rem;
+  }
+}
+@media (max-width: 55rem) {
+  .panel[data-compact] .levelLines[data-many] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1.15rem;
+  }
 }
 .tagToolbar {
   min-height: 42px;
@@ -589,7 +678,8 @@ a.date {
   }
   .heading,
   .tagToolbar,
-  .levelCards,
+  .overallProgress,
+  .levelLines,
   .footer {
     padding-inline: 0.85rem;
   }
@@ -597,7 +687,8 @@ a.date {
 @container (max-width: 23rem) {
   .heading,
   .tagToolbar,
-  .levelCards,
+  .overallProgress,
+  .levelLines,
   .footer {
     padding-inline: 0.65rem;
   }

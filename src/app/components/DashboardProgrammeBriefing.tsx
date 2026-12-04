@@ -2,7 +2,8 @@
 import Link from "./WorkspaceLink";
 import { useSearchParams } from "next/navigation";
 import { readScheduleArea, scheduleAreaQuery } from "@/lib/schedule-area";
-import { ArrowUpRight, ListTodo } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { commissioning, hasModule } from "@/lib/commissioning";
 import { projectDate, type Project } from "@/lib/domain";
 import { dashboardViewHref } from "@/lib/dashboard-views";
@@ -14,13 +15,16 @@ import {
 } from "./CommissioningBrief";
 import { DashboardOverdueAreas } from "./DashboardOverdueAreas";
 import type { OverviewMetrics } from "@/lib/overview-metrics";
+import { canReadProjectDetails } from "@/lib/project-details";
 
 export function DashboardProgrammeIdentity({
   project,
   asOf = projectDate(),
+  moreActions,
 }: {
   project: Project;
   asOf?: string;
+  moreActions?: ReactNode;
 }) {
   const { currentUser, overview } = useApp();
   const state = commissioning(project);
@@ -42,17 +46,17 @@ export function DashboardProgrammeIdentity({
               Continue setup <ArrowUpRight size={14} />
             </Link>
           )}
+          {canReadProjectDetails(currentUser) && (
+            <Link href={`/project-details?${qs}`}>
+              Project details <ArrowUpRight size={14} />
+            </Link>
+          )}
           {hasModule(currentUser, "commissioning") && (
             <Link aria-label="View Schedule" href={`/schedule?${qs}`}>
               View Schedule <ArrowUpRight size={14} />
             </Link>
           )}
-          {hasModule(currentUser, "tasks") && (
-            <Link href={`/supervisor?${qs}&view=tasks&queue=all`}>
-              <ListTodo size={14} />
-              Task list
-            </Link>
-          )}
+          {moreActions}
         </>
       }
     />
@@ -65,12 +69,14 @@ export function DashboardProgrammeBriefing({
   summary,
   error,
   onRetry,
+  showAreas = true,
 }: {
   project: Project;
   result?: ProjectProgress;
   summary?: OverviewMetrics["summary"];
   error?: string;
   onRetry?: () => void;
+  showAreas?: boolean;
 }) {
   const { currentUser } = useApp();
   const search = useSearchParams();
@@ -112,7 +118,7 @@ export function DashboardProgrammeBriefing({
       }
       points={available?.points ?? []}
       areaBreakdown={
-        areas.length ? (
+        showAreas && areas.length ? (
           <DashboardOverdueAreas
             rows={areas}
             shared={

@@ -52,6 +52,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { WorkingScheduleEditor } from "./WorkingScheduleEditor";
 import { useApp } from "../contexts/AppContext";
 import { hasModule } from "@/lib/commissioning";
+import { canConfirmWorkingSchedule } from "@/lib/schedule-working";
 import type {
   ScheduleActivityProgress,
   ScheduleDocumentProgress,
@@ -399,6 +400,7 @@ type SourceProgrammeWorkspaceProps = {
   defaultDurationMode?: SourceDurationMode;
   defaultScope?: "project" | "personal";
   defaultView?: Partial<SourceGanttViewState>;
+  onOpenManaged: (activityId: string, anchor: HTMLElement) => void;
 };
 export function SourceProgrammeWorkspace(props: SourceProgrammeWorkspaceProps) {
   return (
@@ -414,14 +416,20 @@ function SourceProgrammeView({
   defaultDurationMode = "days",
   defaultScope = "project",
   defaultView,
+  onOpenManaged,
 }: SourceProgrammeWorkspaceProps) {
   const id = useId();
   const app = useApp();
+  const canEdit = canConfirmWorkingSchedule(app.currentUser.role);
   const params = useSearchParams();
+  const lookaheadFrom =
+    params.get("view") === "lookahead" ? projectDate() : undefined;
   const project = app.projects.find((row) => row.id === projectId);
   const projectVersion = project?.commissioning?.version ?? 0;
   const [projection, setProjection] = useState<"working" | "source">(
-    params.get("projection") === "source" ? "source" : "working",
+    !lookaheadFrom && params.get("projection") === "source"
+      ? "source"
+      : "working",
   );
   const [editor, setEditor] = useState<{ internalId?: string } | null>(null);
   const [pendingDateChange, setPendingDateChange] = useState<{
@@ -517,6 +525,7 @@ function SourceProgrammeView({
   }, [setRefresh, setPendingDateChange]);
   const loadedKey = useRef<string | null>(null);
   const pagingKey = JSON.stringify([
+    lookaheadFrom,
     focus,
     projectId,
     summary.sha256,
@@ -546,6 +555,7 @@ function SourceProgrammeView({
     );
   };
   const requestKey = JSON.stringify([
+    lookaheadFrom,
     focus,
     projectId,
     summary.sha256,
@@ -588,6 +598,7 @@ function SourceProgrammeView({
         setLoading(true);
         setError("");
         const params = new URLSearchParams({
+          ...(lookaheadFrom ? { lookaheadFrom } : {}),
           ...(focus ? { focus } : {}),
           q: query,
           wbs,
@@ -612,7 +623,7 @@ function SourceProgrammeView({
           if (!response.ok)
             throw new Error(result.error || "Could not load schedule.");
           if (controller.signal.aborted) return;
-          if (!initialDateSettled.current && page === 0) {
+          if (!lookaheadFrom && !initialDateSettled.current && page === 0) {
             initialDateSettled.current = true;
             const firstRows = (result as SourceProgrammePage).activities.slice(
               0,
@@ -661,6 +672,7 @@ function SourceProgrammeView({
   }, [
     projectId,
     summary.sha256,
+    lookaheadFrom,
     focus,
     query,
     l3,
@@ -698,6 +710,7 @@ function SourceProgrammeView({
           projectVersion: data.projectVersion ?? projectVersion,
           query: {
             focus,
+            lookaheadFrom,
             q: query,
             wbs,
             calendar,
@@ -726,6 +739,7 @@ function SourceProgrammeView({
     summary.sha256,
     projectVersion,
     focus,
+    lookaheadFrom,
     query,
     l3,
     dueFrom,
@@ -847,6 +861,18 @@ function SourceProgrammeView({
     [projectId, projection, setDetailLoading, setDetail],
   );
   const linkedActivity = params.get("activity") ?? params.get("internalId");
+  function openWorkingEditor() {
+    if (!detail || projection !== "working") return;
+    setPendingDateChange(null);
+    if (detail.activity.registerActivity)
+      onOpenManaged(
+        detail.activity.activityId,
+        detailTrigger.current ?? document.body,
+      );
+    else setEditor({ internalId: detail.activity.internalId });
+    setDetail(undefined);
+    setDetailLoading(false);
+  }
   useEffect(() => {
     if (linkedActivity && handledActivity.current !== linkedActivity) {
       handledActivity.current = linkedActivity;
@@ -892,7 +918,10 @@ function SourceProgrammeView({
               if (projection === "source") return;
               setPendingDateChange(null);
               setProjection("source");
-              setUrlFilters({ projection: "source" });
+              setUrlFilters({
+                projection: "source",
+                ...(lookaheadFrom ? { view: "" } : {}),
+              });
               setPage(0);
               setLoading(true);
               setData(null);
@@ -1421,19 +1450,25 @@ function SourceProgrammeView({
                     projectId={projectId}
                   />
                 )}
-                {projection === "working" &&
-                  !detail.activity.registerActivity && (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={
+                      projection !== "working" || !canEdit || !app.isOnline
+                    }
+                    onClick={openWorkingEditor}
+                  >
+                    Edit working dates and links
+                  </Button>
+                  {projection === "working" && !canEdit && (
                     <Button
-                      onClick={() => {
-                        setPendingDateChange(null);
-                        setEditor({ internalId: detail.activity.internalId });
-                        setDetail(undefined);
-                        setDetailLoading(false);
-                      }}
+                      variant="outline"
+                      disabled={!app.isOnline}
+                      onClick={openWorkingEditor}
                     >
-                      Edit working dates and links
+                      Preview date changes
                     </Button>
                   )}
+                </div>
                 <details>
                   <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
                     All source activity fields

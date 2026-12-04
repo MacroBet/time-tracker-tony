@@ -18,6 +18,7 @@ import { useApp } from "../contexts/AppContext";
 import { AppShell } from "./AppShell";
 import { L3Select } from "./ScheduleActivityReport";
 import { ScheduleActions } from "./ScheduleActions";
+import { ScheduleImpact } from "./ScheduleImpact";
 import { OverdueList } from "./OverdueList";
 import { InfoPopover } from "./InfoPopover";
 import { useLinkedProject } from "./useLinkedProject";
@@ -30,7 +31,10 @@ import { readScheduleArea, matchesScheduleArea } from "@/lib/schedule-area";
 import { scheduleActivityIdentity } from "@/lib/schedule-search";
 import { taskScheduleHref } from "@/lib/task-schedule-links";
 import { scheduleAttention } from "@/lib/programme-source";
-import { managedWorkingSourceIndex } from "@/lib/schedule-working";
+import {
+  canConfirmWorkingSchedule,
+  managedWorkingSourceIndex,
+} from "@/lib/schedule-working";
 import { buildActivityStepProgress } from "@/lib/project-reports";
 import {
   buildScheduleDocumentProgress,
@@ -50,7 +54,11 @@ import {
   type ScheduleDependency,
 } from "@/lib/commissioning";
 import { calendarDays, dayNumber, workingDuration } from "@/lib/scheduling";
-import { formatScheduleDate } from "@/lib/schedule-date";
+import {
+  formatScheduleDate,
+  lookaheadWindow,
+  overlapsLookahead,
+} from "@/lib/schedule-date";
 import { ganttAxis } from "@/lib/gantt-axis";
 import { GanttRuler } from "./GanttRuler";
 import { ScheduleViewControls } from "./ScheduleViewControls";
@@ -74,21 +82,8 @@ import {
   resolveScheduleViewCommand,
   scheduleViewStorageKey,
 } from "@/lib/schedule-view-context";
-import { projectDate, type Project, type Task } from "@/lib/domain";
-import type { Asset } from "@/lib/commissioning";
-
-function assetActivityIds(asset: Asset, tasks: Task[]) {
-  return new Set(
-    [
-      asset.programmeActivityId,
-      asset.deliveryActivityId,
-      ...Object.values(asset.levelActivities ?? {}),
-      ...tasks
-        .filter((t) => t.cx?.assetId === asset.id)
-        .map((t) => t.cx?.activityId),
-    ].filter((id): id is string => !!id),
-  );
-}
+import { projectDate, type Project } from "@/lib/domain";
+import { scheduleEquipmentActivities } from "@/lib/schedule-impact";
 
 type Preview = {
   changes: string[];
@@ -128,7 +123,23 @@ export function ScheduleWorkspace({
     app.currentUser.role !== "worker" &&
     hasModule(app.currentUser, "dashboard");
   const view = params.get("view") || initialView;
+  const [mixedEdit, setMixedEdit] = useState<{
+    projectId: string;
+    activity: ScheduleActivity;
+    version: number;
+    anchor: HTMLElement;
+  } | null>(null);
   const overdue = view === "overdue" && canViewOverdue;
+  const impact = view === "impact" && allowed;
+  const lookahead = view === "lookahead" && allowed;
+  const scheduleHref = (mode?: string) =>
+    "/schedule?" +
+    new URLSearchParams({
+      projectId: project?.id ?? "",
+      ...(mode ? { view: mode } : {}),
+    });
+  const tabClass = (active: boolean) =>
+    `inline-flex min-h-11 items-center gap-1 border-b-2 px-1.5 text-sm font-medium sm:gap-2 sm:px-2.5 ${active ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-950"}`;
   const overdueCount = project
     ? filterTasks(app.tasks, project, { attention: "overdue" }).length
     : 0;
@@ -149,25 +160,50 @@ export function ScheduleWorkspace({
             <div className="flex flex-wrap items-center gap-1">
               {allowed && (
                 <Link
-                  href="/schedule"
-                  aria-current={!overdue ? "page" : undefined}
-                  className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium ${!overdue ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-950"}`}
+                  href={scheduleHref()}
+                  aria-current={
+                    !overdue && !impact && !lookahead ? "page" : undefined
+                  }
+                  className={tabClass(!overdue && !impact && !lookahead)}
                 >
-                  <CalendarDays className="size-4" aria-hidden="true" />
+                  <CalendarDays
+                    className="hidden size-4 sm:block"
+                    aria-hidden="true"
+                  />
                   Timeline
                 </Link>
               )}
+              {allowed && (
+                <>
+                  <Link
+                    href={scheduleHref("lookahead")}
+                    aria-label="2-week lookahead"
+                    aria-current={lookahead ? "page" : undefined}
+                    className={tabClass(lookahead)}
+                  >
+                    <span className="sm:hidden">2 weeks</span>
+                    <span className="hidden sm:inline">2-week lookahead</span>
+                  </Link>
+                  <Link
+                    href={scheduleHref("impact")}
+                    aria-current={impact ? "page" : undefined}
+                    className={tabClass(impact)}
+                  >
+                    Delay scenario
+                  </Link>
+                </>
+              )}
               {canViewOverdue && (
                 <Link
-                  href="/schedule?view=overdue"
+                  href={scheduleHref("overdue")}
                   aria-current={overdue ? "page" : undefined}
-                  className={`inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-medium ${overdue ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-950"}`}
+                  className={tabClass(overdue)}
                 >
                   Overdue <span className="tabular-nums">{overdueCount}</span>
                 </Link>
               )}
             </div>
-            {allowed && !overdue && (
+            {allowed && !overdue && !impact && (
               <ScheduleActions
                 key={`${project.id}:${params.get("setup") ?? ""}`}
                 project={project}
@@ -184,15 +220,27 @@ export function ScheduleWorkspace({
         <OverdueList key={project.id} project={project} tasks={app.tasks} />
       ) : !allowed ? (
         <p>Schedule planning requires commissioning management access.</p>
+      ) : project && impact ? (
+        <ScheduleImpact key={project.id} project={project} />
       ) : project ? (
         <div
           className="min-w-0"
           key={JSON.stringify([
             project.id,
+            lookahead,
             params.get("activityId"),
             params.get("focus"),
           ])}
         >
+          {lookahead && (
+            <p className="mb-3 text-sm text-slate-600">
+              <strong className="text-slate-950">Next two weeks</strong>
+              {" · "}
+              {formatScheduleDate(projectDate())} –{" "}
+              {formatScheduleDate(lookaheadWindow(projectDate()).through)} ·
+              Open activities with recorded dates
+            </p>
+          )}
           {params.get("focus") && (
             <div className="mb-2 flex flex-wrap items-center gap-x-4 border-b text-sm">
               <span className="font-medium">Linked activity</span>
@@ -212,11 +260,38 @@ export function ScheduleWorkspace({
               projectId={project.id}
               summary={commissioning(project).sourceProgrammeSummary!}
               defaultDurationMode={viewPreference.value.durationMode}
-              defaultView={{ scale: viewPreference.value.calendarScale }}
+              defaultView={
+                lookahead
+                  ? { scale: "day", horizon: 14 }
+                  : { scale: viewPreference.value.calendarScale }
+              }
               defaultScope={viewPreference.personal ? "personal" : "project"}
+              onOpenManaged={(activityId, anchor) => {
+                const state = commissioning(project);
+                const activity = state.schedule.find(
+                  (row) => row.activityId === activityId,
+                );
+                if (activity)
+                  setMixedEdit({
+                    projectId: project.id,
+                    activity,
+                    version: state.version,
+                    anchor,
+                  });
+              }}
             />
           ) : (
             <Schedule project={project} />
+          )}
+          {mixedEdit?.projectId === project.id && (
+            <ActivityDialog
+              project={project}
+              activity={mixedEdit.activity}
+              version={mixedEdit.version}
+              anchor={mixedEdit.anchor}
+              onClose={() => setMixedEdit(null)}
+              onCreated={() => setMixedEdit(null)}
+            />
           )}
         </div>
       ) : (
@@ -240,6 +315,11 @@ function Schedule({ project }: { project: Project }) {
     area = scheduleParams.get("area"),
     asOf = projectDate();
   const selectedArea = readScheduleArea(area, scheduleParams.get("areaMatch"));
+  const isLookahead = scheduleParams.get("view") === "lookahead";
+  const upcoming = useMemo(
+    () => (isLookahead ? lookaheadWindow(asOf) : null),
+    [asOf, isLookahead],
+  );
   const l3 = scheduleParams.get("l3") ?? "";
   const dueFrom = scheduleParams.get("dueFrom") ?? "";
   const dueTo = scheduleParams.get("dueTo") ?? "";
@@ -253,7 +333,8 @@ function Schedule({ project }: { project: Project }) {
   }
   const [mobileTimeline, setMobileTimeline] = useState(Boolean(focus));
   const [page, setPage] = useState(0);
-  const [assetId, setAssetId] = useState("");
+  const assetId = scheduleParams.get("asset") ?? "";
+  const setAssetId = (id: string) => setUrlFilter("asset", id);
   const [groupBy, setGroupBy] = useState<
     "location" | "phase" | "floor" | "area"
   >("location");
@@ -280,10 +361,18 @@ function Schedule({ project }: { project: Project }) {
     };
   }, [state, projectTasks, asOf]);
   const selectedAsset = state.assets.find((a) => a.id === assetId);
-  const ids = selectedAsset
-    ? assetActivityIds(selectedAsset, projectTasks)
-    : null;
-  const managedIndex = scheduleRegister(state);
+  const managedIndex = useMemo(() => scheduleRegister(state), [state]);
+  const equipmentLinks = useMemo(
+    () =>
+      scheduleEquipmentActivities(
+        managedIndex,
+        state.assets,
+        state.workingSchedule,
+        projectTasks,
+      ),
+    [managedIndex, state.assets, state.workingSchedule, projectTasks],
+  );
+  const ids = equipmentLinks.get(assetId);
   const managedByActivity = new Map(
     managedIndex.activities.map((activity) => [activity.activityId, activity]),
   );
@@ -304,7 +393,11 @@ function Schedule({ project }: { project: Project }) {
       (!l3 || (r.worksheet?.l3SignedOff ?? "unknown") === l3) &&
       (!dueFrom || (!!r.finish && r.finish >= dueFrom)) &&
       (!dueTo || (!!r.finish && r.finish <= dueTo)) &&
-      (!ids || ids.has(r.activityId)) &&
+      (!upcoming ||
+        (overlapsLookahead(r, upcoming) &&
+          !r.actualFinish &&
+          r.progress !== 100)) &&
+      (!assetId || ids?.has(managedByActivity.get(r.activityId)!.internalId)) &&
       matchesSavedScheduleQuery(
         managedByActivity.get(r.activityId) ?? {
           internalId: r.activityId,
@@ -629,10 +722,7 @@ function Schedule({ project }: { project: Project }) {
                                           {a.id}
                                         </span>
                                         <span className="block text-xs text-blue-800 font-normal">
-                                          {
-                                            assetActivityIds(a, projectTasks)
-                                              .size
-                                          }{" "}
+                                          {equipmentLinks.get(a.id)?.size ?? 0}{" "}
                                           linked activities
                                         </span>
                                       </button>
@@ -708,7 +798,10 @@ function Schedule({ project }: { project: Project }) {
                             </span>
                           </span>
                           <span className="block text-xs text-blue-700 mt-3">
-                            Edit dates and dependencies →
+                            {canConfirmWorkingSchedule(currentUser.role)
+                              ? "Edit"
+                              : "Review"}{" "}
+                            dates and dependencies →
                           </span>
                         </button>
                       </li>
@@ -721,6 +814,7 @@ function Schedule({ project }: { project: Project }) {
                   key={`${preference.value.calendarScale}:${preference.value.durationMode}`}
                   project={project}
                   focus={focus}
+                  lookaheadFrom={upcoming?.from}
                   query={query}
                   page={currentPage}
                   mobileVisible={mobileTimeline}
@@ -830,6 +924,7 @@ function ActivityDialog({
   onCreated: (activityId: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const { currentUser } = useApp();
   const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Dialog
@@ -859,7 +954,7 @@ function ActivityDialog({
       >
         <DialogTitle className="pr-8 break-words">
           {activity.activityId
-            ? `Edit ${activity.activityId}`
+            ? `${canConfirmWorkingSchedule(currentUser.role) ? "Edit" : "Review"} ${activity.activityId}`
             : "New schedule activity"}
         </DialogTitle>
         {documents && (
@@ -898,8 +993,7 @@ function ActivityEditor({
 }) {
   const { mutate, isOnline, currentUser, refreshData } = useApp();
   const creating = !activity.activityId;
-  const canConfirm =
-    currentUser.role === "admin" || currentUser.role === "manager";
+  const canConfirm = canConfirmWorkingSchedule(currentUser.role);
   const state = commissioning(project);
   const [links, setLinks] = useState<
     Record<DependencyDirection, ScheduleDependency[]>
@@ -1451,6 +1545,7 @@ function ActivityEditor({
 function Gantt({
   project,
   focus,
+  lookaheadFrom,
   query,
   page,
   mobileVisible,
@@ -1463,6 +1558,7 @@ function Gantt({
 }: {
   project: Project;
   focus?: string;
+  lookaheadFrom?: string;
   query: string;
   page: number;
   mobileVisible: boolean;
@@ -1495,6 +1591,7 @@ function Gantt({
   const defaults = {
     scale: preference.value.calendarScale,
     durationMode: preference.value.durationMode,
+    ...(lookaheadFrom ? { scale: "day" as const, horizon: 14 as const } : {}),
     columns: ["progress", "start", "finish"] as (
       "progress" | "start" | "finish"
     )[],
@@ -1611,7 +1708,14 @@ function Gantt({
           projectVersion: progressState.version,
           mode: "working",
           page,
-          query: { q: query, wbs: "", calendar: "", status: "", focus },
+          query: {
+            q: query,
+            wbs: "",
+            calendar: "",
+            status: "",
+            focus,
+            lookaheadFrom,
+          },
           display: { ...view, anchor: viewportDate },
         }),
       );
@@ -1633,6 +1737,7 @@ function Gantt({
     view,
     viewportDate,
     focus,
+    lookaheadFrom,
   ]);
   useEffect(() => {
     function onCommand(event: Event) {
@@ -1845,6 +1950,15 @@ function Gantt({
                           size="icon"
                           className="min-h-11 min-w-11"
                           aria-label={`Quick edit ${r.activityId}`}
+                          disabled={
+                            !canConfirmWorkingSchedule(currentUser.role) ||
+                            !isOnline
+                          }
+                          title={
+                            canConfirmWorkingSchedule(currentUser.role)
+                              ? "Edit this activity"
+                              : "Select the activity name to preview dates and links"
+                          }
                           onClick={(event) => onEdit(r, event.currentTarget)}
                         >
                           <Pencil className="size-4" aria-hidden="true" />
@@ -2097,7 +2211,7 @@ function Gantt({
                             }}
                             className="group absolute top-0.5 h-11 text-left text-xs text-blue-950 focus-visible:outline-2 focus-visible:outline-blue-700"
                             title={`${r.activityId}: ${r.name}; ${r.start} → ${r.finish}; ${r.progress ?? "unrecorded"}%`}
-                            aria-label={`Edit ${r.activityId}: ${r.name}, ${r.start} to ${r.finish}`}
+                            aria-label={`${canConfirmWorkingSchedule(currentUser.role) ? "Edit" : "Review"} ${r.activityId}: ${r.name}, ${r.start} to ${r.finish}`}
                             onClick={(event) => onEdit(r, event.currentTarget)}
                           >
                             <span

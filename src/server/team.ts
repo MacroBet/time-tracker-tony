@@ -91,7 +91,8 @@ export async function createProject(request: Request) {
   const saved = await putProject(
     project,
     admin.id,
-    projectCreationEvent(project, admin, requestId),
+    projectCreationEvent(project, admin, requestId, undefined, input.details),
+    input.details,
   );
   return json(
     {

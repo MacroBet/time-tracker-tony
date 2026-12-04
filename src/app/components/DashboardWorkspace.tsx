@@ -36,6 +36,7 @@ import { useApp } from "../contexts/AppContext";
 import { OverviewDetailsData } from "./OverviewDetailsData";
 import { PersonalViewSettings } from "./ProjectViewSettings";
 import { DashboardTagGraphics } from "./DashboardGraphics";
+import { DashboardTagDelivery } from "./DashboardTagDelivery";
 import type { ReportRequest, ReportView } from "./CommissioningReport";
 import { Button } from "./ui/button";
 import { FieldSelect } from "./ui/field-select";
@@ -50,6 +51,23 @@ function LoadingView() {
 }
 const DashboardIssues = dynamic(
   () => import("./DashboardIssues").then((m) => m.DashboardIssues),
+  { loading: LoadingView },
+);
+const DashboardProjectRecord = dynamic(
+  () =>
+    import("./DashboardProjectRecord").then((m) => m.DashboardProjectRecord),
+  { loading: LoadingView },
+);
+const SiteWorkReport = dynamic(
+  () => import("./SiteWorkReport").then((m) => m.SiteWorkReport),
+  { loading: LoadingView },
+);
+const ProgrammeBreakdown = dynamic(
+  () => import("./ProgrammeBreakdown").then((m) => m.ProgrammeBreakdown),
+  { loading: LoadingView },
+);
+const ScheduleImpact = dynamic(
+  () => import("./ScheduleImpact").then((m) => m.ScheduleImpact),
   { loading: LoadingView },
 );
 const ProjectProgressCurve = dynamic(
@@ -214,6 +232,35 @@ export function DashboardWorkspace({
       </p>
     );
   else if (view.kind === "overview") content = children;
+  else if (view.kind === "financials" || view.kind === "governance")
+    content = (
+      <DashboardProjectRecord
+        key={`${project.id}:${view.kind === "governance" ? view.register : "financials"}`}
+        projectId={project.id}
+        version={version}
+        section={view.kind}
+      />
+    );
+  else if (view.kind === "site-work")
+    content = (
+      <SiteWorkReport
+        key={`${project.id}:${view.company ?? ""}`}
+        projectId={project.id}
+        initialCompany={view.company}
+        version={version}
+      />
+    );
+  else if (view.kind === "impact")
+    content = <ScheduleImpact key={project.id} project={project} />;
+  else if (view.kind === "packages" || view.kind === "milestones")
+    content = (
+      <ProgrammeBreakdown
+        key={`${project.id}:${view.kind}`}
+        projectId={project.id}
+        version={version}
+        section={view.kind}
+      />
+    );
   else if (view.kind === "issues")
     content = <DashboardIssues key={project.id} projectId={project.id} />;
   else if (view.kind === "progress")
@@ -292,13 +339,21 @@ export function DashboardWorkspace({
         asset.vendor?.trim().toLowerCase() === view.vendor.trim().toLowerCase(),
     )?.vendor;
     content = vendor ? (
-      <DashboardTagGraphics
-        project={project}
-        tasks={tasks.filter((task) => task.projectId === project.id)}
-        onOpen={onOpen}
-        initialFilters={{ vendor }}
-        initialGroupBy="vendor"
-      />
+      <div key={vendor} className="space-y-4">
+        <DashboardTagDelivery project={project} vendor={vendor} />
+        <details>
+          <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">
+            Approval schedule and supplier groups
+          </summary>
+          <DashboardTagGraphics
+            project={project}
+            tasks={tasks.filter((task) => task.projectId === project.id)}
+            onOpen={onOpen}
+            initialFilters={{ vendor }}
+            initialGroupBy="vendor"
+          />
+        </details>
+      </div>
     ) : (
       <p role="status" className="text-sm leading-6 text-slate-600">
         No equipment supplier named “{view.vendor}” is recorded in this project.
@@ -406,6 +461,40 @@ export function DashboardWorkspace({
           })),
         ]
       : []),
+    ...(
+      [
+        {
+          value: "financials",
+          label: "Profit and loss to date",
+          view: { kind: "financials" },
+        },
+        {
+          value: "governance",
+          label: "Risks and decisions",
+          view: { kind: "governance", register: "all" },
+        },
+        {
+          value: "site-work",
+          label: "Today and tomorrow",
+          view: { kind: "site-work" },
+        },
+        {
+          value: "packages",
+          label: "Work packages",
+          view: { kind: "packages" },
+        },
+        {
+          value: "milestones",
+          label: "Milestone alerts",
+          view: { kind: "milestones" },
+        },
+        {
+          value: "impact",
+          label: "Schedule impact",
+          view: { kind: "impact", days: 2 },
+        },
+      ] satisfies { value: string; label: string; view: DashboardViewRequest }[]
+    ).filter((choice) => canRequestDashboardView(currentUser, choice.view)),
     ...(canRequestDashboardView(currentUser, { kind: "issues" })
       ? [
           {
@@ -453,6 +542,10 @@ export function DashboardWorkspace({
                   "progress:critical",
                   "report:schedule",
                   "lookahead",
+                  "packages",
+                  "milestones",
+                  "site-work",
+                  "impact",
                 ],
               },
               {
@@ -477,7 +570,10 @@ export function DashboardWorkspace({
                   "report:works-to-go",
                 ],
               },
-              { label: "Project data", values: ["readiness"] },
+              {
+                label: "Project data",
+                values: ["financials", "governance", "readiness"],
+              },
             ].flatMap((group) =>
               choices
                 .filter((choice) => group.values.includes(choice.value))
@@ -538,6 +634,7 @@ export function DashboardWorkspace({
         aria-live="polite"
       >
         {view.kind === "vendor-progress" ||
+        view.kind === "impact" ||
         (view.kind === "report" && legacy.has(view.report)) ? (
           <OverviewDetailsData>{content}</OverviewDetailsData>
         ) : (

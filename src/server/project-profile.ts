@@ -1,5 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import {
+  initialProjectBrief,
+  profileHash,
+  type ProfileAudit,
+} from "./project-details-input";
+import type { ProjectBrief } from "@/lib/project-details";
 import type { Project, User } from "@/lib/domain";
 import type { ProjectAuditEvent } from "@/lib/project-audit";
 
@@ -8,6 +14,7 @@ export const createProjectInput = z
     name: z.string().trim().min(3).max(150),
     location: z.string().trim().min(2).max(200),
     companyId: z.string().min(1),
+    details: initialProjectBrief.optional(),
     // Older clients remain compatible; the new form retains this key across retries.
     requestId: z.uuid().optional(),
   })
@@ -39,8 +46,12 @@ export function projectCreationEvent(
   actor: User,
   requestId: string,
   at = new Date().toISOString(),
-): ProjectAuditEvent {
+  details?: ProjectBrief,
+): ProfileAudit {
   return {
+    ...(details && Object.keys(details).length
+      ? { requestHash: profileHash(details) }
+      : {}),
     id: `project:create:${actor.id}:${requestId}`,
     at,
     actor: actor.name,
@@ -68,11 +79,11 @@ export function projectRenameEvent(
   };
 }
 
-export function sameProfileRequest(
-  audit: ProjectAuditEvent[],
-  event: ProjectAuditEvent,
-) {
+export function sameProfileRequest(audit: ProfileAudit[], event: ProfileAudit) {
   return audit.some(
-    (row) => row.id === event.id && row.detail === event.detail,
+    (row) =>
+      row.id === event.id &&
+      row.detail === event.detail &&
+      row.requestHash === event.requestHash,
   );
 }

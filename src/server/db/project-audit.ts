@@ -26,5 +26,7 @@ export function commissioningWithAudit(state: Commissioning) {
     ? incoming
     : sql`(${incoming} || CASE WHEN commissioning ? 'sourceProgramme'
     THEN jsonb_build_object('sourceProgramme',commissioning->'sourceProgramme') ELSE '{}'::jsonb END)`;
-  return sql`jsonb_set(${next}, '{_audit}', coalesce(commissioning->'_audit', '[]'::jsonb))`;
+  return sql`jsonb_set((${next} - '_projectDetails') || CASE WHEN commissioning ? '_projectDetails'
+      THEN jsonb_build_object('_projectDetails',commissioning->'_projectDetails') ELSE '{}'::jsonb END,
+    '{_audit}', coalesce(commissioning->'_audit', '[]'::jsonb))`;
 }

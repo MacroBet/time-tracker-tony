@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { User } from "../../lib/domain";
 import { hasModule } from "../../lib/module-access";
+import { canReadProjectDetails } from "../../lib/project-details";
 
 export type OverviewSelection = {
   projectId?: string;
@@ -28,8 +29,8 @@ export function overviewWorkspaceQuery(
            WHERE a.value->>'activityId' IN (SELECT cx->>'activityId' FROM work))
         ELSE '[]'::jsonb END`;
   const state = detailed
-    ? sql`p.commissioning - ARRAY['sourceProgramme','_audit']::text[]`
-    : sql`(p.commissioning - ARRAY['sourceProgramme','_audit','schedule','workingSchedule','inventoryBatches','lessons','revisions']::text[]) ||
+    ? sql`p.commissioning - ARRAY['sourceProgramme','_audit','_projectDetails']::text[]`
+    : sql`(p.commissioning - ARRAY['sourceProgramme','_audit','_projectDetails','schedule','workingSchedule','inventoryBatches','lessons','revisions']::text[]) ||
       jsonb_build_object('schedule',coalesce(${register},'[]'::jsonb),'revisions','[]'::jsonb)
       ${
         includeMetrics
@@ -64,15 +65,17 @@ export function overviewWorkspaceQuery(
       -- pg_column_size reads the stored size without inflating the value. On large
       -- project records strip the archive once, before the schedule and overlay reads.
       -- Small managed registers retain their original TOAST reference without an extra JSON copy.
-      SELECT p.id,CASE WHEN pg_column_size(p.commissioning) >= 1048576
-        THEN p.commissioning - ARRAY['sourceProgramme','_audit']::text[]
+      SELECT p.id,${canReadProjectDetails(user) ? sql`(p.commissioning#>>'{_projectDetails,version}')::integer` : sql`NULL::integer`} AS "detailsVersion",
+        CASE WHEN pg_column_size(p.commissioning) >= 1048576
+        THEN p.commissioning - ARRAY['sourceProgramme','_audit','_projectDetails']::text[]
         ELSE p.commissioning END AS commissioning
       FROM projects p JOIN chosen c ON p.id=c.id
     ), active AS MATERIALIZED (
-      SELECT p.id,${state} AS commissioning,coalesce(jsonb_array_length(p.commissioning->'schedule'),0) AS managed
+      SELECT p.id,p."detailsVersion",${state} AS commissioning,coalesce(jsonb_array_length(p.commissioning->'schedule'),0) AS managed
       FROM selected_state p
     ) SELECT (SELECT id FROM chosen) AS "projectId",coalesce((SELECT managed FROM active),0) AS managed,
-       coalesce((SELECT json_agg(row_to_json(d)::jsonb || CASE WHEN a.commissioning IS NOT NULL
+       coalesce((SELECT json_agg(row_to_json(d)::jsonb || CASE WHEN a."detailsVersion" IS NOT NULL THEN
+           jsonb_build_object('detailsVersion',a."detailsVersion") ELSE '{}'::jsonb END || CASE WHEN a.commissioning IS NOT NULL
            THEN jsonb_build_object('commissioning',a.commissioning) ELSE '{}'::jsonb END ORDER BY d.id)
            FROM directory d LEFT JOIN active a ON a.id=d.id),'[]'::json) AS projects,
        coalesce((SELECT json_agg(t) FROM team t),'[]'::json) AS memberships,

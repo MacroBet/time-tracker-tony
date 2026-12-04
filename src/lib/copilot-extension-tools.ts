@@ -65,6 +65,10 @@ const reportFields = {
 };
 const dashboardKinds = [
   "overview",
+  "financials",
+  "site-work",
+  "packages",
+  "milestones",
   "issues",
   "progress",
   "lookahead",
@@ -94,7 +98,7 @@ export const dashboardViewToolInputSchema = z
     report: z.enum(dashboardReports).nullable(),
   })
   .strict()
-  .transform((value) =>
+  .transform((value): unknown =>
     Object.fromEntries(
       Object.entries(value).filter(([, field]) => field !== null),
     ),
@@ -109,7 +113,7 @@ export const EXTENSION_TOOLS: CopilotFunctionTool[] = [
   ),
   tool(
     "display_dashboard_view",
-    "Request a supported view on the current Dashboard: overall/original-current/saved-P6-critical progress, Issues overview, 2/4/6-week lookahead, exact equipment-supplier progress, a report, or import readiness. Use only in response to an explicit display request. Set unused fields null. A request is PENDING browser acknowledgement: never claim the screen has changed, a report succeeded or data was modified. The application checks the active project/version, access and actual rendered view before acknowledging. Critical means saved P6 classification, not a new CPM or a Phase 1 path. Tag report means report=tags (approvals); tagging means separate test-step progress. vendor is the exact supplier name from authorized saved records, not owner/manufacturer/assignee. No data writes.",
+    "Request an explicit Dashboard view of project curves, stored P6 criticality, issues, 2/4/6-week lookahead, site-work today and tomorrow, work package completion, milestone alerts, financials, equipment-supplier progress, reports or import readiness. Set unused fields null. The browser checks the project, revision and permissions before acknowledging the request. Report no screen change before acknowledgement. Financials opens the recorded statement. Tag approvals, checklist progress and test results are separate measures. vendor must match a saved equipment supplier. No data writes.",
     object({
       kind: { type: "string", enum: dashboardKinds },
       comparison: nullable(["overall", "current", "critical"]),

@@ -31,6 +31,7 @@ export const scheduleViewSnapshotSchema = z
         areaMatch: z.literal("exact").optional(),
         dueFrom: z.iso.date().optional(),
         dueTo: z.iso.date().optional(),
+        lookaheadFrom: z.iso.date().optional(),
         critical: z.enum(["all", "yes", "no", "unknown"]).optional(),
       })
       .strict(),

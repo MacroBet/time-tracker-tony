@@ -122,6 +122,12 @@ function ProjectNextStep({
             <Check className="size-4 text-emerald-700" /> Project created ·{" "}
             {project.location}
           </p>
+          <Link
+            className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline underline-offset-4"
+            href={`/project-details?projectId=${encodeURIComponent(project.id)}`}
+          >
+            Project details <ArrowRight className="size-4" />
+          </Link>
         </div>
         {hasSchedule ? (
           <div className="space-y-4 border-t pt-5">

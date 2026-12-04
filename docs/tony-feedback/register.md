@@ -550,6 +550,8 @@ pertinente o nuovo mandato; nessun loop o heartbeat aggiunto.
 
 ## Stato corrente per ripresa
 
+**4 dicembre · Dashboard in una schermata.** Project Details alimenta consuntivi, rischi e decisioni. Schedule e Dashboard condividono il lookahead, la lettura per pacchetto, gli avvisi sulle milestone e gli scenari di ritardo. Verificati 519 test unitari e 35 API, sei dimensioni di schermo e la guida inglese di otto pagine. [Perimetro, prove e ricevuta di pubblicazione](intake-20261204-executive-dashboard.md).
+
 **2 dicembre · Riquadri Dashboard e matrice Tag.** Riquadri basati sulle voci richieste con credito pieno per approvate, metà per in revisione e arrotondamento per eccesso. Dettaglio delle checklist per asset e guida inglese di due pagine da demo sintetica. [Consegna e prove](intake-20261202-tag-matrix.md).
 
 **2 dicembre · Azioni, tipo e ID degli asset.** Azioni raccolte a sinistra della riga, ricerca anche per tipo al plurale e Asset ID leggibile. [Consegna e prove](intake-20261202-asset-row-actions.md).

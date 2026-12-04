@@ -38,7 +38,7 @@ export function copilotSnapshotQuery(
     sql`, `,
   )})`;
   return sql`SELECT jsonb_build_object('id',p.id,'name',p.name,'location',p.location,'companyId',p.company_id,
-    'commissioning',p.commissioning - 'sourceProgramme' - '_audit') AS project,
+    'commissioning',p.commissioning - 'sourceProgramme' - '_audit' - '_projectDetails') AS project,
     (SELECT coalesce(jsonb_agg(${task}), '[]'::jsonb) FROM tasks t WHERE t.project_id=p.id
       AND ${includeTasks} AND (${!worker} OR t.assigned_to=${userId})) AS tasks
     FROM projects p WHERE p.id=${projectId}

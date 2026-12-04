@@ -27,6 +27,7 @@ export const scheduleReadFilters = z.object({
   q: z.string().max(500).optional(),
   dueFrom: z.iso.date().optional(),
   dueTo: z.iso.date().optional(),
+  lookaheadFrom: z.iso.date().optional(),
   wbs: z.string().max(500).optional(),
   calendar: z.string().max(500).optional(),
   status: z.string().max(150).optional(),
